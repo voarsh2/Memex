@@ -16,9 +16,5 @@ export type AnnotationDetailsEvent = UIEvent<{
 }>
 
 export type AnnotationDetailsSignal = UISignal<
-    | { type: 'loading-started' }
-    | { type: 'loaded-list-data', success: boolean }
-    | { type: 'loaded-annotation-entries', success: boolean }
-    | { type: 'annotation-loading-started' }
-    | { type: 'loaded-annotations', success: boolean }
+    { type: 'nothing-yet' }
 >
