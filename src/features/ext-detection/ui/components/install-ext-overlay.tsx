@@ -5,16 +5,19 @@ import { ViewportBreakpoint } from '../../../../main-ui/styles/types'
 import { UIElementServices } from '../../../../services/types'
 import { Margin } from 'styled-components-spacing'
 import ExternalLink from '../../../../common-ui/components/external-link'
+import { PrimaryAction } from '../../../../common-ui/components/PrimaryAction'
+import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
 
 const braveLogo = require('../../../../assets/img/logo-brave.svg')
 const firefoxLogo = require('../../../../assets/img/logo-firefox.svg')
 const chromeLogo = require('../../../../assets/img/logo-chrome.svg')
+const noteIcon = require('../../../../assets/img/comment.svg')
 
 const Content = styled.div<{
     viewportBreakpoint: ViewportBreakpoint
 }>`
-    max-width: 800px;
-    min-width: 70%;
+    max-width: 900px;
+    min-width: 500px;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -60,15 +63,59 @@ const Title = styled.div<{
         `}
 `
 
-const BrowserIconsBox = styled.div`
+const SubTitle = styled.div`
+    font-size: 1rem;
+    color: ${(props) => props.theme.colors.purple};
+    margin-bottom: 10px;
+    margin-top: 5px;
+    pointer-events: none;
+    text-align: center;
+`
+
+const NoteIconContainer = styled.img`
+    height: 16px;
+    width: 16px;
     display: flex;
+    mask-image: url(${noteIcon});
+    background-color: ${(props) => props.theme.colors.primary};
+    mask-position: center center;
+    mask-repeat: no-repeat;
+    margin: 0 5px;
+    height: 19px;
+    width: 16px;
+    mask-size: contain;
+`
+
+const SubSubTitle = styled.div`
+    font-size: 0.8rem;
+    color: ${(props) => props.theme.colors.darkgrey};
+    text-align: center;
+    display: inline-flex;
+    justiy-content: center;
+    align-items: center;
+    flex-direction: column;
+`
+
+const SubSubSubTitle = styled.div`
+    font-size: 0.8rem;
+    color: ${(props) => props.theme.colors.darkgrey};
+    text-align: center;
+    display: inline-flex;
+    justiy-content: center;
+    align-items: center;
+`
+
+const BrowserIconsBox = styled.div`
+    display: grid;
     padding: 15px 0px;
     justify-content: space-between;
-    width: 140px;
+    grid-auto-flow: column;
+    grid-gap: 30px;
 `
 
 const BrowserIcon = styled.img`
     height: 40px;
+    cursor: pointer;
 `
 
 const ButtonsBox = styled.div`
@@ -76,8 +123,11 @@ const ButtonsBox = styled.div`
     justify-content: center;
     width: 250px;
     padding: 15px 0px;
-    flex-direction: column;
     align-items: center;
+    width: 120%;
+    justify-content: center;
+    margin-bottom: -30px;
+    margin-top: 50px;
 `
 const primaryButtonCss = css`
     display: flex;
@@ -123,29 +173,55 @@ export default function InstallExtOverlay(props: {
             onCloseRequested={props.onCloseRequested}
         >
             <Content viewportBreakpoint={props.viewportBreakpoint}>
-                <Margin top={'small'}>
-                    <Title viewportBreakpoint={props.viewportBreakpoint}>
-                        Install the Memex Browser extension to <br />
-                        add pages and annotations
-                    </Title>
+                <Margin>
+                    {/* {props.installModalState ? (
+                        <Title viewportBreakpoint={props.viewportBreakpoint}>
+                            Install Memex to add pages to this Space
+                        </Title>
+                    ):(
+                        <Title viewportBreakpoint={props.viewportBreakpoint}>
+                            Install Memex to see these highlights on the live page
+                        </Title>
+                    )}
+                    <SubTitle>
+                        Download the extension, follow this Space and then open the page.
+                    </SubTitle> */}
                 </Margin>
                 <Margin top={'small'}>
                     <BrowserIconsBox>
-                        <BrowserIcon src={braveLogo} />
-                        <BrowserIcon src={firefoxLogo} />
-                        <BrowserIcon src={chromeLogo} />
+                        <BrowserIcon
+                            src={braveLogo}
+                            onClick={() => window.open('https://memex.garden')}
+                        />
+                        <BrowserIcon
+                            src={firefoxLogo}
+                            onClick={() => window.open('https://memex.garden')}
+                        />
+                        <BrowserIcon
+                            src={chromeLogo}
+                            onClick={() => window.open('https://memex.garden')}
+                        />
                     </BrowserIconsBox>
                 </Margin>
+                {/* {props.installModalState && (*/}
                 <Margin top={'medium'}>
-                    <ButtonsBox>
-                        <PrimaryButtonLink href="https://getmemex.com">
-                            Download
-                        </PrimaryButtonLink>
-                        <SecondaryButton onClick={props.onCloseRequested}>
-                            Cancel
-                        </SecondaryButton>
-                    </ButtonsBox>
+                    <SubSubTitle>
+                        You just want to read the highlights?
+                        <SubSubSubTitle>
+                            Click on the <NoteIconContainer />
+                            icon in each result to see them.
+                        </SubSubSubTitle>
+                    </SubSubTitle>
                 </Margin>
+                {/* )} */}
+                {/* {props.installModalState && (*/}
+                <ButtonsBox>
+                    {/* <PrimaryAction label={'Download'} onClick={()=>window.open('https://memex.garden')}/>  */}
+                    <SecondaryButton onClick={props.onCloseRequested}>
+                        Continue to page without Memex
+                    </SecondaryButton>
+                </ButtonsBox>
+                {/* )} */}
             </Content>
         </Overlay>
     )
