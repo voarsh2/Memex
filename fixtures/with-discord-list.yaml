@@ -5,14 +5,14 @@ objects:
           creator: { $ref: users.default }
           createdWhen: 1594225289914
           updatedWhen: 1594225289914
-          title: 'Test Channel'
+          title: 'Test Discord Channel'
           platform: 'discord'
     discordLists:
         - sharedList: { $ref: sharedLists.default }
           guildId: '1234'
-          guildName: 'Test Guild'
+          guildName: 'Test Discord Guild'
           channelId: '1234'
-          channelName: 'Test Channel'
+          channelName: 'Test Discord Channel'
           enabled: true
     sharedListEntries:
         - sharedList: { $ref: sharedLists.default }
