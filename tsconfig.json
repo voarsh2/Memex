@@ -21,20 +21,20 @@
         "paths": {
             "src/*": ["src/*"],
             "@worldbrain/memex-common/*": [
-                "external/@worldbrain/memex-common/*"
+                "node_modules/@worldbrain/memex-common/*"
             ],
-            "@worldbrain/storex": ["external/@worldbrain/storex/ts"],
+            "@worldbrain/storex": ["node_modules/@worldbrain/storex/ts"],
             "@worldbrain/storex-backend-dexie/ts": [
-                "external/@worldbrain/storex-backend-dexie/ts"
+                "node_modules/@worldbrain/storex-backend-dexie/ts"
             ],
             "@worldbrain/storex-pattern-modules/ts": [
-                "external/@worldbrain/storex-pattern-modules/ts"
+                "node_modules/@worldbrain/storex-pattern-modules/ts"
             ],
             "@worldbrain/memex-stemmer/*": [
-                "external/@worldbrain/memex-stemmer/*"
+                "node_modules/@worldbrain/memex-stemmer/*"
             ],
             "@worldbrain/storex-backend-dexie": [
-                "external/@worldbrain/storex-backend-dexie"
+                "node_modules/@worldbrain/storex-backend-dexie"
             ]
         },
         "lib": [
@@ -49,10 +49,11 @@
     "include": [
         "./src/**/*",
         "src/common-ui/components/prompt-templates",
-        "external/@worldbrain/memex-common/ts/**/*",
-        "external/@worldbrain/storex/ts/**/*",
-        "external/@worldbrain/storex-backend-dexie/ts/**/*",
-        "external/@worldbrain/storex-pattern-modules/ts/**/*"
+        "node_modules/@worldbrain/memex-common/ts/**/*",
+        "node_modules/@worldbrain/storex/ts/**/*",
+        "node_modules/@worldbrain/storex-backend-dexie/ts/**/*",
+        "node_modules/@worldbrain/storex-pattern-modules/ts/**/*"
     ],
     "exclude": ["node_modules", "./src/**/*.js", "./src/**/*.jsx"]
 }
+

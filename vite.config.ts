@@ -65,63 +65,63 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
         '@': resolve(__dirname, './src'),
         '@worldbrain/storex/ts': resolve(
             __dirname,
-            './external/@worldbrain/storex/ts',
+            './node_modules/@worldbrain/storex/ts',
         ),
         '@worldbrain/storex-backend-dexie': resolve(
             __dirname,
-            './external/@worldbrain/storex-backend-dexie',
+            './node_modules/@worldbrain/storex-backend-dexie',
         ),
         '@worldbrain/storex-backend-firestore': resolve(
             __dirname,
-            './external/@worldbrain/storex-backend-firestore',
+            './node_modules/@worldbrain/storex-backend-firestore',
         ),
         '@worldbrain/storex-backend-typeorm': resolve(
             __dirname,
-            './external/@worldbrain/storex-backend-typeorm',
+            './node_modules/@worldbrain/storex-backend-typeorm',
         ),
         '@worldbrain/storex-backend-sql': resolve(
             __dirname,
-            './external/@worldbrain/storex-backend-sql',
+            './node_modules/@worldbrain/storex-backend-sql',
         ),
         '@worldbrain/storex-pattern-modules': resolve(
             __dirname,
-            './external/@worldbrain/storex-pattern-modules',
+            './node_modules/@worldbrain/storex-pattern-modules',
         ),
         '@worldbrain/storex-middleware-change-watcher': resolve(
             __dirname,
-            './external/@worldbrain/storex-middleware-change-watcher',
+            './node_modules/@worldbrain/storex-middleware-change-watcher',
         ),
         '@worldbrain/storex-hub': resolve(
             __dirname,
-            './external/@worldbrain/storex-hub',
+            './node_modules/@worldbrain/storex-hub',
         ),
         '@worldbrain/storex-hub-interfaces': resolve(
             __dirname,
-            './external/@worldbrain/storex-hub-interfaces',
+            './node_modules/@worldbrain/storex-hub-interfaces',
         ),
         '@worldbrain/memex-common': resolve(
             __dirname,
-            './external/@worldbrain/memex-common',
+            './node_modules/@worldbrain/memex-common',
         ),
         '@worldbrain/memex-stemmer': resolve(
             __dirname,
-            './external/@worldbrain/memex-stemmer',
+            './node_modules/@worldbrain/memex-stemmer',
         ),
         '@worldbrain/storex-sync': resolve(
             __dirname,
-            './external/@worldbrain/storex-sync',
+            './node_modules/@worldbrain/storex-sync',
         ),
         'user-logic': resolve(__dirname, './external/user-logic'),
         'ui-logic-core': resolve(
             __dirname,
-            './external/ui-logic/packages/ui-logic-core',
+            './node_modules/ui-logic-core',
         ),
         'ui-logic-react': resolve(
             __dirname,
-            './external/ui-logic/packages/ui-logic-react',
+            './node_modules/ui-logic-react',
         ),
 
-        'simple-signalling': resolve(__dirname, './external/simple-signalling'),
+        'simple-signalling': resolve(__dirname, './node_modules/simple-signalling'),
     }
 
     const define = {
@@ -374,3 +374,4 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
         },
     }
 })
+
