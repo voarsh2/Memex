@@ -2,7 +2,7 @@ import React, { Component } from 'react'
 import PropTypes from 'prop-types'
 import cx from 'classnames'
 
-import localStyles from './ToggleSwitch.css'
+import localStyles from './ToggleSwitch.module.css'
 
 class ToggleSwitch extends Component {
     static propTypes = {

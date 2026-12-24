@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color1, color5, color6, color4, radius3 from colors;
+@value colorsFile: '../colors.module.css';
+@value color1, color5, color6, color4, radius3 from colorsFile;
 
 .container {
     display: flex;

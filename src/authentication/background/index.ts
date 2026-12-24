@@ -20,6 +20,8 @@ import {
     AuthRemoteFunctionsInterface,
     AuthSettings,
     AuthBackendFunctions,
+    BetaRegistrationParams,
+    BetaRegistrationResult,
     EmailPasswordCredentials,
 } from './types'
 import * as Raven from 'src/util/raven'
@@ -28,19 +30,13 @@ import UserStorage from '@worldbrain/memex-common/ts/user-management/storage'
 import { User } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import { SettingStore, BrowserSettingsStore } from 'src/util/settings'
 import { LimitedBrowserStorage } from 'src/util/tests/browser-storage'
-import {
-    getAuth,
-    sendPasswordResetEmail,
-    updateEmail,
-} from 'firebase/auth/web-extension'
-import type { FirebaseError } from 'firebase/app'
 import type { AuthServices } from 'src/services/types'
 import { listenToWebAppMessage } from './auth-sync'
 import { validGeneratedLoginToken } from '@worldbrain/memex-common/ts/authentication/auth-sync'
 
 export class AuthBackground {
     authService: AuthService
-    backendFunctions: AuthBackendFunctions
+    backendFunctions?: AuthBackendFunctions
     settings: SettingStore<AuthSettings>
     subscriptionService: SubscriptionsService
     remoteFunctions: AuthRemoteFunctionsInterface
@@ -52,14 +48,16 @@ export class AuthBackground {
             runtimeAPI: typeof chrome.runtime
             authServices: AuthServices
             localStorageArea: LimitedBrowserStorage
-            backendFunctions: AuthBackendFunctions
+            backendFunctions?: AuthBackendFunctions
             remoteEmitter: RemoteEventEmitter<'auth'>
             userManagement: UserStorage
             getFCMRegistrationToken?: () => Promise<string>
+            sendPasswordResetEmail?: (email: string) => Promise<void>
+            changeEmail?: (email: string) => Promise<void>
         },
     ) {
         this.authService = options.authServices.auth
-        this.backendFunctions = options.backendFunctions
+        this.backendFunctions = options.backendFunctions ?? {}
         this.subscriptionService = options.authServices.subscriptions
         this.settings = new BrowserSettingsStore<AuthSettings>(
             options.localStorageArea,
@@ -75,6 +73,7 @@ export class AuthBackground {
             getJWTTokenForFeatureBase: this.getJWTTokenForFeatureBase,
             loginWithEmailPassword: this.loginWithEmailPassword,
             loginWithProvider: this.loginWithProvider,
+            registerBetaUser: this.registerBetaUser,
             getCurrentUser: () => this.authService.getCurrentUser(),
             signOut: () => {
                 delete this._userProfile
@@ -142,11 +141,35 @@ export class AuthBackground {
     }
 
     sendPasswordResetEmailProcess = async (email: string) => {
-        await sendPasswordResetEmail(getAuth(), email)
+        if (!this.options.sendPasswordResetEmail) {
+            throw new Error(
+                'Password reset is unavailable in the current authentication profile',
+            )
+        }
+        await this.options.sendPasswordResetEmail(email)
     }
 
     changeEmailProcess = async (email: string) => {
-        await updateEmail(getAuth().currentUser, email)
+        if (!this.options.changeEmail) {
+            throw new Error(
+                'Changing email is unavailable in the current authentication profile',
+            )
+        }
+        await this.options.changeEmail(email)
+    }
+
+    registerBetaUser = async (
+        params: BetaRegistrationParams,
+    ): Promise<BetaRegistrationResult> => {
+        if (!this.backendFunctions?.registerBetaUser) {
+            return {
+                status: 'unavailable',
+                capability: 'beta-registration',
+            }
+        }
+
+        await this.backendFunctions.registerBetaUser(params)
+        return { status: 'registered' }
     }
 
     registerRemoteEmitter() {
@@ -257,14 +280,14 @@ export class AuthBackground {
             )
             return { result: { status: 'authenticated' } }
         } catch (err) {
-            const firebaseError: FirebaseError = err
-            if (firebaseError.code === 'auth/invalid-email') {
+            const errorCode = (err as { code?: string }).code
+            if (errorCode === 'auth/invalid-email') {
                 return { result: { status: 'error', reason: 'invalid-email' } }
             }
-            if (firebaseError.code === 'auth/user-not-found') {
+            if (errorCode === 'auth/user-not-found') {
                 return { result: { status: 'error', reason: 'user-not-found' } }
             }
-            if (firebaseError.code === 'auth/wrong-password') {
+            if (errorCode === 'auth/wrong-password') {
                 return { result: { status: 'error', reason: 'wrong-password' } }
             }
             console.error(err)

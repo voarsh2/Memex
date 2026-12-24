@@ -1,4 +1,4 @@
-import { transformPageHTML } from '@worldbrain/memex-stemmer/ts/transform-page-html.service-worker'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import initStorex from './search/memex-storex'
 import getDb, { setStorex } from './search/get-db'
 import {
@@ -40,6 +40,7 @@ import { fetchPageData } from '@worldbrain/memex-common/ts/page-indexing/fetch-p
 import fetchAndExtractPdfContent from '@worldbrain/memex-common/ts/ng/fetch-page-data/fetch-pdf-data.browser'
 import { CloudflareImageSupportBackend } from '@worldbrain/memex-common/ts/image-support/backend'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
+import type { PdfUploadTokenService } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 
 let __debugCounter = 0
 let __BGInitAttemptCounter = 0
@@ -125,21 +126,10 @@ export async function main(): Promise<void> {
         captureException,
         storageManager,
         persistentStorageManager,
-        callFirebaseFunction: async <Returns>(name: string, ...args: any[]) => {
-            const callable = firebase.functions().httpsCallable(name)
-            try {
-                const result = await callable(...args)
-                return result.data as Promise<Returns>
-            } catch (err) {
-                captureException(err, {
-                    extra: {
-                        name,
-                        ...args,
-                    },
-                })
-                throw err
-            }
-        },
+        pdfUploadTokenService: {
+            requestUpload: async () => ({ error: 'unavailable' as const }),
+            requestDownload: async () => ({ error: 'unavailable' as const }),
+        } satisfies PdfUploadTokenService,
         setupSyncTriggerListener: initFirestoreSyncTriggerListener(firebase),
         imageSupportBackend: new CloudflareImageSupportBackend({
             env:

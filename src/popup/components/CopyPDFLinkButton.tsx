@@ -3,6 +3,8 @@ import Button from './Button'
 import styled from 'styled-components'
 import * as icons from 'src/common-ui/components/design-library/icons'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import styles from './Button.module.css'
+import LinkButtonStyles from 'src/popup/collections-button/components/CollectionsButton.module.css'
 
 interface Props {
     currentPageUrl?: string
@@ -47,11 +49,11 @@ class CopyPDFLinkButton extends PureComponent<Props, State> {
                     />
                     <ButtonInnerContent>
                         {this.state.isCopied === false ? (
-                            <div className="buttonInnerContent">
+                            <div className={styles.buttonInnerContent}>
                                 Copy PDF Url
                             </div>
                         ) : (
-                            <div className="buttonInnerContent">
+                            <div className={styles.buttonInnerContent}>
                                 Copied to Clipboard
                             </div>
                         )}

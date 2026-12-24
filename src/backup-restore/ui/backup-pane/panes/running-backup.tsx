@@ -7,6 +7,9 @@ import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import type { BrowserSettingsStore } from 'src/util/settings'
 import type { LocalBackupSettings } from 'src/backup-restore/background/types'
 
+import settingsStyle from 'src/options/settings/components/settings.module.css'
+import STYLES from '../../styles.module.css'
+
 export default function RunningBackup({
     onFinish,
     localBackupSettings,

@@ -1,5 +1,4 @@
 import React from 'react'
-import ReactDOM from 'react-dom'
 
 import styled, { css } from 'styled-components'
 import { TutorialCardContent } from './tutorial-cards-content'
@@ -150,8 +149,8 @@ export default class TutorialContainer extends React.Component<Props, State> {
     }
 }
 
-export function destroyUIContainer(target) {
-    ReactDOM.unmountComponentAtNode(target)
+export function destroyUIContainer(_target: Element) {
+    // React 19 roots are unmounted by setupTutorialUIContainer's returned cleanup.
 }
 
 const HoverArea = styled.div`

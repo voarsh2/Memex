@@ -1,0 +1,34 @@
+.blacklistButton {
+    background: transparent;
+    border: none;
+    outline: none;
+    cursor: pointer;
+    color: #666;
+
+    &:hover {
+        color: #333;
+    }
+
+    &:disabled {
+        color: #ebebeb;
+        cursor: default;
+    }
+}
+
+.subTitle {
+    composes: subTitle from '../../base.module.css';
+}
+
+.subText {
+    margin-top: 5px;
+    composes: subText from '../../base.module.css';
+}
+
+.blacklistAlert {
+    font-size: 14px;
+    font-weight: 300;
+    color: rgb(255, 74, 85);
+    margin: 10px 0px 10px 0;
+    width: fill-available;
+    line-break: anywhere;
+}

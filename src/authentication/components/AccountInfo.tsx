@@ -18,6 +18,9 @@ import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popo
 import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
 import UpgradeModal from '../upgrade-modal'
 import type { RemoteBGScriptInterface } from 'src/background-script/types'
+import type { Browser } from 'webextension-polyfill'
+
+import styles from './styles.module.css'
 
 const DisplayNameBox = styled.div`
     width: fill-available;
@@ -137,6 +140,7 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                                             'https://apps.apple.com/app/id1471860331',
                                         )
                                     }}
+                                    className={styles.downloadImg}
                                     src={'img/appStore.png'}
                                 />
                                 <StoreImage
@@ -145,6 +149,7 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                                             'https://play.google.com/store/apps/details?id=io.worldbrain',
                                         )
                                     }}
+                                    className={styles.downloadImg}
                                     src={'img/googlePlay.png'}
                                 />
                             </StoreSection>

@@ -64,10 +64,13 @@ export class PDFBackground {
                     : CLOUDFLARE_WORKER_URLS.staging
 
             if ('token' in result) {
-                return `${workerUrl}${RETRIEVE_PDF_ROUTE}?token=${result.token}`
+                return {
+                    status: 'available',
+                    url: `${workerUrl}${RETRIEVE_PDF_ROUTE}?token=${result.token}`,
+                }
             }
 
-            throw new Error(result.error)
+            return { status: 'unavailable', capability: 'pdf-storage' }
         }
 
     handlePagePut: PagePutHandler = async (event) => {

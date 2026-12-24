@@ -1,15 +1,20 @@
 import React from 'react'
 import PropTypes from 'prop-types'
+import styles from './Notification.module.css'
 
 const Notification = (props) => {
     return (
-        <div>
-            <div>
-                <div>{props.title}</div>
-                <div>{props.message}</div>
+        <div className={styles.mainContainer}>
+            <div className={styles.messageTitle}>
+                <div className={styles.title}>{props.title}</div>
+                <div className={styles.message}>{props.message}</div>
             </div>
-            <div>{props.button}</div>
-            <div onClick={props.handleTick} title="Mark as read">
+            <div className={styles.button}>{props.button}</div>
+            <div
+                className={styles.tick}
+                onClick={props.handleTick}
+                title="Mark as read"
+            >
                 Mark as Read
             </div>
         </div>

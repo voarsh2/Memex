@@ -2,7 +2,7 @@ import { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import {
     UIEvent,
     UISignal,
-} from '../../../../external/@worldbrain/memex-common/ts/main-ui/classes/logic'
+} from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 
 export interface PromptTemplatesDependencies {
     syncSettingsBG: RemoteSyncSettingsInterface

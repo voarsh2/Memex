@@ -343,6 +343,8 @@ export type AnnotationCardInstanceEvent<T> = {
 
 interface SidebarEvents {
     show: { existingWidthState: string }
+    /** The view's outer element, as it is drawn and removed */
+    setSidebarElement: { element: HTMLElement | null }
     hide: null
     lock: null
     unlock: null

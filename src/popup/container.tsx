@@ -27,6 +27,7 @@ import CollectionPicker from 'src/custom-lists/ui/CollectionPicker'
 import { collections } from 'src/util/remote-functions-background'
 import { BackContainer } from 'src/popup/components/BackContainer'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import styles from './components/Popup.module.css'
 
 import { createSyncSettingsStore } from 'src/sync-settings/util'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
@@ -482,7 +483,7 @@ class PopupContainer extends StatefulUIElement<Props, State, Event> {
     }
 
     render() {
-        return <div className="popup">{this.renderChildren()}</div>
+        return <div className={styles.popup}>{this.renderChildren()}</div>
     }
 }
 

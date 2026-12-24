@@ -406,17 +406,17 @@ describe('GenericPickerLogic', () => {
             device,
         })
 
-        expect(() => entryPickerLogic.validateEntry('test')).not.toThrowError()
+        expect(() => entryPickerLogic.validateEntry('test')).not.toThrow()
         expect(() =>
             entryPickerLogic.validateEntry('test test'),
-        ).not.toThrowError()
+        ).not.toThrow()
         expect(() =>
             entryPickerLogic.validateEntry('test test $test %'),
-        ).not.toThrowError()
+        ).not.toThrow()
         expect(() =>
             entryPickerLogic.validateEntry('test test $test %🤣😁 😅😁'),
-        ).not.toThrowError()
-        expect(() => entryPickerLogic.validateEntry('   ')).toThrowError(
+        ).not.toThrow()
+        expect(() => entryPickerLogic.validateEntry('   ')).toThrow(
             `Test Validation: Can't add entry with only whitespace`,
         )
     })

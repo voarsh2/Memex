@@ -3,10 +3,14 @@ import cx from 'classnames'
 
 import { Props as ContainerProps } from './PauseContainer'
 
-const getIconStyles = (isPaused) =>
+import buttonStyles from '../../components/Button.module.css'
+import styles from './PauseButton.module.css'
+
+const getIconStyles = isPaused =>
     cx({
-        playIcon: isPaused,
-        pauseIcon: !isPaused,
+        [buttonStyles.customIcon]: true,
+        [styles.playIcon]: isPaused,
+        [styles.pauseIcon]: !isPaused,
     })
 
 export interface Props extends Pick<
@@ -22,8 +26,10 @@ export default function PauseButton({
     children,
 }: Props) {
     return (
-        <div onClick={togglePause}>
-            <div className={cx(getIconStyles(isPaused))} />
+        <div onClick={togglePause} className={cx(styles.item, buttonStyles.item, buttonStyles.itemDropdown)}>
+            <div
+                className={cx(getIconStyles(isPaused))}
+            />
             {children}
         </div>
     )

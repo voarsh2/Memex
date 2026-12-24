@@ -1,8 +1,5 @@
-import XMLHttpRequest from 'xhr-shim'
 import { parseHTML } from 'linkedom/worker'
-import { transformPageHTML } from '@worldbrain/memex-stemmer/ts/transform-page-html.service-worker'
-import { getToken } from 'firebase/messaging'
-import { onBackgroundMessage, getMessaging } from 'firebase/messaging/sw'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import {
     setupRpcConnection,
     setupRemoteFunctionsImplementations,
@@ -16,7 +13,6 @@ import {
 import createNotification from 'src/util/notifications'
 import initStorex from './search/memex-storex'
 import { createPersistentStorageManager } from './storage/persistent-storage'
-import { getFirebase } from './util/firebase-app-initialized'
 import { createServices } from './services'
 import {
     createBackgroundModules,
@@ -27,12 +23,15 @@ import analytics from './analytics'
 import { setStorageMiddleware } from './storage/middleware'
 import { setStorex } from './search/get-db'
 import { createAuthServices } from './services/local-services'
+import { createLocalBackendComposition } from './backend/local-composition'
+import { createLocalCentralSyncRuntime } from './sync/central-sync'
 import type {
     DexieStorageBackend,
     IndexedDbImplementation,
 } from '@worldbrain/storex-backend-dexie'
-import type { PushMessagePayload } from '@worldbrain/memex-common/ts/push-messaging/types'
-import PushMessagingClient from './push-messaging/background'
+import { addChangeLogMiddleware } from './sync/local-change-log/middleware'
+import { DexieChangeLogOutbox } from './sync/local-change-log/outbox'
+import { WATCHED_COLLECTIONS } from './storage/constants'
 import { setupOmnibar } from 'src/omnibar'
 import { fetchPageData } from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data'
 import fetchAndExtractPdfContent from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data/fetch-pdf-data.browser'
@@ -48,8 +47,15 @@ declare var self: ServiceWorkerGlobalScope & {
 // Use native Chrome API for MV3 service worker
 declare const chrome: any
 
-// TODO mv3: remove this once firebase/storage is updated to use fetch API: https://github.com/firebase/firebase-js-sdk/issues/6595
-global['XMLHttpRequest'] = XMLHttpRequest
+// MV3 only delivers an event to listeners added while the worker script first
+// runs, and the background modules are set up asynchronously, after that. So
+// onInstalled is caught here and handed on to them. Listening later works only
+// while startup is quick: slowed by a few seconds, the event is lost, and with
+// it the whole first-install setup (tags off, default settings, templates,
+// Inbox, onboarding). scripts/extension-install-smoke.mjs checks the result.
+const installEvent = new Promise<chrome.runtime.InstalledDetails>((resolve) =>
+    chrome.runtime.onInstalled.addListener(resolve),
+)
 
 async function main() {
     const rpcManager = setupRpcConnection({
@@ -59,45 +65,33 @@ async function main() {
         paused: true,
     })
 
-    const firebase = getFirebase()
-    const fbMessaging = getMessaging()
-
-    // Set up incoming FCM handling logic (`onBackgroundMessage` wraps the SW `push` event)
-    const pushMessagingClient = new PushMessagingClient()
-    onBackgroundMessage(fbMessaging, (message) => {
-        const payload = message.data as PushMessagePayload
-        if (payload == null) {
-            return
-        }
-        pushMessagingClient.handleIncomingMessage(payload)
-    })
-
     const localStorageChangesManager = new StorageChangesManager({
         storage: chrome.storage,
     })
     initSentry({})
 
-    if (process.env.USE_FIREBASE_EMULATOR === 'true') {
-        // TODO mv3: FB emulator setup
+    const storageManager = initStorex()
+    // Server-shaped modules reuse collection names such as `customLists`, with
+    // different definitions. They need their own database, or they overwrite
+    // the schema of the user's local one.
+    const idbImplementation = {
+        factory: self.indexedDB,
+        range: self.IDBKeyRange,
     }
-
-    const serverStorageManager = createServerStorageManager()
+    const serverStorageManager = createServerStorageManager({
+        idbImplementation,
+    })
     const serverStorage = await createServerStorage(serverStorageManager, {
         autoPkType: 'string',
+        skipApplicationLayer: true,
     })
-
-    const storageManager = initStorex()
     const persistentStorageManager = createPersistentStorageManager({
-        idbImplementation: {
-            factory: self.indexedDB,
-            range: self.IDBKeyRange,
-        },
+        idbImplementation,
     })
     const authServices = createAuthServices({
-        backend: process.env.NODE_ENV === 'test' ? 'memory' : 'firebase',
+        backend: 'memory',
     })
     const services = createServices({
-        backend: process.env.NODE_ENV === 'test' ? 'memory' : 'firebase',
         serverStorage,
         authService: authServices.auth,
     })
@@ -105,8 +99,23 @@ async function main() {
     const fetch = globalThis.fetch.bind(
         globalThis,
     ) as (typeof globalThis)['fetch']
+    const localBackend = createLocalBackendComposition({
+        serverStorage,
+        fetch,
+        fetchPDFData: async (url) =>
+            fetchAndExtractPdfContent(url, {
+                fetch,
+                pdfJSWorkerSrc: chrome.runtime.getURL('/build/pdf.worker.js'),
+            }),
+        getCurrentUserId: async () =>
+            (await authServices.auth.getCurrentUser())?.id ?? null,
+        captureException,
+    })
 
     const backgroundModules = createBackgroundModules({
+        onInstalled: {
+            addListener: (listener) => void installEvent.then(listener),
+        },
         manifestVersion: '3',
         authServices,
         services,
@@ -131,26 +140,10 @@ async function main() {
         captureException,
         storageManager,
         persistentStorageManager,
-        callFirebaseFunction: async <Returns>(name: string, ...args: any[]) => {
-            const callable = firebase.functions().httpsCallable(name)
-            try {
-                const result = await callable(...args)
-                return result.data as Promise<Returns>
-            } catch (err) {
-                captureException(err, {
-                    extra: {
-                        name,
-                        ...args,
-                    },
-                })
-                throw err
-            }
-        },
-        getFCMRegistrationToken: () =>
-            getToken(fbMessaging, {
-                vapidKey: import.meta.env.VITE_FCM_VAPID_KEY,
-                serviceWorkerRegistration: self.registration,
-            }),
+        contentSharingBackend: localBackend.contentSharingBackend,
+        personalCloudBackend: localBackend.personalCloudBackend,
+        personalCloudMediaBackend: localBackend.personalCloudMediaBackend,
+        pdfUploadTokenService: localBackend.pdfUploadTokenService,
         imageSupportBackend: new CloudflareImageSupportBackend({
             env:
                 process.env.NODE_ENV === 'production'
@@ -160,7 +153,6 @@ async function main() {
         backendEnv:
             process.env.NODE_ENV === 'production' ? 'production' : 'staging',
     })
-    pushMessagingClient.bgModules = backgroundModules
     authServices.auth.events.on('loginSuccess', () => {
         backgroundModules.personalCloud.invokeSyncDownload()
     })
@@ -170,9 +162,6 @@ async function main() {
         persistentStorageManager,
         backgroundModules,
     })
-    // NOTE: This is a hack to manually init Dexie, which is synchronous, before needing to do the async storex init calls.
-    //  Doing this as all event listeners need to be set up synchronously, before any async logic happens. AND to avoid needing to update storex yet.
-    ;(storageManager.backend as DexieStorageBackend)._onRegistryInitialized()
     const { setStorageLoggingEnabled } = setStorageMiddleware(
         storageManager,
         backgroundModules,
@@ -181,7 +170,20 @@ async function main() {
     await storageManager.finishInitialization()
     await persistentStorageManager.finishInitialization()
 
+    // The Dexie instance only exists once the registry has been initialized
+    const getDexie = () =>
+        (storageManager.backend as DexieStorageBackend).dexieInstance
+    addChangeLogMiddleware(getDexie(), {
+        trackedCollections: WATCHED_COLLECTIONS,
+    })
+    const centralSync = createLocalCentralSyncRuntime(
+        new DexieChangeLogOutbox(getDexie),
+    )
+
     await setupBackgroundModules(backgroundModules, storageManager, chrome)
+    // For copies that missed the install event (see installEvent above)
+    await backgroundModules.bgScript.ensureInstallTimestamp()
+    await backgroundModules.bgScript.ensureInstallDefaults()
 
     setStorex(storageManager)
     setupOmnibar({
@@ -223,6 +225,7 @@ async function main() {
     globalThis['serverStorage'] = serverStorage
     globalThis['persistentStorageManager'] = persistentStorageManager
     globalThis['setStorageLoggingEnabled'] = setStorageLoggingEnabled
+    globalThis['centralSync'] = centralSync
     globalThis['normalizeUrl'] = normalizeUrl
 }
 

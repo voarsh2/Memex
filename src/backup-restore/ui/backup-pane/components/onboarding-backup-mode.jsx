@@ -1,5 +1,6 @@
 import React from 'react'
 import PropTypes from 'prop-types'
+import Styles from './onboarding-backup-mode.module.css'
 
 export default class OnboardingBackupModeContainer extends React.Component {
     static propTypes = {
@@ -47,33 +48,39 @@ export function OnboardingBackupMode({
     isAuthorizedForAutomaticBackup,
 }) {
     return (
-        <div>
-            <div>
-                <label>
-                    <div>
+        <div className={Styles.selectionDiv}>
+            <div className={Styles.selectionContainer}>
+                <label className={Styles.option}>
+                    <div className={Styles.selection}>
                         <input
                             type="radio"
                             checked={mode === 'automatic'}
                             onChange={() => onModeChange('automatic')}
-                        />
-                        <div>
-                            <div>Automatic Backup</div>
-                            <p>Worry-free backups every 15 minutes.</p>
+                        />{' '}
+                        <div className={Styles.textBlock}>
+                            <div className={Styles.selectionTitle}>
+                                Automatic Backup
+                            </div>
+                            <p className={Styles.subname}>
+                                Worry-free backups every 15 minutes.
+                            </p>
                         </div>
                     </div>
                 </label>
             </div>
-            <div>
-                <label>
-                    <div>
+            <div className={Styles.selectionContainer}>
+                <label className={Styles.option}>
+                    <div className={Styles.selection}>
                         <input
                             type="radio"
                             checked={mode === 'manual'}
                             onChange={() => onModeChange('manual')}
-                        />
-                        <div>
-                            <div>Manual Backup</div>
-                            <p>
+                        />{' '}
+                        <div className={Styles.textBlock}>
+                            <div className={Styles.selectionTitle}>
+                                Manual Backup
+                            </div>
+                            <p className={Styles.subname}>
                                 You need to regularly remember to back up
                                 yourself.
                             </p>

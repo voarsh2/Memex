@@ -54,7 +54,7 @@ class Root extends React.Component<RootProps, RootState> {
         const { props } = this
 
         return (
-            <StyleSheetManager target={props.mount.shadowRoot as any}>
+            <StyleSheetManager enableVendorPrefixes target={props.mount.shadowRoot as any}>
                 <ThemeProvider theme={theme({ variant: themeVariant })}>
                     <RibbonHolder
                         theme={themeVariant}
@@ -71,9 +71,8 @@ export function setupRibbonUI(
     mount: InPageUIRootMount,
     deps: RibbonHolderDependencies,
 ) {
-    const root = createRoot(mount.rootElement)
-    root.render(<Root mount={mount} deps={deps} />)
-    return root
+    mount.root ??= createRoot(mount.rootElement)
+    mount.root.render(<Root mount={mount} deps={deps} />)
 }
 
 export function destroyRibbonUI(target: HTMLElement, shadowRoot?: ShadowRoot) {

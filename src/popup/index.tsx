@@ -1,3 +1,4 @@
+import { StyleSheetManager } from 'styled-components'
 import React from 'react'
 import ReactDOM from 'react-dom'
 import { Provider } from 'react-redux'
@@ -55,21 +56,23 @@ class Root extends React.Component<RootProps, RootState> {
 
 function main() {
     setupRpcConnection({
-        browserAPIs: typeof chrome,
+        browserAPIs: chrome,
         sideName: 'content-script-popup',
         role: 'content',
     })
 
     const store = configureStore()
 
-    document.getElementById('loader')!.remove()
+    document.getElementById('loader')?.remove()
 
     const root = createRoot(document.getElementById('app')!)
     root.render(
-        <Root
-            getRootElement={() => document.getElementById('body')}
-            store={store}
-        />,
+        <StyleSheetManager enableVendorPrefixes>
+            <Root
+                getRootElement={() => document.getElementById('app')!}
+                store={store}
+            />
+        </StyleSheetManager>,
     )
 }
 

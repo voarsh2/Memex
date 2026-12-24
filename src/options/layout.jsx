@@ -3,6 +3,7 @@ import { useLocation, Outlet } from 'react-router-dom'
 import PropTypes from 'prop-types'
 import Navigation from './components/navigation'
 import routes from './routes'
+import styles from './base.module.css'
 import { HelpBtn } from '../overview/help-btn'
 import AccountMenu from '../authentication/components/AccountMenu'
 import styled from 'styled-components'
@@ -18,7 +19,7 @@ const Layout = () => {
             <Navigation currentLocation={location} routes={routes}>
                 <AccountMenu />
             </Navigation>
-            <div className={shouldFullScreen ? 'fullScreen' : 'route'}>
+            <div className={shouldFullScreen ? styles.fullScreen : styles.route}>
                 <Outlet />
             </div>
             <HelpBtn />

@@ -160,8 +160,15 @@ class AnnotationEdit extends React.Component<Props> {
             //     return this.saveEdit(false, true)
             // }
 
+            // Same as the Save button and as Cmd+Enter above: keep the note's
+            // sharing as it is (this used to unshare it, asking first)
             if (e.key === 'Enter' && e.ctrlKey) {
-                return this.saveEdit(false, false)
+                e.preventDefault()
+                return this.props.onEditConfirm(false)(
+                    this.props.isShared,
+                    this.props.isBulkShareProtected,
+                    { mainBtnPressed: true },
+                )
             }
         }
 

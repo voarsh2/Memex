@@ -84,7 +84,7 @@ class Overlay extends Component<Props> {
 
         if (this.props.requiresExplicitStyles) {
             return ReactDOM.createPortal(
-                <StyleSheetManager target={this.overlayRoot}>
+                <StyleSheetManager enableVendorPrefixes target={this.overlayRoot}>
                     {this.renderMain()}
                 </StyleSheetManager>,
                 this.overlayRoot,

@@ -25,6 +25,7 @@ import {
     unifiedTermsSearch,
 } from '@worldbrain/memex-common/ts/search/terms-search'
 import { SearchError, BadTermError } from './errors'
+import extractTerms from '@worldbrain/memex-stemmer/ts'
 import type { PageIndexingBackground } from 'src/page-indexing/background'
 import {
     isMemexPageAPdf,
@@ -64,6 +65,16 @@ import { EVENT_PROVIDER_URLS } from '@worldbrain/memex-common/ts/constants'
 import { TWITTER_URLS } from '@worldbrain/memex-common/ts/twitter-integration/constants'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import type { captureException } from 'src/util/raven'
+
+/**
+ * Query words go through the same processing as indexed text, else words the
+ * index drops (stop words, punctuation, accents) could never match.
+ */
+const toIndexedTerms = (terms: string[]): string[] => {
+    const indexed = terms.flatMap((term) => [...extractTerms(term)])
+    // A query of only such words should find nothing, not everything
+    return indexed.length ? [...new Set(indexed)] : terms
+}
 
 export default class SearchBackground {
     storage: SearchStorage
@@ -734,7 +745,9 @@ export default class SearchBackground {
         params.matchNotes = inComment
         params.matchHighlights = inHighlight
         params.phrases = phrases
-        params.terms = terms
+        params.terms = matchTermsFuzzyStartsWith
+            ? terms
+            : toIndexedTerms(terms)
         params.matchTermsFuzzyStartsWith = matchTermsFuzzyStartsWith
         return unifiedTermsSearch({
             ...params,

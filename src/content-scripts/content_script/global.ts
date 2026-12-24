@@ -44,7 +44,7 @@ import {
     copyPaster,
     subscription,
 } from 'src/util/remote-functions-background'
-import { ContentLocatorFormat } from '../../../external/@worldbrain/memex-common/ts/personal-cloud/storage/types'
+import { ContentLocatorFormat } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
 import { setupPdfViewerListeners } from './pdf-detection'
 import type { RemoteCollectionsInterface } from 'src/custom-lists/background/types'
 import type { RemoteBGScriptInterface } from 'src/background-script/types'
@@ -620,9 +620,9 @@ export async function main(
                 if (selection) {
                     quote = getSelectionHtml(selection)
                     const descriptor = await anchoring.selectionToDescriptor({
-                        _document: this.document,
-                        _window: this.window,
-                        isPdf: this.pdfViewer != null,
+                        _document: document,
+                        _window: window,
+                        isPdf: pageInfo.isPdf,
                         selection,
                     })
                     anchor = { quote, descriptor }
@@ -790,9 +790,9 @@ export async function main(
                 let anchor: Anchor
                 const quote = getSelectionHtml(selection)
                 const descriptor = await anchoring.selectionToDescriptor({
-                    _document: this.document,
-                    _window: this.window,
-                    isPdf: this.pdfViewer != null,
+                    _document: document,
+                    _window: window,
+                    isPdf: pageInfo.isPdf,
                     selection,
                 })
                 anchor = { quote, descriptor }
@@ -1104,8 +1104,11 @@ export async function main(
                     ) {
                         const url = new URL(urlToOpen)
                         const uploadId = url.searchParams.get('upload_id')
-                        urlToOpen =
+                        const access =
                             await pdfViewerBG.getTempPdfAccessUrl(uploadId)
+                        if (access.status === 'available') {
+                            urlToOpen = access.url
+                        }
                     }
                     if (
                         urlToOpen.includes('https://arxiv.org/pdf/') &&
@@ -1261,8 +1264,11 @@ export async function main(
                         ) {
                             const url = new URL(urlToOpen)
                             const uploadId = url.searchParams.get('upload_id')
-                            urlToOpen =
+                            const access =
                                 await pdfViewerBG.getTempPdfAccessUrl(uploadId)
+                            if (access.status === 'available') {
+                                urlToOpen = access.url
+                            }
                         }
                         if (
                             urlToOpen.includes('https://arxiv.org/pdf/') &&

@@ -11,14 +11,16 @@ import type { InPageUIRootMount } from 'src/in-page-ui/types'
 import type { ShouldSetUpOptions } from 'src/in-page-ui/shared-state/types'
 
 export const main: SidebarScriptMain = async (dependencies) => {
-    const cssFile = null
+    const cssFile = chrome.runtime.getURL('/content_script_sidebar.css')
     let mount: InPageUIRootMount | null = null
+    let setupGeneration = 0
     const createMount = () => {
         if (!mount) {
             mount = createInPageUI('sidebar', cssFile, [
                 IGNORE_CLICK_OUTSIDE_CLASS,
             ])
         }
+        return mount
     }
     createMount()
 
@@ -40,11 +42,18 @@ export const main: SidebarScriptMain = async (dependencies) => {
     )
 
     const setUp = async (options: ShouldSetUpOptions = {}) => {
-        createMount()
-        setupInPageSidebarUI(mount, {
+        const generation = ++setupGeneration
+        const currentMount = createMount()
+        const fullPageUrl = await dependencies.getFullPageUrl()
+
+        if (generation !== setupGeneration || mount !== currentMount) {
+            return
+        }
+
+        setupInPageSidebarUI(currentMount, {
             ...dependencies,
-            getRootElement: () => mount.rootElement,
-            fullPageUrl: await dependencies.getFullPageUrl(),
+            getRootElement: () => currentMount.rootElement,
+            fullPageUrl,
             initialState: options.showSidebarOnLoad ? 'visible' : 'hidden',
         })
     }
@@ -53,8 +62,16 @@ export const main: SidebarScriptMain = async (dependencies) => {
         if (!mount) {
             return
         }
+        ++setupGeneration
+        const currentMount = mount
+        mount = null
+        unmountInPageUI(
+            currentMount.rootElement,
+            currentMount.shadowRoot,
+            currentMount.root,
+        )
+        currentMount.root = undefined
         destroyInPageUI('sidebar')
-        unmountInPageUI(mount.rootElement, mount.shadowRoot)
     }
 }
 

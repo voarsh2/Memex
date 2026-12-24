@@ -1,4 +1,7 @@
 import React from 'react'
+
+import settingsStyle from 'src/options/settings/components/settings.module.css'
+import styles from './mobile-app-ad.module.css'
 import styled from 'styled-components'
 
 export interface Props {}
@@ -9,6 +12,7 @@ const MobileAppAd: React.FC<Props> = (props) => (
             onClick={() => {
                 window.open('https://apps.apple.com/app/id1471860331')
             }}
+            className={styles.downloadImg}
             src={'img/appStore.png'}
         />
         <StoreImage
@@ -17,6 +21,7 @@ const MobileAppAd: React.FC<Props> = (props) => (
                     'https://play.google.com/store/apps/details?id=io.worldbrain',
                 )
             }}
+            className={styles.downloadImg}
             src={'img/googlePlay.png'}
         />
     </StoreSection>

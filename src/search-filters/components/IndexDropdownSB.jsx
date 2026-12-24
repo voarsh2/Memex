@@ -1,6 +1,7 @@
 import React, { PureComponent } from 'react'
 import PropTypes from 'prop-types'
 
+import styles from './IndexDropdownSB.module.css'
 import IndexDropdown from 'src/common-ui/containers/IndexDropdown'
 
 class IndexDropdownSB extends PureComponent {
@@ -10,8 +11,8 @@ class IndexDropdownSB extends PureComponent {
 
     render() {
         return (
-            <div>
-                <IndexDropdown />
+            <div className={styles.container}>
+                <IndexDropdown {...this.props} isForSidebar />
             </div>
         )
     }

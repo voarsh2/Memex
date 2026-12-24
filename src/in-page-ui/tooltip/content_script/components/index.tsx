@@ -511,7 +511,7 @@ class TooltipRoot extends React.Component<TooltipRootProps, TooltipRootState> {
         const { props } = this
 
         return (
-            <StyleSheetManager target={props.mount.shadowRoot as any}>
+            <StyleSheetManager enableVendorPrefixes target={props.mount.shadowRoot as any}>
                 <ThemeProvider theme={theme({ variant: themeVariant })}>
                     <TooltipContainer
                         onTooltipInit={props.onTooltipInit}

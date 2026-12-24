@@ -1,3 +1,4 @@
+import mapValues from 'lodash/mapValues'
 import { UILogic, UIEventHandler, UIMutation } from 'ui-logic-core/ts'
 import debounce from 'lodash/debounce'
 import type { AnnotationPrivacyState } from '@worldbrain/memex-common/ts/annotations/types'
@@ -372,6 +373,10 @@ export class DashboardLogic extends UILogic<State, Events> {
             this.cacheAnnotationsSubscription,
         )
         annotationsCache.events.addListener(
+            'removedAnnotation',
+            this.cacheRemovedAnnotationSubscription,
+        )
+        annotationsCache.events.addListener(
             'newListsState',
             this.cacheListsSubscription,
         )
@@ -614,6 +619,69 @@ export class DashboardLogic extends UILogic<State, Events> {
     private cacheAnnotationsSubscription: PageAnnotationsCacheEvents['newAnnotationsState'] =
         (nextAnnotations) => {}
 
+    /** The notes sidebar deletes through the cache, so hear about it here */
+    private cacheRemovedAnnotationSubscription: PageAnnotationsCacheEvents['removedAnnotation'] =
+        ({ localId, normalizedPageUrl }) => {
+            if (localId != null) {
+                this.forgetNote(localId, normalizedPageUrl)
+            }
+        }
+
+    /** Drops a deleted note from the result list and its page's note count */
+    private forgetNote(noteId: string, fallbackPageId: string) {
+        const without = (ids: string[]) => ids.filter((id) => id !== noteId)
+        this.emitMutation({
+            searchResults: {
+                $apply: (state: RootState['searchResults']) => {
+                    // Result pages are keyed by result ID, so go by their notes
+                    const pageIds = new Set<string>()
+                    const results = mapValues(state.results, (day) => ({
+                        ...day,
+                        pages: {
+                            ...day.pages,
+                            byId: mapValues(day.pages.byId, (page) => {
+                                const groups = Object.values(page.noteIds)
+                                if (!groups.some((g) => g.includes(noteId))) {
+                                    return page
+                                }
+                                pageIds.add(page.pageId)
+                                return {
+                                    ...page,
+                                    noteIds: mapValues(page.noteIds, without),
+                                }
+                            }),
+                        },
+                    }))
+                    if (!pageIds.size) {
+                        pageIds.add(fallbackPageId)
+                    }
+
+                    const pages = { ...state.pageData.byId }
+                    for (const pageId of pageIds) {
+                        if (pages[pageId]) {
+                            const count = pages[pageId].totalAnnotationCount
+                            pages[pageId] = {
+                                ...pages[pageId],
+                                totalAnnotationCount: Math.max(0, count - 1),
+                            }
+                        }
+                    }
+
+                    const { [noteId]: removed, ...notes } = state.noteData.byId
+                    return {
+                        ...state,
+                        results,
+                        pageData: { ...state.pageData, byId: pages },
+                        noteData: {
+                            allIds: without(state.noteData.allIds),
+                            byId: notes,
+                        },
+                    }
+                },
+            },
+        })
+    }
+
     observeBlurContainer() {
         const container = document.getElementById('BlurContainer')
 
@@ -704,6 +772,10 @@ export class DashboardLogic extends UILogic<State, Events> {
         this.options.annotationsCache.events.removeListener(
             'newAnnotationsState',
             this.cacheAnnotationsSubscription,
+        )
+        this.options.annotationsCache.events.removeListener(
+            'removedAnnotation',
+            this.cacheRemovedAnnotationSubscription,
         )
         this.options.annotationsCache.events.removeListener(
             'newListsState',
@@ -3021,20 +3093,13 @@ export class DashboardLogic extends UILogic<State, Events> {
     }
 
     confirmNoteDelete: EventHandler<'confirmNoteDelete'> = async ({
-        previousState: { modals, searchResults },
+        previousState: { modals },
     }) => {
         if (!modals.deletingNoteArgs) {
             throw new Error('No note ID is set for deletion')
         }
 
-        const { noteId, pageResultId, day } = modals.deletingNoteArgs
-        const pageResult = searchResults.results[day].pages.byId[pageResultId]
-        const pageResultNoteIds = pageResult.noteIds[
-            pageResult.notesType
-        ].filter((id) => id !== noteId)
-        const notesAllIds = searchResults.noteData.allIds.filter(
-            (id) => id !== noteId,
-        )
+        const { noteId, pageResultId } = modals.deletingNoteArgs
 
         await executeUITask(
             this,
@@ -3045,31 +3110,17 @@ export class DashboardLogic extends UILogic<State, Events> {
                 await this.options.annotationsBG.deleteAnnotation(noteId)
 
                 this.emitMutation({
-                    modals: {
-                        deletingNoteArgs: { $set: undefined },
-                    },
-                    searchResults: {
-                        results: {
-                            [day]: {
-                                pages: {
-                                    byId: {
-                                        [pageResultId]: {
-                                            noteIds: {
-                                                [pageResult.notesType]: {
-                                                    $set: pageResultNoteIds,
-                                                },
-                                            },
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                        noteData: {
-                            allIds: { $set: notesAllIds },
-                            byId: { $unset: [noteId] },
-                        },
-                    },
+                    modals: { deletingNoteArgs: { $set: undefined } },
                 })
+
+                // Removing it from the cache also updates the open sidebar, and
+                // calls back into forgetNote. Otherwise do that directly.
+                const { annotationsCache } = this.options
+                if (annotationsCache.getAnnotationByLocalId(noteId)) {
+                    annotationsCache.removeAnnotation({ localId: noteId })
+                } else {
+                    this.forgetNote(noteId, pageResultId)
+                }
             },
         )
     }
@@ -3567,9 +3618,20 @@ export class DashboardLogic extends UILogic<State, Events> {
                 searchResults: { noteUpdateState: { $set: taskState } },
             }),
             async () => {
-                if (event.shouldShare && !(await this.ensureLoggedIn())) {
+                // A plain save leaves sharing as it is, so it needs no account
+                // (see editAnnotation in the notes sidebar)
+                const isPlainSave = !!event.mainBtnPressed
+                if (
+                    !isPlainSave &&
+                    event.shouldShare &&
+                    !(await this.ensureLoggedIn())
+                ) {
                     return
                 }
+                const canShare =
+                    event.shouldShare &&
+                    (!isPlainSave ||
+                        (await this.options.authBG.getCurrentUser()) != null)
 
                 const isAnnotBecomingAutoAdded =
                     !existing.isShared && event.shouldShare && event.isProtected
@@ -3630,8 +3692,8 @@ export class DashboardLogic extends UILogic<State, Events> {
                         body: bodyToSave,
                     },
                     shareOpts: {
-                        shouldShare: event.shouldShare,
-                        shouldCopyShareLink: event.shouldShare,
+                        shouldShare: canShare,
+                        shouldCopyShareLink: canShare,
                         isBulkShareProtected: event.isProtected,
                         skipPrivacyLevelUpdate: event.mainBtnPressed,
                     },
@@ -4640,14 +4702,16 @@ export class DashboardLogic extends UILogic<State, Events> {
                         },
                     }),
                     async () => {
-                        const tempPdfAccessUrl =
+                        const tempPdfAccess =
                             await this.options.pdfViewerBG.getTempPdfAccessUrl(
                                 uploadId,
                             )
-                        await openPDFInViewer(tempPdfAccessUrl, {
-                            tabsAPI: this.options.tabsAPI,
-                            runtimeAPI: this.options.runtimeAPI,
-                        })
+                        if (tempPdfAccess.status === 'available') {
+                            await openPDFInViewer(tempPdfAccess.url, {
+                                tabsAPI: this.options.tabsAPI,
+                                runtimeAPI: this.options.runtimeAPI,
+                            })
+                        }
                     },
                 )
                 return

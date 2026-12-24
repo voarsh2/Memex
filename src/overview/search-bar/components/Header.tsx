@@ -9,6 +9,7 @@ import cx from 'classnames'
 import { OVERVIEW_URL } from 'src/constants'
 import SearchFilters from 'src/search-filters'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
+import styles from './Header.module.css'
 
 export interface Props {
     searchPlaceholder?: string
@@ -54,28 +55,28 @@ class Header extends PureComponent<Props> {
     render() {
         return (
             <React.Fragment>
-                <div className="navbar">
-                    <div className="collectionsPlaceholder" />
+                <div className={styles.navbar}>
+                    <div className={styles.collectionsPlaceholder} />
                     <div
-                        className={cx('backtosearch', {
-                            ['hideContainer']: !this.props.showInbox,
+                        className={cx(styles.backtosearch, {
+                            [styles.hideContainer]: !this.props.showInbox,
                         })}
                     ></div>
                     <div
-                        className={cx('container', {
-                            ['hideContainer']: this.props.showInbox,
+                        className={cx(styles.container, {
+                            [styles.hideContainer]: this.props.showInbox,
                         })}
                     >
-                        <div className="searchField">
-                            <span className="searchIconContainer">
+                        <div className={styles.searchField}>
+                            <span className={styles.searchIconContainer}>
                                 <img
                                     src="/img/search.svg"
-                                    className="searchIconImg"
+                                    className={styles.searchIconImg}
                                 />
                             </span>
                             <input
                                 id="query-search-bar"
-                                className="query"
+                                className={styles.query}
                                 onChange={this.props.onQueryChange}
                                 placeholder={this.props.searchPlaceholder}
                                 value={this.props.query}
@@ -86,9 +87,9 @@ class Header extends PureComponent<Props> {
                             />
                         </div>
                         <div
-                            className={cx('button', {
-                                ['activeButton']:
-                                    this.props.showClearFiltersBtn,
+                            className={cx(styles.button, {
+                                [styles.activeButton]: this.props
+                                    .showClearFiltersBtn,
                             })}
                             onClick={this.props.toggleFilterBar}
                         >
@@ -100,14 +101,14 @@ class Header extends PureComponent<Props> {
                                     getPortalRoot={null}
                                 >
                                     <span
-                                        className="clearFilters"
+                                        className={styles.clearFilters}
                                         onClick={this.props.clearFilters}
                                     />
                                 </TooltipBox>
                             )}
                         </div>
                     </div>
-                    <div className="links">
+                    <div className={styles.links}>
                         {/* <BackupStatus localBackupSettings={} /> */}
                         {/*<InboxButton
                             toggleInbox={this.props.toggleInbox}
@@ -116,10 +117,10 @@ class Header extends PureComponent<Props> {
                             showUnreadCount={this.props.showUnreadCount}
                         />*/}
                         <Link to={this.props.settingsRoute}>
-                            <div className="settingsBox">
+                            <div className={styles.settingsBox}>
                                 <span
                                     title="Settings"
-                                    className="settingsIcon"
+                                    className={styles.settingsIcon}
                                 />
                             </div>
                         </Link>

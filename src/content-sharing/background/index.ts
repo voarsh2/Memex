@@ -1,7 +1,7 @@
 import pick from 'lodash/pick'
 import type StorageManager from '@worldbrain/storex/ts'
 import type { StorageOperationEvent } from '@worldbrain/storex-middleware-change-watcher/ts/types'
-import type { ContentSharingBackend } from '@worldbrain/memex-common/ts/content-sharing/backend'
+import type { ContentSharingBackendInterface } from '@worldbrain/memex-common/ts/content-sharing/backend/types'
 import {
     getAnnotationPrivacyState,
     createPageLinkListTitle,
@@ -81,7 +81,7 @@ export default class ContentSharingBackground {
     constructor(
         public options: {
             storageManager: StorageManager
-            backend: ContentSharingBackend
+            backend: ContentSharingBackendInterface
             analytics: Analytics
             analyticsBG: AnalyticsCoreInterface
             services: Pick<Services, 'contentSharing'>

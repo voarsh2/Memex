@@ -1,4 +1,5 @@
-import { TestLogicContainer } from 'ui-logic-core/ts/testing'
+import { theme } from 'src/common-ui/components/design-library/theme'
+import { TestLogicContainer } from 'src/tests/ui-logic-test-container'
 
 import {
     UILogicTestDevice,
@@ -154,13 +155,11 @@ export async function setupTest(
     }
     const annotationsCache = new PageAnnotationsCache({})
 
-    const themeVariant = await this.initThemeVariant()
-
     const logic = new DashboardLogic({
         location,
         history,
         analytics,
-        theme: themeVariant,
+        theme: theme({ variant: 'dark' }),
         annotationsCache,
         annotationsBG: insertBackgroundFunctionTab(
             device.backgroundModules.directLinking.remoteFunctions,

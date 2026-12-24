@@ -6,6 +6,8 @@ import { actions, selectors } from 'src/search-filters'
 
 import cx from 'classnames'
 
+import styles from './bookmark-filter.module.css'
+
 interface StateProps {
     bookmarkFilter: boolean
 }
@@ -22,9 +24,9 @@ class BookmarkFilter extends PureComponent<Props> {
     render() {
         return (
             <div
-                className={cx({
-                    bookmark: this.props.bookmarkFilter,
-                    notBookmark: !this.props.bookmarkFilter,
+                className={cx(styles.button, {
+                    [styles.bookmark]: this.props.bookmarkFilter,
+                    [styles.notBookmark]: !this.props.bookmarkFilter,
                 })}
                 onClick={this.props.onShowOnlyBookmarksChange}
             />

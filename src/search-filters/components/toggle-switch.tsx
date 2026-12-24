@@ -1,6 +1,8 @@
 import React, { PureComponent } from 'react'
 import cx from 'classnames'
 
+import styles from './toggle-switch.module.css'
+
 export interface Props {
     value: string
     subtitle?: string
@@ -14,10 +16,14 @@ class ToggleSwitch extends PureComponent<Props, State> {
     render() {
         const { value, subtitle, onClick, active } = this.props
         return (
-            <div>
-                <span>{value}</span>
-                <div onClick={onClick}>
-                    <div />
+            <div className={styles.tagName}>
+                <span className={styles.value}>{value}</span>
+                <div className={styles.switch} onClick={onClick}>
+                    <div
+                        className={cx(styles.slider, styles.round, {
+                            [styles.sliderChecked]: active,
+                        })}
+                    />
                 </div>
             </div>
         )

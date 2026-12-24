@@ -2,8 +2,20 @@ import React from 'react'
 import PropTypes from 'prop-types'
 import classNames from 'classnames'
 
-const ActionButton = (props) => (
-    <button onClick={props.handleClick}>{props.children}</button>
+import styles from './ActionButton.module.css'
+
+const actionButton = fromSearch =>
+    classNames(styles.actionButton, {
+        [styles.searchActionButton]: fromSearch,
+    })
+
+const ActionButton = props => (
+    <button
+        className={actionButton(props.fromSearch)}
+        onClick={props.handleClick}
+    >
+        {props.children}
+    </button>
 )
 
 ActionButton.propTypes = {

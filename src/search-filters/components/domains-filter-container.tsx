@@ -10,6 +10,8 @@ import FilterButton from './filter-button'
 
 import cx from 'classnames'
 
+import styles from './domains-filter.module.css'
+
 interface StateProps {
     domainFilterDropdown: boolean
     domainsInc: string[]
@@ -52,9 +54,10 @@ class DomainsPopup extends PureComponent<Props, State> {
         return (
             !this.props.domainFilterDropdown &&
             this.props.displayDomains.map(({ value, isExclusive }, i) => (
-                <div style={{ display: 'flex' }}>
+                <div className={styles.domainPill} style={{ display: 'flex' }}>
                     <span>{value}</span>
                     <button
+                        className={styles.cross}
                         onClick={this.toggleDomainFilter({
                             value,
                             isExclusive,
@@ -90,7 +93,8 @@ class DomainsPopup extends PureComponent<Props, State> {
                     <Tooltip
                         position={this.props.tooltipPosition}
                         itemClass={cx({
-                            domainTooltip: this.props.env === 'overview',
+                            [styles.domainTooltip]:
+                                this.props.env === 'overview',
                         })}
                     >
                         <IndexDropdown

@@ -11,6 +11,7 @@ import BlacklistInputRow from './components/BlacklistInputRow'
 import * as actions from './actions'
 import * as selectors from './selectors'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
+import styles from './components/base.module.css'
 
 class BlacklistContainer extends Component {
     static propTypes = {

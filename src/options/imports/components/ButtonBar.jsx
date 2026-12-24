@@ -2,9 +2,11 @@ import React from 'react'
 import PropTypes from 'prop-types'
 import styled from 'styled-components'
 
+import styles from './ButtonBar.module.css'
+
 const ButtonBar = ({ isRunning, helpText, children }) => (
     <Container>
-        <div>
+        <div className={styles.actionContainer}>
             <ActionBar>{children}</ActionBar>
         </div>
     </Container>

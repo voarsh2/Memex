@@ -1,6 +1,9 @@
 import React, { PureComponent } from 'react'
 import ReactDOM from 'react-dom'
+import cx from 'classnames'
 import PropTypes from 'prop-types'
+
+import styles from './FilteredRow.module.css'
 
 class FilteredRow extends PureComponent {
     static propTypes = {
@@ -31,24 +34,45 @@ class FilteredRow extends PureComponent {
         this.ensureVisible()
     }
 
+    get mainClass() {
+        return cx(styles.menuItem, {
+            [styles.menuItemFocused]: this.props.focused,
+        })
+    }
+
     ensureVisible = () => {
         if (this.props.focused) {
-            this.props.scrollIntoView(ReactDOM.findDOMNode(this))
+            this.props.scrollIntoView(this.ref)
         }
     }
 
     render() {
         return (
-            <div>
-                <div onClick={this.props.onClick}>
-                    <div title={this.props.value}>{this.props.value}</div>
-                    {this.props.isExclusive && this.props.available && (
-                        <button title={'Results from this domain excluded'} />
-                    )}
-                    {this.props.active && this.props.available && <button />}
-                    {this.props.active && !this.props.available && (
-                        <span>Soon</span>
-                    )}
+            <div className={styles.container}>
+                <div className={this.mainClass} onClick={this.props.onClick}>
+                    <div
+                        className={cx(styles.listName, {
+                            [styles.available]: !this.props.available,
+                        })}
+                        title={this.props.value}
+                    >
+                        {this.props.value}
+                    </div>
+                    {this.props.isExclusive &&
+                        this.props.available && (
+                            <button
+                                title={'Results from this domain excluded'}
+                                className={cx(styles.exclusion, styles.button)}
+                            />
+                        )}
+                    {this.props.active &&
+                        this.props.available && (
+                            <button className={cx(styles.button)} />
+                        )}
+                    {this.props.active &&
+                        !this.props.available && (
+                            <span className={styles.soon}>Soon</span>
+                        )}
                 </div>
             </div>
         )

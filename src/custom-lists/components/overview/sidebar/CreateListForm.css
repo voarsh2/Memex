@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color6, color12 from colors;
+@value colorsFile: '../../../../common-ui/colors.module.css';
+@value color6, color12 from colorsFile;
 
 .listForm {
     height: 30px;
@@ -36,11 +36,11 @@
 }
 
 .tick {
-    composes: checkMark from 'src/common-ui/icons.css';
+    composes: checkMark from '../../../../common-ui/icons.module.css';
 }
 
 .deleteButton {
-    composes: removeIcon from 'src/common-ui/icons.css';
+    composes: removeIcon from '../../../../common-ui/icons.module.css';
     margin-left: 5px;
     mask-size: 50%;
 }

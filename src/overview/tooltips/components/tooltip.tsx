@@ -1,5 +1,7 @@
 import React, { SFC } from 'react'
 
+import styles from './tooltip.module.css'
+
 export interface Position {
     top: number | string
     left: number | string
@@ -19,13 +21,17 @@ const tooltip: SFC<Props> = ({
     previousTooltip,
     nextTooltip,
 }) => (
-    <div style={position}>
-        <div>
-            {previousTooltip ? <span onClick={previousTooltip} /> : null}
-            {nextTooltip ? <span onClick={nextTooltip} /> : null}
-            <span onClick={closeTooltip} />
+    <div className={styles.container} style={position}>
+        <div className={styles.navigationBox}>
+            {previousTooltip ? (
+                <span className={styles.prev} onClick={previousTooltip} />
+            ) : null}
+            {nextTooltip ? (
+                <span className={styles.next} onClick={nextTooltip} />
+            ) : null}
+            <span className={styles.close} onClick={closeTooltip} />
         </div>
-        <div>{children}</div>
+        <div className={styles.text}>{children}</div>
     </div>
 )
 

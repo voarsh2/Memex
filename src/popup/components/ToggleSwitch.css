@@ -1,5 +1,5 @@
-@value colors: '../../common-ui/colors.css';
-@value color4, color11, color2 from colors;
+@value colorsFile: '../../common-ui/colors.module.css';
+@value color4, color11, color2 from colorsFile;
 
 .switch {
     cursor: pointer;

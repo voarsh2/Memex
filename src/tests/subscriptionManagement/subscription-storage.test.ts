@@ -22,7 +22,20 @@ import {
     enforceTrialPeriod,
 } from '@worldbrain/memex-common/ts/subscriptions/storage'
 
+// The paid rules are kept for later, so they're still tested with them on
+let mockIsFree = false
+jest.mock('@worldbrain/memex-common/ts/subscriptions/constants', () => {
+    const actual = jest.requireActual(
+        '@worldbrain/memex-common/ts/subscriptions/constants',
+    ) as object
+    return Object.defineProperty({ ...actual }, 'MEMEX_IS_FREE', {
+        get: () => mockIsFree,
+    })
+})
+
 describe('Ribbon logic', () => {
+    afterEach(() => (mockIsFree = false))
+
     const it = makeSingleDeviceUILogicTestFactory()
 
     async function setupTest(
@@ -46,14 +59,57 @@ describe('Ribbon logic', () => {
 
         return {
             analytics,
-            browserAPIs: typeof chromeAPIs,
+            browserAPIs,
             collectionsBG: backgroundModules.customLists,
             syncSettings,
             pageIndexingBG: backgroundModules.pages,
         }
     }
 
+    describe('while Memex is free', () => {
+        beforeEach(() => (mockIsFree = true))
+
+        it('should never block saving or AI, long after the trial', async ({
+            device,
+        }) => {
+            const { browserAPIs, analytics, collectionsBG } =
+                await setupTest(device)
+
+            expect(await enforceTrialPeriod(browserAPIs)).toBe(-1)
+            expect(
+                await pageActionAllowed(
+                    browserAPIs,
+                    analytics,
+                    collectionsBG,
+                    null,
+                ),
+            ).toBe(true)
+            expect(
+                await AIActionAllowed(browserAPIs, analytics, false, 'gpt-3'),
+            ).toBe(true)
+        })
+    })
+
     describe('pageActionAllowed', () => {
+        it('should block new saves and AI after the trial on the paid rules', async ({
+            device,
+        }) => {
+            const { browserAPIs, analytics, collectionsBG } =
+                await setupTest(device)
+
+            expect(
+                await pageActionAllowed(
+                    browserAPIs,
+                    analytics,
+                    collectionsBG,
+                    null,
+                ),
+            ).toBe(false)
+            expect(
+                await AIActionAllowed(browserAPIs, analytics, false, 'gpt-3'),
+            ).toBe(false)
+        })
+
         it('should allow action if person is still in trial', async ({
             device,
         }) => {
@@ -117,6 +173,8 @@ describe('Ribbon logic', () => {
         it('should allow action if user has NO bookmarking powerup AND out of trial AND page limit not hit AND current page not saved previously', async ({
             device,
         }) => {
+            // The paid rules no longer count uses against a free allowance
+            mockIsFree = true
             const { browserAPIs, analytics, collectionsBG } =
                 await setupTest(device)
 
@@ -198,6 +256,8 @@ describe('Ribbon logic', () => {
         it('should allow action if user is out of trial time and below the sessionlimit', async ({
             device,
         }) => {
+            // The paid rules no longer count uses against a free allowance
+            mockIsFree = true
             const { browserAPIs, analytics, collectionsBG } =
                 await setupTest(device)
 
@@ -280,6 +340,8 @@ describe('Ribbon logic', () => {
         it('should allow action if user has AIpowerupOwnKey powerup AND NO key AND NOT hit free quota', async ({
             device,
         }) => {
+            // The paid rules no longer count uses against a free allowance
+            mockIsFree = true
             const { browserAPIs, analytics, collectionsBG } =
                 await setupTest(device)
 

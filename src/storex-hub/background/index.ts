@@ -1,37 +1,32 @@
-import io from 'socket.io-client'
-import StorageManager from '@worldbrain/storex/ts'
-import { StorageOperationEvent } from '@worldbrain/storex-middleware-change-watcher/ts/types'
-import { createStorexHubSocketClient } from '@worldbrain/storex-hub/ts/client'
-import {
-    StorexHubApi_v0,
-    StorexHubCallbacks_v0,
-    HandleRemoteCallResult_v0,
-} from '@worldbrain/storex-hub/ts/public-api'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
-import type { PageContent } from 'src/page-analysis/background/types'
-import { IndexPageArgs } from './types'
-import { PipelineRes } from 'src/search'
+import { isUrlSupported } from 'src/page-indexing/utils'
+import type { IndexPageArgs } from './types'
 
-const APP_NAME = 'io.worldbrain.memex'
-
+/**
+ * The historical Storex Hub entrypoint exposed a local page-indexing
+ * capability as well as a socket transport. The socket transport is not part
+ * of the MV3 composition, but the page-indexing capability is retained and
+ * delegates to the real Storex-backed background modules.
+ */
 export class StorexHubBackground {
-    private socket?: SocketIOClient.Socket
-    private client?: StorexHubApi_v0
-    logger: (...args) => void
-    development = false
-    port?: number
-    inMemory = false
-    subscriptionCount = 0
+    private listenersActivation?: Promise<void>
+    private listenersRegistered = false
+    private settingsListenerRegistered = false
 
     constructor(
-        private dependencies: {
-            storageManager: StorageManager
-            storePageContent: (content: PageContent) => Promise<void>
-            localBrowserStorage: typeof chrome.storage.local
+        private readonly dependencies: {
+            indexPage: (props: {
+                fullUrl: string
+                visitTime?: number
+            }) => Promise<{ fullUrl: string }>
             addVisit: (visit: {
                 normalizedUrl: string
                 fullUrl: string
                 time: number
+            }) => Promise<void>
+            indexPageStub: (props: {
+                fullUrl: string
+                visitTime?: number
             }) => Promise<void>
             addBookmark: (bookmark: {
                 normalizedUrl: string
@@ -48,216 +43,176 @@ export class StorexHubBackground {
                 fullUrl: string
                 lists: number[]
             }) => Promise<void>
+            browserAPIs: Pick<typeof chrome, 'tabs' | 'webNavigation'> & {
+                storage: Pick<typeof chrome.storage, 'local' | 'onChanged'>
+            }
         },
     ) {
-        this.logger = console['log'].bind(console)
+        const lastRecordedByTab = new Map<number, string>()
+        const pendingByTab = new Map<number, string>()
+        const retry = async (operation: () => Promise<void>) => {
+            let lastError: unknown
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    await operation()
+                    return
+                } catch (error) {
+                    lastError = error
+                    if (attempt < 2) {
+                        await new Promise((resolve) =>
+                            setTimeout(resolve, 50 * 2 ** attempt),
+                        )
+                    }
+                }
+            }
+            throw lastError
+        }
+
+        const recordVisit = async (tabId: number, url?: string) => {
+            if (!url || !isUrlSupported({ fullUrl: url })) {
+                return
+            }
+
+            const normalizedUrl = normalizeUrl(url)
+            const key = `${tabId}:${normalizedUrl}`
+            if (
+                lastRecordedByTab.get(tabId) === key ||
+                pendingByTab.get(tabId) === key
+            ) {
+                return
+            }
+
+            const time = Date.now()
+            pendingByTab.set(tabId, key)
+            try {
+                await retry(() =>
+                    dependencies.indexPageStub({
+                        fullUrl: url,
+                        visitTime: time,
+                    }),
+                )
+                // Commit the dedupe key only after the visit is durably stored.
+                lastRecordedByTab.set(tabId, key)
+            } catch (error) {
+                console.error('Failed to record navigation visit', error)
+            } finally {
+                if (pendingByTab.get(tabId) === key) {
+                    pendingByTab.delete(tabId)
+                }
+            }
+        }
+
+        this.activateListeners = async () => {
+            if (!this.listenersActivation) {
+                this.listenersActivation = (async () => {
+                    const stored =
+                        await dependencies.browserAPIs.storage.local.get(
+                            'should-index-visits',
+                        )
+                    if (stored['should-index-visits'] !== true) {
+                        return
+                    }
+
+                    dependencies.browserAPIs.tabs.onUpdated.addListener(
+                        (tabId, changeInfo, tab) => {
+                            if (changeInfo.status === 'complete') {
+                                void recordVisit(
+                                    tabId,
+                                    changeInfo.url ?? tab.url,
+                                )
+                            }
+                        },
+                    )
+                    dependencies.browserAPIs.webNavigation.onHistoryStateUpdated.addListener(
+                        ({ tabId, url }) => {
+                            void recordVisit(tabId, url)
+                        },
+                    )
+                    this.listenersRegistered = true
+                })()
+            }
+            await this.listenersActivation
+        }
     }
 
-    async connect(options?: {
-        port?: number
-        development?: boolean
-        inMemory?: boolean
-    }) {
-        this.port = options?.port
-        this.development = options?.development ?? false
-        this.inMemory = options.inMemory ?? false
+    private activateListeners: () => Promise<void> = async () => {}
 
-        this.client = await this._createClient({
-            callbacks: {
-                handleRemoteOperation: async (event) => {
-                    return {
-                        result: await this.dependencies.storageManager.operation(
-                            event.operation[0],
-                            ...event.operation.slice(1),
-                        ),
+    async setup() {
+        await this.activateListeners()
+        if (
+            !this.settingsListenerRegistered &&
+            this.dependencies.browserAPIs.storage.onChanged
+        ) {
+            this.dependencies.browserAPIs.storage.onChanged.addListener(
+                (changes, areaName) => {
+                    if (
+                        areaName === 'local' &&
+                        changes['should-index-visits']?.newValue === true &&
+                        !this.listenersRegistered
+                    ) {
+                        this.listenersActivation = undefined
+                        void this.activateListeners()
                     }
                 },
-                handleSubscription: async () => {
-                    return {
-                        subscriptionId: (++this.subscriptionCount).toString(),
-                    }
-                },
-                handleRemoteCall: async (event) => {
-                    if (event.call === 'indexPage') {
-                        return this._indexPage(event.args)
-                    }
-
-                    return { status: 'call-not-found' }
-                },
-            },
-        })
-        await this.registerOrIdentify()
+            )
+            this.settingsListenerRegistered = true
+        }
     }
 
-    _createClient(options?: { callbacks?: StorexHubCallbacks_v0 }) {
-        this.socket = io(
-            `http://localhost:${
-                this.port ?? (this.development ? 50483 : 50482)
-            }`,
-        )
-        this.socket.on('reconnect', async () => {
-            this.logger('Re-connected to Storex Hub')
-            await this.registerOrIdentify()
-        })
-        this.socket.on('disconnect', async (reason: string) => {
-            this.logger('Lost connection to Storex Hub:', reason)
-        })
-        return createStorexHubSocketClient(this.socket, {
-            callbacks: options?.callbacks,
-        })
-    }
-
-    async _indexPage(
-        args: Partial<IndexPageArgs>,
-    ): Promise<HandleRemoteCallResult_v0> {
+    async indexPage(args: Partial<IndexPageArgs>) {
         if (!args.url || typeof args.url !== 'string') {
-            return { status: 'invalid-args' }
+            return { status: 'invalid-args' as const }
         }
 
         const fullUrl = args.url
         const normalizedUrl = normalizeUrl(fullUrl)
-
-        let processedData: PipelineRes
-        try {
-            // processedData = (
-            //     await this.dependencies.fetchPageData.process(fullUrl)
-            // ).content
-        } catch (e) {
-            return {
-                status: 'internal-error',
-                errorStatus: 'could-not-fetch',
-                errorText: `Could not fetch page: ${e}`,
-            }
-        }
+        const visitTime = args.visitTime ?? Date.now()
 
         try {
-            await this.dependencies.storePageContent(processedData)
-        } catch (e) {
-            return {
-                status: 'internal-error',
-                errorStatus: 'could-not-index',
-                errorText: `Error while indexing page: ${e}`,
-            }
-        }
-
-        try {
+            // This is intentionally the normal page-indexing path. It keeps
+            // StorexHub, tab indexing, and future central sync on one schema.
+            await this.dependencies.indexPage({ fullUrl })
+            // Keep explicit StorexHub indexing visits in the history. The
+            // navigation listeners use indexPageStub instead, so they cannot
+            // create a second visit through this path.
             await this.dependencies.addVisit({
                 fullUrl,
                 normalizedUrl,
-                time: args.visitTime ?? Date.now(),
+                time: visitTime,
             })
-        } catch (e) {
-            return {
-                status: 'internal-error',
-                errorStatus: 'could-not-add-visit',
-                errorText: `Error while adding visit to page: ${e}`,
-            }
-        }
 
-        try {
             if (args.bookmark) {
-                const time =
-                    typeof args.bookmark === 'boolean'
-                        ? null
-                        : args.bookmark.creationTime
                 await this.dependencies.addBookmark({
                     fullUrl,
                     normalizedUrl,
-                    time: time || Date.now(),
+                    time:
+                        typeof args.bookmark === 'boolean'
+                            ? Date.now()
+                            : args.bookmark.creationTime,
                 })
             }
-        } catch (e) {
-            return {
-                status: 'internal-error',
-                errorStatus: 'could-not-bookmark',
-                errorText: `Error while bookmarking page: ${e}`,
-            }
-        }
-
-        try {
-            if (args.tags) {
+            if (args.tags?.length) {
                 await this.dependencies.addTags({
                     fullUrl,
                     normalizedUrl,
                     tags: args.tags,
                 })
             }
-        } catch (e) {
-            return {
-                status: 'internal-error',
-                errorStatus: 'could-not-tag',
-                errorText: `Error while adding tags to page: ${e}`,
-            }
-        }
-
-        try {
-            if (args.lists) {
+            if (args.lists?.length) {
                 await this.dependencies.addToLists({
                     fullUrl,
                     normalizedUrl,
                     lists: args.lists,
                 })
             }
-        } catch (e) {
+
+            return { status: 'success' as const, result: {} }
+        } catch (error) {
             return {
-                status: 'internal-error',
-                errorStatus: 'could-not-list',
-                errorText: `Error while adding page to lists: ${e}`,
+                status: 'internal-error' as const,
+                errorText:
+                    error instanceof Error ? error.message : String(error),
             }
         }
-
-        return { status: 'success', result: {} }
-    }
-
-    handlePostStorageChange(event: StorageOperationEvent<'post'>) {
-        if (!this.client) {
-            return
-        }
-
-        this.client.emitEvent({
-            event: { type: 'storage-change', info: event.info },
-        })
-    }
-
-    async registerOrIdentify() {
-        this.logger(`Identifying with Storex Hub as '${APP_NAME}'`)
-        const key = `storex-hub.access-token.${
-            this.development ? 'development' : 'production'
-        }`
-        const { [key]: existingAccessToken } = !this.inMemory
-            ? await this.dependencies.localBrowserStorage.get(key)
-            : { [key]: null }
-        if (existingAccessToken) {
-            this.logger(`Found existing access token, using it to identify`)
-            const identificationResult = await this.client.identifyApp({
-                name: APP_NAME,
-                accessToken: existingAccessToken,
-            })
-            if (identificationResult.status !== 'success') {
-                throw new Error(
-                    `Couldn't identify app '${APP_NAME}': ${identificationResult.status}`,
-                )
-            }
-        } else {
-            this.logger(`Could not find existing access token, so registering`)
-            const registrationResult = await this.client.registerApp({
-                name: APP_NAME,
-                identify: true,
-                remote: true,
-            })
-            if (registrationResult.status === 'success') {
-                const accessToken = registrationResult.accessToken
-                if (!this?.inMemory) {
-                    await this.dependencies.localBrowserStorage.set({
-                        [key]: accessToken,
-                    })
-                }
-            } else {
-                throw new Error(
-                    `Couldn't register app '${APP_NAME}'": ${registrationResult.status}`,
-                )
-            }
-        }
-        this.logger(`Successfuly identified with Storex Hub as '${APP_NAME}'`)
     }
 }

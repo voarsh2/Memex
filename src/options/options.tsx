@@ -1,3 +1,4 @@
+import { StyleSheetManager } from 'styled-components'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
@@ -44,11 +45,13 @@ async function main() {
 
     const root = createRoot(document.getElementById('app')!)
     root.render(
-        <Root
-            store={store}
-            routeData={routeData}
-            ReduxDevTools={ReduxDevTools}
-        />,
+        <StyleSheetManager enableVendorPrefixes>
+            <Root
+                store={store}
+                routeData={routeData}
+                ReduxDevTools={ReduxDevTools}
+            />
+        </StyleSheetManager>,
     )
 }
 

@@ -1,5 +1,5 @@
 import { createStore, combineReducers, compose, applyMiddleware } from 'redux'
-import * as thunk from 'redux-thunk'
+import { thunk } from 'redux-thunk'
 
 import initSentry from '../util/raven'
 import * as imports from './imports'
@@ -40,18 +40,18 @@ const rootReducer = combineReducers({
  * Used to transform the redux state before sending to raven, filtering out
  * anything we don't need to know.
  */
-const stateTransformer = ({ overview, ...state }) => ({
+const stateTransformer = ({ results, ...state }) => ({
     ...state,
-    overview: {
-        ...overview,
-        searchResult: {
-            ...overview.searchResult,
-            // Filter out personal stuff from results; not really useful for our knowledge
-            docs: overview.searchResult.docs.map(
-                ({ url, title, favIcon, screenshot, ...doc }) => doc,
-            ),
-        },
-    },
+    results: results
+        ? {
+              ...results,
+              // Filter out personal stuff from results; not really useful for
+              // error telemetry.
+              results: results.results?.map(
+                  ({ url, title, favIcon, screenshot, ...doc }) => doc,
+              ),
+          }
+        : results,
 })
 
 export default function configureStore({ ReduxDevTools = undefined } = {}) {

@@ -1,6 +1,7 @@
 import React, { PureComponent } from 'react'
 import cx from 'classnames'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
+import styles from './search-filters.module.css'
 
 interface Props {
     tagFilter: React.ReactNode
@@ -19,9 +20,9 @@ interface State {}
 class SearchFilters extends PureComponent<Props, State> {
     render() {
         return (
-            <div className="filterBar">
-                <div className="innerContainer">
-                    <div className="filters">
+            <div className={styles.filterBar}>
+                <div className={styles.innerContainer}>
+                    <div className={styles.filters}>
                         {this.props.bookmarkFilter}
                         {this.props.dateFilter}
                         {this.props.tagFilter}
@@ -35,7 +36,7 @@ class SearchFilters extends PureComponent<Props, State> {
                         getPortalRoot={this.props.getRootElement}
                     >
                         <div
-                            className={cx('button', 'arrow')}
+                            className={cx(styles.button, styles.arrow)}
                             onClick={() => this.props.toggleFilterBar()}
                         />
                     </TooltipBox>

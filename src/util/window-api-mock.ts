@@ -3,7 +3,7 @@ import type { WindowAPISubset } from 'src/sidebar/annotations-sidebar/containers
 export const DEFAULT_INNER_WIDTH = 1000
 
 export class WindowMock implements WindowAPISubset {
-    eventListeners: { [name: string]: () => void | Promise<void> }
+    eventListeners: { [name: string]: () => void | Promise<void> } = {}
     lastOpenedUrl: string | null
     innerWidth: WindowAPISubset['innerWidth']
     location: WindowAPISubset['location']

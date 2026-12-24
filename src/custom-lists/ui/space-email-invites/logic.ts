@@ -230,7 +230,7 @@ export default class SpaceEmailInvitesLogic extends UILogic<State, Event> {
                             },
                         },
                     })
-                } else if (result.status === 'permission-denied') {
+                } else {
                     this.emitMutation({
                         emailInvites: {
                             byId: { $unset: [email] },
@@ -241,7 +241,9 @@ export default class SpaceEmailInvitesLogic extends UILogic<State, Event> {
                         },
                     })
                     throw new Error(
-                        `Email invite for ${email} encountered an error`,
+                        result.status === 'unavailable'
+                            ? `Email invites are unavailable in this profile`
+                            : `Email invite for ${email} encountered an error`,
                     )
                 }
                 prevInviteCount++

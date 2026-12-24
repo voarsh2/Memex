@@ -38,8 +38,10 @@ export const main: TooltipScriptMain = async (options) => {
     })
     options.inPageUI.events.on('componentShouldDestroy', async (event) => {
         if (event.component === 'tooltip') {
+            await removeTooltip()
             destroyInPageUI('tooltip')
-            removeTooltip()
+            // So that the next setup doesn't render into the removed element
+            mount = null
         }
     })
     options.inPageUI.events.on('stateChanged', async (event) => {

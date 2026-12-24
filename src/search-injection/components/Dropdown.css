@@ -1,7 +1,7 @@
 /* Dropdown */
 
 .dropdownContainer {
-    composes: toolTips from '../../common-ui/elements.css';
+    composes: toolTips from '../../common-ui/elements.module.css';
     padding: 10px 0;
     background: white;
     display: block;
@@ -17,7 +17,7 @@
 }
 
 .dropdownElement {
-    composes: hoversidebaropen from '../../common-ui/colors.css';
+    composes: hoversidebaropen from '../../common-ui/colors.module.css';
     cursor: pointer;
     font-size: 15px;
     font-weight: 400;

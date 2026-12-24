@@ -1,6 +1,6 @@
 import debounce from 'lodash/fp/debounce'
 import escapeHtml from 'lodash/fp/escape'
-import urlRegex from 'url-regex'
+import urlRegex from 'src/util/url-regex'
 import qs from 'query-string'
 import shortUrl from 'src/util/short-url'
 import extractTimeFiltersFromQuery from 'src/util/nlp-time-filter'

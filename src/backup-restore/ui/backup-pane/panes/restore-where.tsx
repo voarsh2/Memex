@@ -9,6 +9,9 @@ import { fetchBackupPath, checkServerStatus } from '../../utils'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 import { getFolder } from 'src/pkm-integrations/utils'
 
+import settingsStyle from 'src/options/settings/components/settings.module.css'
+import STYLES from '../../styles.module.css'
+
 interface Props {
     onChoice: () => void
 }
@@ -56,12 +59,12 @@ export default class RestoreWhere extends React.Component<Props> {
 
     render() {
         return (
-            <div>
-                <div>
+            <div className={settingsStyle.section}>
+                <div className={settingsStyle.sectionTitle}>
                     <strong>STEP 1/2: </strong>
                     FROM WHERE?
                 </div>
-                <div>
+                <div className={settingsStyle.subname}>
                     <strong>Important:</strong> To restore, pick the parent
                     folder of '/backup'
                 </div>
@@ -97,7 +100,7 @@ export default class RestoreWhere extends React.Component<Props> {
                         }
                     }}
                 />
-                <div>
+                <div className={settingsStyle.buttonArea}>
                     <div />
                     <PrimaryAction
                         disabled={!this.state.valid}

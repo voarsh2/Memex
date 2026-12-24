@@ -4,6 +4,8 @@ import Tooltip from 'src/common-ui/components/tooltip'
 import ToggleSwitch from './toggle-switch'
 import cx from 'classnames'
 
+import styles from './content-types.module.css'
+
 interface OwnProps {
     env: 'overview' | 'inpage'
     tooltipPosition: string
@@ -39,10 +41,10 @@ class ContentTypes extends PureComponent<Props, State> {
             <Tooltip
                 position={this.props.tooltipPosition}
                 itemClass={cx({
-                    typeTooltip: this.props.env === 'overview',
+                    [styles.typeTooltip]: this.props.env === 'overview',
                 })}
             >
-                <div>{this.renderAnnotsTypes()}</div>
+                <div className={styles.typeBox}>{this.renderAnnotsTypes()}</div>
             </Tooltip>
         )
     }

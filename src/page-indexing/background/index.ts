@@ -66,7 +66,6 @@ import {
     DEFAULT_KEY,
     DEFAULT_SPACE_BETWEEN,
 } from '@worldbrain/memex-common/ts/utils/item-ordering'
-import { analytics } from 'firebase-functions/v1'
 import { analyticsBG } from 'src/util/remote-functions-background'
 import { getUnderlyingResourceUrl } from 'src/util/uri-utils'
 import { pageActionAllowed } from '@worldbrain/memex-common/ts/subscriptions/storage'
@@ -938,7 +937,7 @@ export class PageIndexingBackground {
         return null
     }
 
-    async indexTestPage(props: PageCreationProps) {
+    async indexPageStub(props: PageCreationProps) {
         const pageData = await pagePipeline({
             pageDoc: { url: props.fullUrl, content: {} },
         })
@@ -951,6 +950,11 @@ export class PageIndexingBackground {
                 this._getTime(props.visitTime),
             )
         }
+    }
+
+    /** @deprecated Kept for historical test callers. */
+    async indexTestPage(props: PageCreationProps) {
+        return this.indexPageStub(props)
     }
 
     private async isTabPageIndexed(params: {

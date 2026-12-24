@@ -1,6 +1,6 @@
 import expect from 'expect'
 import update from 'immutability-helper'
-import fetchMock from 'fetch-mock'
+import type { FetchSandbox } from 'src/tests/fetch-mock-sandbox'
 
 import * as DATA from 'src/readwise-integration/background/index.test.data'
 import {
@@ -577,7 +577,7 @@ export const INTEGRATION_TESTS = backgroundIntegrationTestSuite(
     },
 )
 
-function parseJsonFetchCalls(calls: fetchMock.MockCall[]) {
+function parseJsonFetchCalls(calls: Array<[string, any]>) {
     return calls.map((call) =>
         update(call, {
             1: {
@@ -591,7 +591,7 @@ function parseJsonFetchCalls(calls: fetchMock.MockCall[]) {
 
 // Needed because these calls are not plain objects
 function expectFetchCalls(
-    calls: fetchMock.MockCall[],
+    calls: Array<[string, any]>,
     expected: Array<{
         url: string
         method: string

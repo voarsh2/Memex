@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color4, color6 from colors;
+@value colorsFile: '../../common-ui/colors.module.css';
+@value color4, color6 from colorsFile;
 
 .mainContainer {
     text-align: center;

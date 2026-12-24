@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color4 from colors;
+@value colorsFile: '../colors.module.css';
+@value color4 from colorsFile;
 
 .textContainer {
     color: color4;
@@ -48,11 +48,11 @@
 }
 
 .confirmBtn {
-    composes: CTA from 'src/common-ui/elements.css';
+    composes: CTA from '../elements.module.css';
 }
 
 .cancelBtn {
-    composes: cancelNaked from 'src/common-ui/elements.css';
+    composes: cancelNaked from '../elements.module.css';
 }
 
 .noButton {

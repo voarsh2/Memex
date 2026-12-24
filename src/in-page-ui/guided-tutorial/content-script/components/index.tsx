@@ -1,3 +1,4 @@
+import { StyleSheetManager } from 'styled-components'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { ThemeProvider } from 'styled-components'
@@ -58,7 +59,11 @@ export function setupTutorialUIContainer(
 ): Promise<() => void> {
     return new Promise((resolve) => {
         const root = createRoot(target)
-        root.render(<Root params={params} />)
+        root.render(
+            <StyleSheetManager enableVendorPrefixes>
+                <Root params={params} />
+            </StyleSheetManager>,
+        )
         resolve(() => root.unmount())
     })
 }

@@ -15,6 +15,8 @@ import type { UIServices } from 'src/services/ui/types'
 import { BrowserSettingsStore } from 'src/util/settings'
 import type { LocalBackupSettings } from 'src/backup-restore/background/types'
 
+import styles from '../styles.module.css'
+
 export const SCREENS = {
     overview: {
         component: Overview,

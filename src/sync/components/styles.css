@@ -2,11 +2,11 @@
     color: blue;
 }
 
-@value colors: 'src/common-ui/colors.css';
-@value color16, h2color from colors;
+@value colorsFile: '../../common-ui/colors.module.css';
+@value color16, h2color from colorsFile;
 
 .syncDevicesContainer {
-    composes: radius4 from 'src/common-ui/colors.css';
+    composes: radius4 from '../../common-ui/colors.module.css';
 }
 
 .container {
@@ -31,7 +31,7 @@
 }
 
 .syncHeaderText {
-    composes: sectionTitle from 'src/options/base.css';
+    composes: sectionTitle from '../../options/base.module.css';
     display: block;
 }
 
@@ -47,7 +47,7 @@
 }
 
 .syncSubText {
-    composes: h2Color from '../../common-ui/colors.css';
+    composes: h2Color from '../../common-ui/colors.module.css';
     vertical-align: middle;
     font-weight: 600;
     font-size: 14px;
@@ -55,7 +55,7 @@
 }
 
 .labelFree {
-    composes: h2Color from 'src/common-ui/colors.css';
+    composes: h2Color from '../../common-ui/colors.module.css';
     font-size: 14px;
     vertical-align: middle;
     font-weight: bold;
@@ -111,12 +111,12 @@
 }
 
 .subText {
-    composes: subText from 'src/options/base.css';
+    composes: subText from '../../options/base.module.css';
     display: block;
 }
 
 .button {
-    composes: CTA from 'src/common-ui/colors.css';
+    composes: CTA from '../../common-ui/colors.module.css';
 }
 
 .removeText {
@@ -129,8 +129,8 @@
 }
 
 .tutorial {
-    composes: helpIcon from 'src/common-ui/icons.css';
-    composes: nakedSquareButton from 'src/common-ui/elements.css';
+    composes: helpIcon from '../../common-ui/icons.module.css';
+    composes: nakedSquareButton from '../../common-ui/elements.module.css';
     width: 25px;
     height: 25px;
     background-size: 20px;

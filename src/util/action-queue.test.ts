@@ -1,6 +1,6 @@
 import createResolvable from '@josephg/resolvable'
 import { setupBackgroundIntegrationTest } from '../tests/background-integration-tests'
-import ActionQueue from '../../external/@worldbrain/memex-common/ts/action-queue'
+import ActionQueue from '@worldbrain/memex-common/ts/action-queue'
 
 async function setupTest() {
     const { backgroundModules } = await setupBackgroundIntegrationTest()

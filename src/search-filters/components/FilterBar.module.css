@@ -1,0 +1,33 @@
+@value colorsFile: '../../common-ui/colors.module.css';
+@value color1, color 2, color6, color4, color14 from colorsFile;
+
+.collection {
+    color: color4;
+    cursor: pointer;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 10px 5px 5px;
+    margin-top: 15px;
+
+    &:hover {
+        background-color: color14;
+    }
+}
+
+.myCollection {
+    font-size: 1.45em;
+    font-weight: 500;
+    padding: 0px 70px 0px 10px;
+}
+
+.plus {
+    composes: nakedSquareButton from '../../common-ui/elements.module.css';
+    composes: addIcon from '../../common-ui/icons.module.css';
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 12px;
+    width: 20px;
+    height: 20px;
+}

@@ -24,6 +24,8 @@ export interface Props {
 
 export class InPageUIBackground {
     remoteFunctions: InPageUIInterface<'provider'>
+    private contextMenuSetupPromise?: Promise<void>
+    private contextMenuClickListenerRegistered = false
 
     constructor(private options: Props) {
         this.remoteFunctions = {
@@ -37,11 +39,11 @@ export class InPageUIBackground {
             ),
         }
 
-        this.setupContextMenuEntries()
     }
 
     setupRemoteFunctions() {
         makeRemotelyCallable(this.remoteFunctions)
+        void this.setupContextMenuEntries()
     }
 
     private async getHighlightContextMenuTitle(): Promise<string> {
@@ -62,47 +64,114 @@ export class InPageUIBackground {
         // return `${baseTitle} (${createHighlight.shortcut})`
     }
 
-    setupContextMenuEntries() {
-        this.options.contextMenuAPI.create({
-            id: CONTEXT_MENU_HIGHLIGHT_ID,
-            title: 'Highlight with Memex',
-            contexts: ['selection'],
-        })
+    async setupContextMenuEntries() {
+        // MV3 service workers restart while extension-owned context-menu
+        // entries survive. Serialize setup and update existing entries before
+        // creating only the entries that are actually missing.
+        if (!this.contextMenuSetupPromise) {
+            this.contextMenuSetupPromise = this.registerContextMenuEntries()
+                .catch((error) => {
+                    // Permit a later startup/retry to recover from a transient
+                    // browser API failure rather than retaining a rejected
+                    // promise forever.
+                    this.contextMenuSetupPromise = undefined
+                    throw error
+                })
+        }
+        return this.contextMenuSetupPromise
+    }
 
-        this.options.contextMenuAPI.onClicked.addListener(
-            async ({ menuItemId, srcUrl }, tab) => {
-                if (menuItemId === CONTEXT_MENU_HIGHLIGHT_ID) {
-                    return this.createHighlightInTab(tab.id)
-                }
-                if (menuItemId === CONTEXT_MENU_SAVE_IMAGE_ID && srcUrl) {
-                    const imageBlob = await this.options
-                        .fetch(srcUrl)
-                        .then((res) => res.blob())
-                    const imageDataUrl = await blobToDataURL(imageBlob)
-                    await this.saveImageAsNewNote(tab.id, imageDataUrl)
-                }
-                if (menuItemId === CONTEXT_MENU_ANALYSE_IMAGE_ID && srcUrl) {
-                    const imageBlob = await this.options
-                        .fetch(srcUrl)
-                        .then((res) => res.blob())
-                    const imageDataUrl = await blobToDataURL(imageBlob)
-                    await this.analyseImageAsWithAI(tab.id, imageDataUrl)
-                }
+    private async registerContextMenuEntries(): Promise<void> {
+        const entries: chrome.contextMenus.CreateProperties[] = [
+            {
+                id: CONTEXT_MENU_HIGHLIGHT_ID,
+                title: 'Highlight with Memex',
+                contexts: ['selection'],
             },
-        )
-        this.options.contextMenuAPI.create({
-            id: CONTEXT_MENU_SAVE_IMAGE_ID,
-            title: 'Save with Memex',
-            contexts: ['image'],
+            {
+                id: CONTEXT_MENU_SAVE_IMAGE_ID,
+                title: 'Save with Memex',
+                contexts: ['image'],
+            },
+            {
+                id: CONTEXT_MENU_ANALYSE_IMAGE_ID,
+                title: 'Analyse with AI',
+                contexts: ['image'],
+            },
+        ]
+
+        for (const entry of entries) {
+            await this.ensureContextMenuEntry(entry)
+        }
+
+        if (!this.contextMenuClickListenerRegistered) {
+            this.options.contextMenuAPI.onClicked.addListener(
+                async ({ menuItemId, srcUrl }, tab) => {
+                    if (menuItemId === CONTEXT_MENU_HIGHLIGHT_ID) {
+                        return this.createHighlightInTab(tab.id)
+                    }
+                    if (menuItemId === CONTEXT_MENU_SAVE_IMAGE_ID && srcUrl) {
+                        const imageBlob = await this.options
+                            .fetch(srcUrl)
+                            .then((res) => res.blob())
+                        const imageDataUrl = await blobToDataURL(imageBlob)
+                        await this.saveImageAsNewNote(tab.id, imageDataUrl)
+                    }
+                    if (
+                        menuItemId === CONTEXT_MENU_ANALYSE_IMAGE_ID &&
+                        srcUrl
+                    ) {
+                        const imageBlob = await this.options
+                            .fetch(srcUrl)
+                            .then((res) => res.blob())
+                        const imageDataUrl = await blobToDataURL(imageBlob)
+                        await this.analyseImageAsWithAI(tab.id, imageDataUrl)
+                    }
+                },
+            )
+            this.contextMenuClickListenerRegistered = true
+        }
+    }
+
+    private async updateContextMenuEntry(
+        entry: chrome.contextMenus.CreateProperties,
+    ): Promise<string | null> {
+        // Chrome rejects `id` as an update property
+        const { id, ...updates } = entry
+        return await new Promise<string | null>((resolve) => {
+            this.options.contextMenuAPI.update(id, updates, () => {
+                const error = this.options.browserAPIs.runtime.lastError
+                resolve(error?.message ?? null)
+            })
         })
-        this.options.contextMenuAPI.create({
-            id: CONTEXT_MENU_ANALYSE_IMAGE_ID,
-            title: 'Analyse with AI',
-            contexts: ['image'],
+    }
+
+    private async ensureContextMenuEntry(
+        entry: chrome.contextMenus.CreateProperties,
+    ): Promise<void> {
+        const updateError = await this.updateContextMenuEntry(entry)
+        if (!updateError) {
+            return
+        }
+
+        await new Promise<void>((resolve, reject) => {
+            this.options.contextMenuAPI.create(entry, () => {
+                const error = this.options.browserAPIs.runtime.lastError
+                if (!error) {
+                    resolve()
+                } else if (error.message.includes('duplicate id')) {
+                    // A prior worker or startup path created it between the
+                    // update and create calls. The desired entry now exists.
+                    resolve()
+                } else {
+                    reject(new Error(error.message))
+                }
+            })
         })
     }
 
     async updateContextMenuEntries() {
+        await this.setupContextMenuEntries()
         await this.options.contextMenuAPI.update(CONTEXT_MENU_HIGHLIGHT_ID, {
             title: await this.getHighlightContextMenuTitle(),
         })

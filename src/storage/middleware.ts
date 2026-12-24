@@ -17,7 +17,6 @@ export function setStorageMiddleware(
         | 'backupModule'
         | 'contentSharing'
         | 'customLists'
-        | 'storexHub'
     >,
     options?: {
         modifyMiddleware?: (
@@ -34,7 +33,6 @@ export function setStorageMiddleware(
         source: 'local' | 'sync',
     ) => {
         const promises = [
-            bgModules.storexHub.handlePostStorageChange(event),
             bgModules.contentSharing.handlePostStorageChange(event, {
                 source,
             }),

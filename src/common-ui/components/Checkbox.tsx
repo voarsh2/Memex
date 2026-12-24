@@ -3,6 +3,7 @@ import cx from 'classnames'
 import styled, { ThemeProps, css } from 'styled-components'
 
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import styles from './Checkbox.module.css'
 import * as icons from 'src/common-ui/components/design-library/icons'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import { ColorThemeKeys } from '@worldbrain/memex-common/ts/common-ui/styles/types'
@@ -37,15 +38,15 @@ export interface Props {
 
 class Checkbox extends React.PureComponent<Props> {
     private get labelClass() {
-        return cx('label', this.props.labelClass, {
-            ['disabledLabel']: !!this.props.isDisabled,
+        return cx(styles.label, this.props.labelClass, {
+            [styles.disabledLabel]: !!this.props.isDisabled,
         })
     }
 
     private get iconClass() {
-        return cx('icon', {
-            ['checkedIcon']: !!this.props.isChecked,
-            ['disabledIcon']: !!this.props.isDisabled,
+        return cx(styles.icon, {
+            [styles.checkedIcon]: !!this.props.isChecked,
+            [styles.disabledIcon]: !!this.props.isDisabled,
         })
     }
 

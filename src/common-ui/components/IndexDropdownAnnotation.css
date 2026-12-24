@@ -1,9 +1,9 @@
-@value colors: '../../common-ui/colors.css';
+@value colorsFile: '../colors.module.css';
 @value color11,
-color14 from colors;
+color14 from colorsFile;
 
 .menuItem {
-    composes: hoverColor from '../../common-ui/colors.css';
+    composes: hoverColor from '../colors.module.css';
     align-items: center;
     display: flex;
     padding: 8px 20px 8px 20px;
@@ -28,11 +28,11 @@ color14 from colors;
 }
 
 .tagPill {
-    composes: tagPillSuggestions from '../../common-ui/elements.css';
+    composes: tagPillSuggestions from '../elements.module.css';
 }
 
 .menuItemFocused {
-    composes: selectedColor from '../../common-ui/colors.css';
+    composes: selectedColor from '../colors.module.css';
     align-items: center;
     display: flex;
 }
@@ -67,7 +67,7 @@ color14 from colors;
 }
 
 .summaryTagContainer {
-    composes: subTitleColor from '../../common-ui/colors.css';
+    composes: subTitleColor from '../colors.module.css';
     font-size: 12px;
     display: flex;
     justify-content: space-around;
@@ -89,7 +89,7 @@ color14 from colors;
 
 .searchIcon {
     display: flex;
-    composes: searchIcon from '../../common-ui/icons.css';
+    composes: searchIcon from '../icons.module.css';
     background-image: url('../../../img/searchGrey.svg');
     width: 25px;
     height: 25px;
@@ -97,7 +97,7 @@ color14 from colors;
 }
 
 .search {
-    composes: searchField from '../../common-ui/elements.css';
+    composes: searchField from '../elements.module.css';
     width: 90%;
     font-size: 14px;
     padding: 10px 0;
@@ -156,13 +156,13 @@ color14 from colors;
 }
 
 .check {
-    composes: checkMark from '../../common-ui/icons.css';
+    composes: checkMark from '../icons.module.css';
     width: 20px;
     height: 20px;
 }
 
 .value {
-    composes: tagPill tagPillSuggestions from '../../common-ui/elements.css';
+    composes: tagPill tagPillSuggestions from '../elements.module.css';
     margin-left: 5px;
 }
 
@@ -171,7 +171,7 @@ color14 from colors;
 }
 
 .isNewNote {
-    composes: darkBlue from '../../common-ui/colors.css';
+    composes: darkBlue from '../colors.module.css';
     font-weight: bold;
     font-size: 14px;
     margin-right: 10px;

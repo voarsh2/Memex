@@ -3,6 +3,8 @@ import cx from 'classnames'
 
 import OutLink from 'src/common-ui/containers/OutLink'
 
+import styles from './Button.module.css'
+
 export interface Props {
     className?: string
     icon: string
@@ -17,17 +19,23 @@ class ButtonIcon extends PureComponent<Props> {
             return null
         }
 
-        return <div>{this.props.badgeCount}</div>
+        return <div className={styles.badge}>{this.props.badgeCount}</div>
     }
 
     render() {
         return (
             <OutLink
-                className={cx(this.props.className)}
+                className={cx(styles.button, this.props.className)}
                 tabIndex="-1"
                 to={this.props.href}
             >
-                <div className={cx(this.props.btnClass)} />
+                <div
+                    className={cx(
+                        styles.customIcon,
+                        styles.buttonIcons,
+                        this.props.btnClass,
+                    )}
+                />
                 {this.renderBadge()}
             </OutLink>
         )

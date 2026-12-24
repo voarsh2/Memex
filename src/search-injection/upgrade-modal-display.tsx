@@ -1,5 +1,5 @@
 import React from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, Root } from 'react-dom/client'
 import { StyleSheetManager, ThemeProvider } from 'styled-components'
 import type { MemexThemeVariant } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 import {
@@ -15,6 +15,7 @@ import type { RemoteBGScriptInterface } from 'src/background-script/types'
 type RootProps = {
     rootEl: HTMLElement
     shadowRoot: ShadowRoot
+    root: Root
     createCheckOutLink: RemoteBGScriptInterface<'caller'>['createCheckoutLink']
     authBG: AuthRemoteFunctionsInterface
     limitReachedNotif: PowerUpModalVersion
@@ -41,10 +42,8 @@ class Root extends React.PureComponent<RootProps, RootState> {
     }
 
     private removeRoot = () => {
-        const unmountResult = ReactDOM.unmountComponentAtNode(this.props.rootEl)
-        if (unmountResult) {
-            this.props.rootEl.remove()
-        }
+        this.props.root.unmount()
+        this.props.rootEl.remove()
     }
 
     render() {
@@ -55,7 +54,7 @@ class Root extends React.PureComponent<RootProps, RootState> {
         const memexTheme = theme({ variant: this.state.themeVariant })
 
         return (
-            <StyleSheetManager target={shadowRoot as any}>
+            <StyleSheetManager enableVendorPrefixes target={shadowRoot as any}>
                 <ThemeProvider theme={memexTheme}>
                     <UpgradeModal
                         getRootElement={() => this.props.rootEl}
@@ -79,7 +78,12 @@ export const renderUpgradeModal = (props: UpgradeModalProps): void => {
     const { rootElement, shadowRoot } = createInPageUI('upgrade-modal')
     const root = createRoot(rootElement)
     root.render(
-        <Root rootEl={rootElement} shadowRoot={shadowRoot} {...props} />,
+        <Root
+            rootEl={rootElement}
+            shadowRoot={shadowRoot}
+            root={root}
+            {...props}
+        />,
         rootElement,
     )
 }

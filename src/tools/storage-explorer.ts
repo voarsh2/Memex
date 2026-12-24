@@ -92,7 +92,10 @@ async function main() {
                 onRemoved: { addListener: () => {} },
             },
         } as any,
-        callFirebaseFunction: () => null as any,
+        pdfUploadTokenService: {
+            requestUpload: async () => ({ error: 'unavailable' as const }),
+            requestDownload: async () => ({ error: 'unavailable' as const }),
+        },
         fetch: globalThis.fetch.bind(globalThis),
         // TODO: Implement these
         fetchPDFData: null,

@@ -14,7 +14,7 @@ import type { RawPageContent } from '@worldbrain/memex-common/ts/page-indexing/c
 import { isUrlSupported } from 'src/page-indexing/utils'
 
 const SCROLL_UPDATE_FN = 'updateScrollState'
-const CONTENT_SCRIPTS = ['/content_script.js']
+const CONTENT_SCRIPTS = ['content_script.js']
 
 export interface TabManagementEvents {
     tabRemoved(event: { tabId: number }): void

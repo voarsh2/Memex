@@ -2805,7 +2805,6 @@ const InnerRibbon = styled.div<{
             right: 0px;
             height: fit-content;
             transition: all 0.1s cubic-bezier(0.4, 0, 0.16, 0.87);
-        }
     `}
 
     ${(props) =>

@@ -7,6 +7,8 @@ import * as constants from '../../../constants'
 import * as selectors from '../selectors'
 import * as acts from '../actions'
 
+import styles from './NotifButton.module.css'
+
 export interface OwnProps {
     href?: string
 }
@@ -35,7 +37,7 @@ class NotificationContainer extends PureComponent<Props> {
             <ButtonIcon
                 icon="notification"
                 href={this.props.href}
-                btnClass="notification"
+                btnClass={styles.notification}
                 badgeCount={this.props.unreadNotifCount}
             />
         )

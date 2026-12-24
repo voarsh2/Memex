@@ -4,7 +4,7 @@ import type { PageActivityIndicatorBackground } from 'src/page-activity-indicato
 import { PersonalCloudClientStorageType } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
 import { StoredContentType } from 'src/page-indexing/background/types'
 import { updateOrCreate } from '@worldbrain/storex/ts/utils'
-import { transformPageHTML } from '@worldbrain/memex-stemmer/ts/transform-page-html.service-worker'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import { transformPageText } from '@worldbrain/memex-stemmer/ts/transform-page-text'
 import type { PKMSyncBackgroundModule } from 'src/pkm-integrations/background'
 import {

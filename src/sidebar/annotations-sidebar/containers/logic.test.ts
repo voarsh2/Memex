@@ -238,6 +238,9 @@ async function setupTestData({
 }
 
 describe('SidebarContainerLogic', () => {
+    // jsdom, which one test loads, is slow to start the first time
+    jest.setTimeout(60000)
+
     const it = makeSingleDeviceUILogicTestFactory({
         // includePostSyncProcessor: true,
     })
@@ -1453,7 +1456,128 @@ describe('SidebarContainerLogic', () => {
         })
     })
 
+    describe('reading view', () => {
+        // The sidebar isn't drawn yet when reading view is first switched on
+        it('watches the sidebar once it appears', async ({ device }) => {
+            const { JSDOM } = require('jsdom')
+            const { window } = new JSDOM('', { url: DATA.TAB_URL_1 })
+            const observed: unknown[] = []
+            const errors = jest.spyOn(console, 'error')
+            Object.assign(globalThis, {
+                window,
+                document: window.document,
+                chrome: {
+                    storage: {
+                        local: {
+                            get: async () => ({
+                                '@Sidebar-reading_view': true,
+                            }),
+                        },
+                    },
+                },
+                // Rejects what a browser rejects
+                ResizeObserver: class {
+                    observe(element: unknown) {
+                        if (!(element instanceof window.Element)) {
+                            throw new TypeError('parameter 1 is not an Element')
+                        }
+                        observed.push(element)
+                    }
+                    disconnect() {}
+                },
+            })
+            Object.assign(device.browserAPIs.storage, {
+                onChanged: {
+                    addListener: () => undefined,
+                    removeListener: () => undefined,
+                },
+            })
+            const { sidebar } = await setupLogicHelper({
+                device,
+                skipInitEvent: true,
+            })
+
+            await sidebar.processEvent('show', { existingWidthState: '450px' })
+            expect(errors).not.toHaveBeenCalled()
+            expect(observed).toEqual([])
+
+            const element = window.document.createElement('div')
+            await sidebar.processEvent('setSidebarElement', { element })
+            expect(errors).not.toHaveBeenCalled()
+            expect(observed).toEqual([element])
+            errors.mockRestore()
+        })
+    })
+
     describe('annotation card instance events', () => {
+        // Auto Add marks notes as shared even with nobody signed in. Saving an
+        // edit to one used to demand sign-in, crash, and drop the edit
+        it('saves an edit to a note marked shared, when signed out', async ({
+            device,
+        }) => {
+            // The logic expects a page to run in
+            const { JSDOM } = require('jsdom')
+            const { window } = new JSDOM('', { url: DATA.TAB_URL_1 })
+            Object.assign(globalThis, {
+                window,
+                document: window.document,
+                DOMParser: window.DOMParser,
+                XMLSerializer: window.XMLSerializer,
+            })
+            const { sidebar, annotationsCache } = await setupLogicHelper({
+                device,
+                withAuth: false,
+            })
+            // Already in storage from the test data; put it in the cache the way
+            // a note made signed out sits there: shared, with no creator
+            const { unifiedId: unifiedAnnotationId } =
+                annotationsCache.addAnnotation({
+                    localId: DATA.ANNOT_1.url,
+                    normalizedPageUrl: normalizeUrl(DATA.TAB_URL_1),
+                    comment: DATA.ANNOT_1.comment,
+                    privacyLevel: AnnotationPrivacyLevels.SHARED,
+                    localListIds: [],
+                    unifiedListIds: [],
+                } as any)
+            const annotation =
+                annotationsCache.annotations.byId[unifiedAnnotationId]
+            const card = {
+                unifiedAnnotationId,
+                instanceLocation: 'annotations-tab' as const,
+            }
+
+            await sidebar.processEvent('setAnnotationEditMode', {
+                ...card,
+                isEditing: true,
+            })
+            await sidebar.processEvent('setAnnotationEditCommentText', {
+                ...card,
+                comment: 'edited comment',
+                annotation: annotation as any,
+            })
+            // What the Save button and Ctrl+Enter send for such a note
+            await sidebar.processEvent('editAnnotation', {
+                ...card,
+                shouldShare: true,
+                mainBtnPressed: true,
+            })
+
+            expect(
+                sidebar.state.annotations.byId[unifiedAnnotationId],
+            ).toEqual(
+                expect.objectContaining({
+                    comment: 'edited comment',
+                    privacyLevel: AnnotationPrivacyLevels.SHARED,
+                }),
+            )
+            expect(sidebar.state.showLoginModal).toBeFalsy()
+            expect(
+                await device.storageManager
+                    .collection('annotations')
+                    .findOneObject({ url: DATA.ANNOT_1.url }),
+            ).toEqual(expect.objectContaining({ comment: 'edited comment' }))
+        })
+
         it(
             'should be able to set an annotation card into edit mode and change comment text',
             async ({ device }) => {

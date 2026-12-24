@@ -1,6 +1,6 @@
 import type { PageContent } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/types'
 import type { InPDFPageUIContentScriptRemoteInterface } from 'src/in-page-ui/content_script/types'
-import { transformPageHTML } from '@worldbrain/memex-stemmer/ts/transform-page-html.service-worker'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import type { ExtractedPDFData } from '@worldbrain/memex-common/ts/page-indexing/types'
 import type TabManagementBackground from 'src/tab-management/background'
 import { runInTab } from 'src/util/webextensionRPC'

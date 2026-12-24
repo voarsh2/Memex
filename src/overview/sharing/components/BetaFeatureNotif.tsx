@@ -29,6 +29,7 @@ interface State {
     loadState: TaskState
     chargebeeState: TaskState
     betaActivationState: TaskState
+    betaRegistrationUnavailable?: boolean
     isAuthenticated?: boolean
     isAuthenticating?: boolean
     isPioneer?: boolean
@@ -144,7 +145,8 @@ export default class BetaFeatureNotif extends PureComponent<Props, State> {
     async componentDidMount() {
         const user = await this.props.auth.getCurrentUser()
         const plans = await this.props.auth.getAuthorizedPlans()
-        const isBetaAuthorized = true
+        const isBetaAuthorized =
+            await this.props.auth.isAuthorizedForFeature('beta')
 
         this.getDisplayName()
 
@@ -215,9 +217,30 @@ export default class BetaFeatureNotif extends PureComponent<Props, State> {
     }
 
     async activateBeta() {
-        this.setState({ betaActivationState: 'running' })
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-        const isBetaAuthorized = true
+        this.setState({
+            betaActivationState: 'running',
+            betaRegistrationUnavailable: false,
+        })
+
+        const user = await this.props.auth.getCurrentUser()
+        if (!user) {
+            this.setState({
+                betaActivationState: 'error',
+            })
+            return
+        }
+
+        const result = await this.props.auth.registerBetaUser({
+            emailAddress: user.email,
+        })
+        if (result.status === 'unavailable') {
+            this.setState({
+                betaActivationState: 'error',
+                betaRegistrationUnavailable: true,
+            })
+            return
+        }
+
         this.setState({ betaActivationState: 'success' })
     }
 
@@ -236,6 +259,14 @@ export default class BetaFeatureNotif extends PureComponent<Props, State> {
         }
         if (this.state.betaActivationState === 'running') {
             return <LoadingIndicator />
+        }
+        if (this.state.betaRegistrationUnavailable) {
+            return (
+                <InfoBox>
+                    <strong>Beta registration is unavailable.</strong>
+                    This build does not provide beta enrollment.
+                </InfoBox>
+            )
         }
 
         if (

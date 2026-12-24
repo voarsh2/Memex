@@ -39,7 +39,14 @@ class Root extends React.Component<RootProps, RootState> {
         }
         this.setState({ themeVariant, theme: theme({ variant: themeVariant }) })
 
-        chrome.storage.onChanged.addListener(async (changes, areaName) => {
+        chrome.storage.onChanged.addListener(this.handleThemeChange)
+    }
+
+    componentWillUnmount() {
+        chrome.storage.onChanged.removeListener(this.handleThemeChange)
+    }
+
+    private handleThemeChange = async (changes, areaName) => {
             if (areaName !== 'local') {
                 return
             }
@@ -53,7 +60,6 @@ class Root extends React.Component<RootProps, RootState> {
                     theme: theme({ variant: themeVariant }),
                 })
             }
-        })
     }
 
     render() {
@@ -64,7 +70,7 @@ class Root extends React.Component<RootProps, RootState> {
         const { props } = this
 
         return (
-            <StyleSheetManager target={props.mount.shadowRoot as any}>
+            <StyleSheetManager enableVendorPrefixes target={props.mount.shadowRoot as any}>
                 <ThemeProvider theme={this.state.theme}>
                     <AnnotationsSidebarInPage
                         {...props.dependencies}
@@ -83,13 +89,12 @@ export function setupInPageSidebarUI(
         'sidebarContext' | 'theme'
     >,
 ) {
-    const root = ReactDOM.createRoot(mount.rootElement)
-    root.render(
-        <StyleSheetManager target={mount.shadowRoot as any}>
+    if (!mount.root) {
+        mount.root = ReactDOM.createRoot(mount.rootElement)
+    }
+    mount.root.render(
+        <StyleSheetManager enableVendorPrefixes target={mount.shadowRoot as any}>
             <Root mount={mount} dependencies={dependencies} />
         </StyleSheetManager>,
     )
-
-    // Optional: Return an unmount function for cleanup if needed elsewhere
-    return () => root.unmount()
 }

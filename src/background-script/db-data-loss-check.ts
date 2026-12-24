@@ -6,11 +6,16 @@ import type { captureException } from 'src/util/raven'
  * To in/validate that we put this flag and periodically check it to see if it's still there. In
  * the case of a full data eviction, it should be gone.
  *
- * socialTags collection chosen as it's long abandoned but still exists in the DB schema. Thus less work.
+ * The settings collection is part of the current DB schema and is available on a
+ * fresh profile. Keep the sentinel under a reserved key so it cannot collide
+ * with a user-facing setting.
  */
 
 export const DB_DATA_LOSS_CHECK_ALARM_NAME = 'db-data-loss-check'
-export const DB_DATA_LOSS_FLAG = { name: 'STORAGE_CHECK_FLAG', postId: -1 }
+export const DB_DATA_LOSS_FLAG = {
+    key: '@Memex-db-data-loss-check',
+    value: true,
+}
 
 interface Params {
     db: Dexie
@@ -18,11 +23,10 @@ interface Params {
 }
 
 async function isDataLoss({ db }: Params): Promise<boolean> {
-    let [existing] = await db
-        .table('socialTags')
-        .where({ postId: DB_DATA_LOSS_FLAG.postId })
-        .primaryKeys()
-    return !existing
+    const existing = await db
+        .table('settings')
+        .get(DB_DATA_LOSS_FLAG.key)
+    return existing == null
 }
 
 export async function checkDataLoss(params: Params) {
@@ -35,6 +39,6 @@ export async function checkDataLoss(params: Params) {
 
 export async function ensureDataLossFlagSet(params: Params) {
     if (await isDataLoss(params)) {
-        await params.db.table('socialTags').add(DB_DATA_LOSS_FLAG)
+        await params.db.table('settings').add(DB_DATA_LOSS_FLAG)
     }
 }

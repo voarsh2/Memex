@@ -2,9 +2,12 @@ import React from 'react'
 import PropTypes from 'prop-types'
 import styled from 'styled-components'
 
+import styles from './AdvSettings.module.css'
+
 const Concurrency = ({ concurrency, onConcurrencyChange }) => (
     <React.Fragment>
         <KeyboardInput
+            className={styles.concurrencyInput}
             id="concurrency"
             onChange={onConcurrencyChange}
             value={concurrency}

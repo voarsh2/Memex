@@ -2,6 +2,8 @@ import React, { PureComponent } from 'react'
 import classNames from 'classnames'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
 import { formatTimestamp } from '@worldbrain/memex-common/ts/utils/date-time'
+import dashboardStyles from './filter-button.module.css'
+import sidebarStyles from './filter-button-sidebar.module.css'
 
 interface Props {
     env: 'overview' | 'inpage'
@@ -31,9 +33,9 @@ class FilterButton extends PureComponent<Props, State> {
 
     get styles() {
         if (this.props.env === 'overview') {
-            // dashboardStyles would be inlined as strings
+            return dashboardStyles
         }
-        // sidebarStyles similarly
+        return sidebarStyles
     }
 
     private handleClickOutside = (e: Event) => {
@@ -53,7 +55,7 @@ class FilterButton extends PureComponent<Props, State> {
         if (this.props.source === 'Types' && this.state.typesCount) {
             return (
                 <React.Fragment>
-                    <span className="renderCount">
+                    <span className={this.styles.renderCount}>
                         {this.state.typesCount + '/ 2'}
                     </span>
                 </React.Fragment>
@@ -64,8 +66,8 @@ class FilterButton extends PureComponent<Props, State> {
         ) {
             return (
                 <React.Fragment>
-                    <div className="dateBox">
-                        <span className="detailsFilter">
+                    <div className={this.styles.dateBox}>
+                        <span className={this.styles.detailsFilter}>
                             {formatTimestamp(
                                 this.props.startDate,
                                 'MMM DD, YYYY',
@@ -84,7 +86,7 @@ class FilterButton extends PureComponent<Props, State> {
                 <React.Fragment>
                     {this.props.filteredItems.length > 0 && (
                         <React.Fragment>
-                            <span className="renderCount">
+                            <span className={this.styles.renderCount}>
                                 {this.props.filteredItems.length}
                             </span>
                         </React.Fragment>
@@ -98,16 +100,17 @@ class FilterButton extends PureComponent<Props, State> {
         return (
             <div>
                 <div
-                    className={classNames('tagButton', {
-                        ['tagButtonSelected']: this.props.filteredItems.length,
-                        ['tagButtonDate']:
+                    className={classNames(this.styles.tagButton, {
+                        [this.styles.tagButtonSelected]: this.props
+                            .filteredItems.length,
+                        [this.styles.tagButtonDate]:
                             this.props.startDate || this.props.endDate,
                     })}
                     onClick={this.props.togglePopup}
                 >
                     {this.props.source === 'Dates' ? (
                         <React.Fragment>
-                            <div className="dateTopBox">
+                            <div className={this.styles.dateTopBox}>
                                 {(this.props.startDate ||
                                     this.props.endDate) && (
                                     <TooltipBox
@@ -118,21 +121,21 @@ class FilterButton extends PureComponent<Props, State> {
                                         }
                                     >
                                         <span
-                                            className="clearFilters"
+                                            className={this.styles.clearFilters}
                                             onClick={this.handleClearFilters}
                                         />
                                     </TooltipBox>
                                 )}
-                                <span className="pillTitle">
+                                <span className={this.styles.pillTitle}>
                                     {this.props.source}
                                 </span>
                             </div>
                             {this.renderCount()}
                         </React.Fragment>
                     ) : (
-                        <div className="pillContent">
+                        <div className={this.styles.pillContent}>
                             {this.props.filteredItems.length > 0 ? (
-                                <div className="filterItem">
+                                <div className={this.styles.filterItem}>
                                     <TooltipBox
                                         tooltipText="Clear this Filter"
                                         placement="bottom"
@@ -141,12 +144,12 @@ class FilterButton extends PureComponent<Props, State> {
                                         }
                                     >
                                         <span
-                                            className="clearFilters"
+                                            className={this.styles.clearFilters}
                                             onClick={this.handleClearFilters}
                                         />
                                     </TooltipBox>
-                                    <div className="dateTopBox">
-                                        <span className="pillTitle">
+                                    <div className={this.styles.dateTopBox}>
+                                        <span className={this.styles.pillTitle}>
                                             {this.props.source}
                                         </span>
                                         {this.renderCount()}

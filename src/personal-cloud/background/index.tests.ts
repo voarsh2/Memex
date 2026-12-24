@@ -1,6 +1,3 @@
-import SQLite3 from 'better-sqlite3'
-import StorageManager from '@worldbrain/storex/ts'
-import { createSQLiteStorageBackend } from '@worldbrain/storex-backend-sql/ts/sqlite'
 import { generateSyncPatterns } from 'src/util/tests/sync-patterns'
 import type {
     BackgroundIntegrationTest,
@@ -22,15 +19,10 @@ import {
 import {
     ChangeWatchMiddlewareSettings,
     ChangeWatchMiddleware,
-    mergeChangeWatchSettings,
 } from '@worldbrain/storex-middleware-change-watcher'
 import { STORAGE_VERSIONS } from 'src/storage/constants'
 import { createServices } from 'src/services'
 import { PersonalDeviceType } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
-import PersonalCloudStorage from '@worldbrain/memex-common/ts/personal-cloud/storage'
-import { registerModuleCollections } from '@worldbrain/storex-pattern-modules/ts'
-import UserStorage from '@worldbrain/memex-common/ts/user-management/storage'
-import { StorageMiddleware } from '@worldbrain/storex/ts/types/middleware'
 import { createAuthServices } from 'src/services/local-services'
 import { MockPushMessagingService } from 'src/tests/push-messaging'
 import { FakeFetch } from 'src/util/tests/fake-fetch'
@@ -285,10 +277,6 @@ export async function setupSyncBackgroundTest(
         serverChangeWatchSettings?: Array<
             Omit<ChangeWatchMiddlewareSettings, 'storageManager'>
         >
-        sqlChangeWatchSettings?: Omit<
-            ChangeWatchMiddlewareSettings,
-            'storageManager'
-        >
         useDownloadTranslationLayer?: boolean
         testInstance?: BackgroundIntegrationTestInstance
         enableFailsafes?: boolean
@@ -296,17 +284,7 @@ export async function setupSyncBackgroundTest(
     } & BackgroundIntegrationTestOptions &
         BackgroundIntegrationTestSetupOpts,
 ) {
-    const translationLayerTestBackend =
-        process.env.TRANSLATION_LAYER_TEST_BACKEND
-
-    const changeWatchSettings = !!translationLayerTestBackend
-        ? options.serverChangeWatchSettings
-        : (options.serverChangeWatchSettings ?? []).map((settings) =>
-              mergeChangeWatchSettings([
-                  settings,
-                  options.sqlChangeWatchSettings,
-              ]),
-          )
+    const changeWatchSettings = options.serverChangeWatchSettings ?? []
 
     const serverStorage =
         (await options.testInstance?.getSetupOptions?.())?.serverStorage ??
@@ -328,52 +306,6 @@ export async function setupSyncBackgroundTest(
     const pushMessagingService = new MockPushMessagingService()
     const setups: BackgroundIntegrationTestSetup[] = []
 
-    let getSqlStorageMananager: () => Promise<StorageManager> | undefined
-    if (translationLayerTestBackend) {
-        if (translationLayerTestBackend === 'sqlite') {
-            const sqlite = SQLite3(':memory:', {
-                // verbose: (...args) => console.log(...args)
-            })
-            const backend = createSQLiteStorageBackend(sqlite, {
-                // debug: true,
-            })
-            const sqlStorageManager = new StorageManager({ backend })
-            const userManagement = new UserStorage({
-                storageManager: sqlStorageManager,
-            })
-            const personalCloudStorage = new PersonalCloudStorage({
-                storageManager: sqlStorageManager,
-                autoPkType: 'number',
-            })
-            sqlStorageManager.registry.registerCollection(
-                'user',
-                userManagement.collections.user,
-            )
-            // serverStorage.storageModules.personalCloud = personalCloudStorage
-            registerModuleCollections(
-                sqlStorageManager.registry,
-                personalCloudStorage,
-            )
-            await sqlStorageManager.finishInitialization()
-
-            const middleware: StorageMiddleware[] = []
-            if (options.sqlChangeWatchSettings) {
-                middleware.push(
-                    new ChangeWatchMiddleware({
-                        ...options.sqlChangeWatchSettings,
-                        storageManager: sqlStorageManager,
-                    }),
-                )
-            }
-            sqlStorageManager.setMiddleware(middleware)
-            getSqlStorageMananager = async () => sqlStorageManager
-        } else {
-            throw new Error(
-                `Unknown TRANSLATION_LAYER_TEST_BACKEND: ${translationLayerTestBackend}`,
-            )
-        }
-    }
-
     for (let i = 0; i < options.deviceCount; ++i) {
         const authServices = createAuthServices({
             backend: 'memory',
@@ -390,7 +322,6 @@ export async function setupSyncBackgroundTest(
         const personalCloudBackend = new StorexPersonalCloudBackend({
             storageManager: serverStorage.manager,
             storageModules: serverStorage.modules,
-            getSqlStorageMananager,
             clientSchemaVersion: STORAGE_VERSIONS[38].version,
             services: {
                 activityStreams: services.activityStreams,
@@ -471,7 +402,6 @@ export async function setupSyncBackgroundTest(
         sync,
         serverStorage,
         getNow,
-        getSqlStorageMananager,
     }
 }
 

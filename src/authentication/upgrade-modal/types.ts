@@ -1,9 +1,9 @@
-import type { UITaskState } from '../../../external/@worldbrain/memex-common/ts/main-ui/types'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 import type {
     UIEvent,
     UISignal,
-} from '../../../external/@worldbrain/memex-common/ts/main-ui/classes/logic'
-import type { PremiumPlans } from '../../../external/@worldbrain/memex-common/ts/subscriptions/availablePowerups'
+} from '@worldbrain/memex-common/ts/main-ui/classes/logic'
+import type { PremiumPlans } from '@worldbrain/memex-common/ts/subscriptions/availablePowerups'
 import type { AuthRemoteFunctionsInterface } from '../background/types'
 import type { RemoteBGScriptInterface } from 'src/background-script/types'
 

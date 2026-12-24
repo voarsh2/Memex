@@ -15,7 +15,7 @@ import {
 import type { TweetData } from '@worldbrain/memex-common/ts/twitter-integration/api/types'
 import { createUploadStorageUtils } from '@worldbrain/memex-common/ts/personal-cloud/backend/translation-layer/storage-utils'
 import { TITLE_FETCH_ACTION_COLLECTION_NAME } from '@worldbrain/memex-common/ts/opengraph/constants'
-import type { FetchMockSandbox } from 'fetch-mock'
+import type { FetchSandbox } from 'src/tests/fetch-mock-sandbox'
 import type { OpenGraphSiteLookupResponse } from '@worldbrain/memex-common/ts/opengraph/types'
 import { buildTwitterTitleFromOGResponse } from '@worldbrain/memex-common/ts/opengraph/utils'
 import { PersonalCloudMediaContentType } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
@@ -84,7 +84,7 @@ describe('Translation-layer page data fetch hook integration tests', () => {
 
         const normalizedUrl = 'twitter.com/user/status/123123123'
 
-        const fetch = context.fetch as FetchMockSandbox
+        const fetch = context.fetch as unknown as FetchSandbox
         const mockResponse: OpenGraphSiteLookupResponse = {
             url: normalizedUrl,
             hybridGraph: {
@@ -344,7 +344,7 @@ describe('Translation-layer page data fetch hook integration tests', () => {
             </html>
         `
 
-        const fetch = context.fetch as FetchMockSandbox
+        const fetch = context.fetch as unknown as FetchSandbox
         fetch.mock('*', 200, { response: testHTML })
 
         const { object: contentMetadata } = await storage.manager

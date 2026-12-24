@@ -1,7 +1,12 @@
 import { StemmerSelector } from '@worldbrain/storex-backend-dexie'
-import textStemmer, { listNameStemmer } from '@worldbrain/memex-stemmer/ts'
+import textStemmer from '@worldbrain/memex-stemmer/ts'
 
 import urlStemmer from './url-stemmer'
+
+// List names are matched as typed, so unlike page text they keep stop words
+// and punctuation. The recovered stemmer package lacks this export.
+export const listNameStemmer = (text: string): Set<string> =>
+    new Set(text.toLowerCase().split(/[\s/]+/).filter(Boolean))
 
 const selector: StemmerSelector = (args) => {
     switch (args.collectionName) {

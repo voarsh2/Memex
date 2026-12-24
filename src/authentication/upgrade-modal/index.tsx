@@ -7,7 +7,7 @@ import {
     PowerUpModalVersion,
 } from './types'
 import styled, { css, keyframes } from 'styled-components'
-import { OverlayModals } from '../../../external/@worldbrain/memex-common/ts/common-ui/components/overlay-modals'
+import { OverlayModals } from '@worldbrain/memex-common/ts/common-ui/components/overlay-modals'
 import { UIElement } from 'ui-logic-react/ts'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'

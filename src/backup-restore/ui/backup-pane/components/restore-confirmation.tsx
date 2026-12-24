@@ -1,5 +1,7 @@
 import React from 'react'
 import * as logic from './restore-confirmation.logic'
+import styles from './restore-confirmation.module.css'
+import settingsStyle from 'src/options/settings/components/settings.module.css'
 
 interface Props {
     onConfirm: () => void
@@ -21,22 +23,29 @@ export default class RestoreConfirmation extends React.Component<Props, {}> {
 
     render() {
         return (
-            <div>
-                <div>
-                    <span onClick={this.props.onClose} />
+            <div className={styles.container}>
+                <div className={styles.box}>
+                    <span
+                        className={styles.closeIcon}
+                        onClick={this.props.onClose}
+                    />
                     <div>
-                        <img src={'./img/danger.svg'} />
-                        <span>Danger Zone</span>
+                        <img
+                            className={styles.dangerIcon}
+                            src={'./img/danger.svg'}
+                        />
+                        <span className={styles.danger}>Danger Zone</span>
                     </div>
-                    <p>
+                    <p className={settingsStyle.infoText}>
                         This will delete your existing data and replace it with
                         your backup. You cannot go back.
                     </p>
-                    <p>
+                    <p className={styles.instructions}>
                         {' '}
                         Type{' '}
                         <input
                             type="text"
+                            className={styles.input}
                             placeholder="RESTORE"
                             value={this.state.confirmation}
                             onChange={(event) =>

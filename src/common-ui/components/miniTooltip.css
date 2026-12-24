@@ -2,7 +2,7 @@
     position: relative;
     display: inline-block;
 
-    /* composes: miniTooltip from '../elements.css'; */
+    /* composes: miniTooltip from '../elements.module.css'; */
 }
 
 .hideTooltip {

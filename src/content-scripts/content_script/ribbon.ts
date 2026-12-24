@@ -16,6 +16,7 @@ export const main: RibbonScriptMain = async (options) => {
         }
     }
     createMount()
+    let setupGeneration = 0
 
     options.inPageUI.events.on(
         'componentShouldSetUp',
@@ -32,14 +33,20 @@ export const main: RibbonScriptMain = async (options) => {
     })
 
     const setUp = async (setUpOptions: ShouldSetUpOptions = {}) => {
+        const generation = ++setupGeneration
         createMount()
-        const root = (setupRibbonUI(mount, {
+        const currentTab = (await chrome.tabs?.getCurrent()) ?? {
+            id: undefined,
+            url: await options.getFullPageUrl(),
+        }
+        // The ribbon may have been removed while we were waiting
+        if (generation !== setupGeneration || !mount) {
+            return
+        }
+        setupRibbonUI(mount, {
             containerDependencies: {
                 ...options,
-                currentTab: (await chrome.tabs?.getCurrent()) ?? {
-                    id: undefined,
-                    url: await options.getFullPageUrl(),
-                },
+                currentTab,
                 getRootElement: () => mount.rootElement,
                 setSidebarEnabled: setSidebarState,
                 getSidebarEnabled: getSidebarState,
@@ -49,7 +56,7 @@ export const main: RibbonScriptMain = async (options) => {
             analyticsBG: options.analyticsBG,
             events: options.events,
             browserAPIs: options.browserAPIs,
-        })(mount as any).root = root)
+        })
     }
 
     const destroy = () => {
@@ -57,11 +64,13 @@ export const main: RibbonScriptMain = async (options) => {
             return
         }
 
-        if ((mount as any).root) {
-            ;(mount as any).root.unmount()
-        }
+        ++setupGeneration
+        const currentMount = mount
+        mount = null
+        currentMount.root?.unmount()
+        currentMount.root = undefined
+        destroyRibbonUI(currentMount.rootElement, currentMount.shadowRoot)
         destroyInPageUI('ribbon')
-        destroyRibbonUI(mount.rootElement, mount.shadowRoot)
     }
 }
 

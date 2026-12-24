@@ -1,5 +1,5 @@
-@value colors: '../../../common-ui/colors.css';
-@value color6 from colors;
+@value colorsFile: '../../../common-ui/colors.module.css';
+@value color6 from colorsFile;
 
 .container * {
     font-family: 'Satoshi', sans-serif;

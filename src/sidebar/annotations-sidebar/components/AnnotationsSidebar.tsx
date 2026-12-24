@@ -1,3 +1,4 @@
+import { MEMEX_IS_FREE } from '@worldbrain/memex-common/ts/subscriptions/constants'
 import * as React from 'react'
 
 import { Waypoint } from 'react-waypoint'
@@ -1958,7 +1959,7 @@ export class AnnotationsSidebar extends React.Component<
     renderQaASection() {
         return (
             <AISidebarContainer>
-                {!this.props.hasAIpowerup && (
+                {!MEMEX_IS_FREE && !this.props.hasAIpowerup && (
                     <TrialBanner
                         componentVariant={'OnboardingStep'}
                         onClick={() =>
@@ -2238,7 +2239,10 @@ export class AnnotationsSidebar extends React.Component<
                 {(this.props.activeTab === 'annotations' ||
                     this.props.activeTab === 'spaces') && (
                     <AnnotationsSectionStyled>
-                        {/* <SuggestionsListSwitcher>
+                        {/* All Notes / By Spaces and the Auto Add toggle were commented out in
+                            762f9583f4 while the Auto Add setting stayed in force (on by default),
+                            leaving no way to see or change it from here */}
+                        <SuggestionsListSwitcher>
                             <SuggestionsSwitcherButton
                                 onClick={() => {
                                     this.props.setActiveTab('annotations')
@@ -2255,7 +2259,7 @@ export class AnnotationsSidebar extends React.Component<
                             >
                                 By Spaces{' '}
                             </SuggestionsSwitcherButton>
-                        </SuggestionsListSwitcher> */}
+                        </SuggestionsListSwitcher>
                         <AnnotationSectionScrollContainer
                             id={'AnnotationSectionScrollContainer'}
                         >
@@ -2607,6 +2611,11 @@ export class AnnotationsSidebar extends React.Component<
             <FollowedListNotesContainer
                 bottom={this.props.activeTab === 'annotations' ? '00px' : '0px'}
             >
+                {/* TODO: the sidebar has now and then opened without its note
+                    box in test runs; cause unknown. The box depends on this
+                    condition, and on the container having a `fullPageUrl`.
+                    `scripts/extension-sidebar-smoke.mjs` records what was on
+                    screen if it happens again */}
                 {(this.props.activeTab === 'annotations' ||
                     this.props.selectedListId) && (
                     <>
@@ -3180,7 +3189,9 @@ export class AnnotationsSidebar extends React.Component<
                             active={this.state.showSortDropDown}
                         />
                     </TooltipBox>
-                    {/* <RightSideContainer>
+                    {/* Auto Add: decides whether new notes join every Space the page is
+                        in. Restored; see the note on the All Notes / By Spaces switcher */}
+                    <RightSideContainer>
                         <TooltipBox
                             tooltipText={
                                 this.props.isAutoAddEnabled ? (
@@ -3240,7 +3251,7 @@ export class AnnotationsSidebar extends React.Component<
                                 />
                             </AutoAddContainer>
                         </TooltipBox>
-                    </RightSideContainer> */}
+                    </RightSideContainer>
 
                     {/* <TooltipBox
                         tooltipText={'Bulk Share Notes'}

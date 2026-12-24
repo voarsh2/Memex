@@ -1,11 +1,14 @@
 import React from 'react'
 import PropTypes from 'prop-types'
 import OnboardingBackupMode from '../components/onboarding-backup-mode'
+import Styles from '../../styles.module.css'
 import { withCurrentUser } from 'src/authentication/components/AuthConnector'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 import { SecondaryAction } from 'src/common-ui/components/design-library/actions/SecondaryAction'
 import { connect } from 'react-redux'
 import { show } from 'src/overview/modals/actions'
+
+import settingsStyle from 'src/options/settings/components/settings.module.css'
 
 class SetupManualOrAutomatic extends React.Component {
     state = {
@@ -16,17 +19,18 @@ class SetupManualOrAutomatic extends React.Component {
     render() {
         return (
             <div>
-                <div>
-                    <div>
+                <div className={settingsStyle.section}>
+                    <div className={settingsStyle.sectionTitle}>
                         <strong>STEP 2/5: </strong>
                         More or less work?
                     </div>
                     <OnboardingBackupMode
+                        className={Styles.selectionlist}
                         onModeChange={(mode) => this.setState({ mode })}
                         showSubscriptionModal={this.props.showSubscriptionModal}
                         isAuthorizedForAutomaticBackup={this.state.automatic}
                     />
-                    <div>
+                    <div className={settingsStyle.buttonArea}>
                         <SecondaryAction
                             onClick={this.props.onBackRequested}
                             label={'Go Back'}

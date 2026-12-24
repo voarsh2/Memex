@@ -1,7 +1,6 @@
 import StorageManager from '@worldbrain/storex/ts'
 import StorexActivityStreamsStorage from '@worldbrain/memex-common/ts/activity-streams/storage'
 import { ActivityStreamsService } from '@worldbrain/memex-common/ts/activity-streams/types'
-import FirebaseFunctionsActivityStreamsService from '@worldbrain/memex-common/ts/activity-streams/services/firebase-functions/client'
 import { ActivityStreamsStorage } from '@worldbrain/memex-common/ts/activity-streams/storage/types'
 
 export default class ActivityStreamsBackground {
@@ -13,7 +12,7 @@ export default class ActivityStreamsBackground {
     constructor(
         public options: {
             storageManager: StorageManager
-            callFirebaseFunction(name: string, params: any): Promise<any>
+            backend: ActivityStreamsService
         },
     ) {
         this.storage = {
@@ -21,8 +20,6 @@ export default class ActivityStreamsBackground {
                 storageManager: options.storageManager,
             }),
         }
-        this.backend = new FirebaseFunctionsActivityStreamsService({
-            executeCall: options.callFirebaseFunction,
-        })
+        this.backend = options.backend
     }
 }

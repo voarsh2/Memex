@@ -53,6 +53,7 @@ interface Dependencies {
     captureException: typeof captureException
     storageAPI: typeof chrome.storage
     runtimeAPI: typeof chrome.runtime
+    onInstalled?: Pick<typeof chrome.runtime.onInstalled, 'addListener'>
     browserAPIs: typeof chrome
     tabsAPI: typeof chrome.tabs
     analyticsBG: AnalyticsCoreInterface
@@ -101,6 +102,8 @@ class BackgroundScript {
             : 'https://us-central1-worldbrain-staging.cloudfunctions.net/uninstall'
     }
 
+    // TODO(backend): outside Firefox and development builds this opens
+    // memex.social/auth. Point it at the new backend's sign-in once it exists.
     private async runOnboarding() {
         const browserName = checkBrowser()
         const isFirefox = browserName === 'firefox'
@@ -121,6 +124,42 @@ class BackgroundScript {
             await this.deps.tabsAPI.create({
                 url: `${memexSocialUrl}auth`,
             })
+        }
+    }
+
+    /**
+     * The trial counts from the install time, which otherwise is only written
+     * by the one-off install event. A copy that missed it would read as expired.
+     */
+    async ensureInstallTimestamp(now = Date.now()) {
+        const { localExtSettingStore, storageAPI } = this.deps
+        if ((await localExtSettingStore.get('installTimestamp')) != null) {
+            return
+        }
+        // Pre-3.0 installs are carried over by their own migration
+        const legacy = await storageAPI.local.get(__OLD_INSTALL_TIME_KEY)
+        if (legacy[__OLD_INSTALL_TIME_KEY] == null) {
+            await localExtSettingStore.set('installTimestamp', now)
+        }
+    }
+
+    /**
+     * Settings the install event writes, for copies that missed it. Only fills
+     * in what was never set, and leaves tags alone if there are any, as turning
+     * them off without the Spaces migration would hide them.
+     */
+    async ensureInstallDefaults() {
+        const { syncSettingsStore, storageManager } = this.deps
+        const { extension, pdfIntegration } = syncSettingsStore
+
+        if (
+            (await extension.get('areTagsMigratedToSpaces')) == null &&
+            !(await storageManager.collection('tags').countObjects({}))
+        ) {
+            await extension.set('areTagsMigratedToSpaces', true)
+        }
+        if ((await pdfIntegration.get('shouldAutoOpen')) == null) {
+            await pdfIntegration.set('shouldAutoOpen', false)
         }
     }
 
@@ -204,7 +243,9 @@ class BackgroundScript {
      * https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/runtime/onInstalled
      */
     private setupInstallHooks() {
-        this.deps.runtimeAPI.onInstalled.addListener(async (details) => {
+        const onInstalled =
+            this.deps.onInstalled ?? this.deps.runtimeAPI.onInstalled
+        onInstalled.addListener(async (details) => {
             switch (details.reason) {
                 case 'install':
                     await this.handleInstallLogic()
@@ -215,7 +256,8 @@ class BackgroundScript {
                     break
                 case 'update':
                     // this.runQuickAndDirtyMigrations()
-                    await checkForUpdates()
+                    // A network call: its failing must not skip what follows
+                    await checkForUpdates().catch(this.deps.captureException)
                     await this.handleUnifiedLogic()
                     await this.checkForSubscriptionStatus()
                     break

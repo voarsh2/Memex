@@ -1,4 +1,5 @@
 import { CLOUD_SYNCED_COLLECTIONS } from 'src/personal-cloud/background/constants'
+export { PERSISTENT_STORAGE_DB_NAME } from './database-constants'
 
 export { STORAGE_VERSIONS } from '@worldbrain/memex-common/ts/browser-extension/storage/versions'
 

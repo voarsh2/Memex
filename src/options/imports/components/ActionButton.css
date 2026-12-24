@@ -1,5 +1,5 @@
 .reCalc {
-    composes: reload from 'src/common-ui/icons.css';
+    composes: reload from '../../../common-ui/icons.module.css';
     width: 24px;
     height: 24px;
     background-size: 16px;

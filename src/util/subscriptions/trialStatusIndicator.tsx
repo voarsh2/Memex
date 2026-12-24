@@ -10,7 +10,10 @@ import {
     DEFAULT_POWERUP_LIMITS,
 } from '@worldbrain/memex-common/ts/subscriptions/constants'
 import { AnnotationsSidebarInPageEventEmitter } from 'src/sidebar/annotations-sidebar/types'
-import { DEFAULT_TRIAL_PERIOD } from '@worldbrain/memex-common/ts/subscriptions/constants'
+import {
+    DEFAULT_TRIAL_PERIOD,
+    MEMEX_IS_FREE,
+} from '@worldbrain/memex-common/ts/subscriptions/constants'
 import { enforceTrialPeriod } from '@worldbrain/memex-common/ts/subscriptions/storage'
 
 interface Props {
@@ -33,6 +36,9 @@ export class TrialStatusIndicator extends React.Component<Props> {
     private tooltipButtonRef = React.createRef<HTMLDivElement>()
 
     async componentDidMount() {
+        if (MEMEX_IS_FREE) {
+            return
+        }
         const trialDaysLeft = await enforceTrialPeriod(
             this.props.browserAPIs,
             this.props.signupDate,

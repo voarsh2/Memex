@@ -52,7 +52,7 @@ class Root extends React.Component<RootProps, RootState> {
         const { props } = this
 
         return (
-            <StyleSheetManager target={props.rootEl}>
+            <StyleSheetManager enableVendorPrefixes target={props.rootEl}>
                 <ThemeProvider theme={theme({ variant: themeVariant })}>
                     <ParentContainer ref={this.parentContainerRef}>
                         <TooltipBox

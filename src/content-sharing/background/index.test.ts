@@ -86,7 +86,7 @@ async function setupTest(options: {
         spaceURLwithKey: string
     } = null
 
-    contentSharing.options.backend['dependencies'].sendPrivateListEmailInvite =
+    contentSharing.options.backend['dependencies'].inviteDelivery =
         async (email, details) => {
             sentPrivateListEmailInvite = { email, ...details }
             return { status: 'success' }

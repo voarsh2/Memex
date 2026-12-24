@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color1, color4, color6, color2, radius3, color7, color3, color14 from colors;
+@value colorsFile: '../../../common-ui/colors.module.css';
+@value color1, color4, color6, color2, radius3, color7, color3, color14 from colorsFile;
 
 .masterContainer {
     position: sticky;
@@ -33,7 +33,7 @@
 
 /* Nice if we move this type of stuff somewhere for easier re-use, like colors, fonts, etc. */
 .btn {
-    composes: nakedButton from 'src/common-ui/elements.css';
+    composes: nakedButton from '../../../common-ui/elements.module.css';
     color: color3;
     font-size: 14px;
     font-weight: 600;

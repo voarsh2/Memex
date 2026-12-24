@@ -1,6 +1,6 @@
 import type { BulkError, default as Dexie } from 'dexie'
 import { isUrlForAnnotation } from '@worldbrain/memex-common/ts/annotations/utils'
-import { listNameStemmer } from '@worldbrain/memex-stemmer/ts'
+import { listNameStemmer } from 'src/search/stemmers'
 import type { PageListEntry } from 'src/custom-lists/background/types'
 import type { AnnotListEntry } from 'src/annotations/types'
 import * as Raven from 'src/util/raven'

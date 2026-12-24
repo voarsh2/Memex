@@ -10,6 +10,8 @@ import { RootState } from 'src/options/types'
 import ContentTypes from './content-types'
 import FilterButton from './filter-button'
 
+import styles from './content-types.module.css'
+
 export interface StateProps {
     showFilteredTypes?: boolean
     websitesFilter: boolean
@@ -44,7 +46,10 @@ class ContentTypeContainer extends PureComponent<Props, State> {
             filterNodes.push(
                 <span key="notes">
                     Notes
-                    <span onClick={this.props.toggleNotesFilter} />
+                    <span
+                        className={styles.clearFilters}
+                        onClick={this.props.toggleNotesFilter}
+                    />
                 </span>,
             )
         }
@@ -53,7 +58,10 @@ class ContentTypeContainer extends PureComponent<Props, State> {
             filterNodes.push(
                 <span key="highlights">
                     Highlights
-                    <span onClick={this.props.toggleHighlightsFilter} />
+                    <span
+                        className={styles.clearFilters}
+                        onClick={this.props.toggleHighlightsFilter}
+                    />
                 </span>,
             )
         }

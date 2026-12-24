@@ -16,6 +16,7 @@ import SubscriptionOptionsChargebee from 'src/authentication/components/Subscrip
 import { withCurrentUser } from 'src/authentication/components/AuthConnector'
 import { AuthContextInterface } from 'src/authentication/background/types'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import styles from '../styles.module.css'
 
 const PioneerPlanContainer = styled.div`
     display: flex;
@@ -135,16 +136,17 @@ class Subscribe extends React.Component<Props, State> {
     }
 
     renderLoading = () => (
-        <div>
+        <div className={styles.loadingBox}>
             <LoadingIndicator />
         </div>
     )
 
     renderLogin = () => (
-        <div>
-            <div> {' Login or Create an Account'}</div>
-            <div>
-                {' '}
+        <div className={styles.section}>
+            <div className={styles.instructionsTitle}>
+                {' Login or Create an Account'}
+            </div>
+            <div className={styles.instructions}>
                 {' To create an account just type in a new email address'}
             </div>
             {/* <SignInScreen /> */}
@@ -152,16 +154,20 @@ class Subscribe extends React.Component<Props, State> {
     )
 
     renderSubscribed = () => (
-        <div>
-            <PricingPlanTitle>💫 You successfully subscribed!</PricingPlanTitle>
+        <div className={styles.PriceBox}>
+            <PricingPlanTitle className={''}>
+                💫 You successfully subscribed!
+            </PricingPlanTitle>
         </div>
     )
 
     renderPlans = () => (
-        <div>
+        <div className={styles.PriceBox}>
             <PioneerPlanBanner />
 
-            <PricingPlanTitle>⭐️ Upgrade your Memex</PricingPlanTitle>
+            <PricingPlanTitle className={''}>
+                ⭐️ Upgrade your Memex
+            </PricingPlanTitle>
             <TrialInfo>30 days free trial</TrialInfo>
 
             {/*<PricingPlanItem className={''}>*/}

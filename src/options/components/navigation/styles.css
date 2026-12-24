@@ -1,5 +1,5 @@
 .root {
-    composes: sideBarColorOpen from '../../../common-ui/colors.css';
+    composes: sideBarColorOpen from '../../../common-ui/colors.module.css';
     max-width: 280px;
     min-width: 260px;
     height: 100vh;
@@ -20,7 +20,7 @@
 }
 
 .listElements {
-    composes: hoversidebaropen from '../../../common-ui/colors.css';
+    composes: hoversidebaropen from '../../../common-ui/colors.module.css';
 }
 
 .icon {

@@ -21,6 +21,7 @@ import {
     loadThemeVariant,
     theme,
 } from 'src/common-ui/components/design-library/theme'
+import { getBrowserAPIs } from 'src/util/browser-apis'
 
 interface RootState extends DashboardResultsState {
     themeVariant?: MemexThemeVariant
@@ -82,10 +83,12 @@ export default class DashboardResultsContainer extends StatefulUIElement<
     }
 
     render() {
+        const browserAPIs = getBrowserAPIs(globalThis['browser'])
+
         if (isDuringInstall()) {
             return (
                 <Onboarding
-                    browserAPIs={browser}
+                    browserAPIs={browserAPIs}
                     navToDashboard={this.handleOnboardingComplete}
                     getRootElement={() => document.getElementById('app')}
                     getWindow={() => window}
@@ -105,7 +108,7 @@ export default class DashboardResultsContainer extends StatefulUIElement<
                             getRootElement={() =>
                                 document.getElementById('app')
                             }
-                            browserAPIs={browser}
+                            browserAPIs={browserAPIs}
                         />
 
                         {this.state.readerShow && (

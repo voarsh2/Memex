@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color4, color6, color3 from colors;
+@value colorsFile: '../../../common-ui/colors.module.css';
+@value color4, color6, color3 from colorsFile;
 
 .root {
     list-style: none;

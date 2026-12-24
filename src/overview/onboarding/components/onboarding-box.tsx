@@ -1,6 +1,8 @@
 import React, { PureComponent } from 'react'
 import styled from 'styled-components'
 
+import styles from './onboarding-box.module.css'
+
 export interface Props {}
 
 class OnboardingBox extends PureComponent<Props> {
@@ -8,8 +10,10 @@ class OnboardingBox extends PureComponent<Props> {
         return (
             <div>
                 <FlexLayout>
-                    <div className="container">{this.props.children}</div>
-                    <div className="black" />
+                    <div className={styles.container}>
+                        {this.props.children}
+                    </div>
+                    <div className={styles.black} />
                 </FlexLayout>
             </div>
         )

@@ -2,8 +2,10 @@ import React from 'react'
 import PropTypes from 'prop-types'
 import { remoteFunction } from 'src/util/webextensionRPC'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import localStyles from './setup-size.module.css'
 import { WhiteSpacer20 } from 'src/common-ui/components/design-library/typography'
 import LoadingBlock from '@worldbrain/memex-common/ts/common-ui/components/loading-block'
+import settingsStyle from 'src/options/settings/components/settings.module.css'
 
 export default class OnboardingSizeContainer extends React.Component {
     static propTypes = {

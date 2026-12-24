@@ -1,6 +1,8 @@
 import React, { HTMLProps } from 'react'
 import classNames from 'classnames'
 
+import styles from './Button.module.css'
+
 export interface Props extends HTMLProps<HTMLButtonElement> {
     children?: React.ReactNode
     btnClass?: string
@@ -15,12 +17,22 @@ class Button extends React.PureComponent<Props> {
         return (
             // @ts-ignore
             <button
-                className={classNames(this.props.itemClass, {
-                    disabled: this.props.disabled,
-                })}
+                className={classNames(
+                    styles.item,
+                    styles.itemBtn,
+                    this.props.itemClass,
+                    {
+                        [styles.disabled]: this.props.disabled,
+                    },
+                )}
                 {...btnProps}
             >
-                <div className={classNames(this.props.btnClass)} />
+                <div
+                    className={classNames(
+                        styles.customIcon,
+                        this.props.btnClass,
+                    )}
+                />
                 {children}
             </button>
         )

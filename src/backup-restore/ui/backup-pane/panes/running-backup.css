@@ -14,13 +14,13 @@
 }
 
 .stepLabel {
-    composes: subTitleColor from '../../../../common-ui/colors.css';
+    composes: subTitleColor from '../../../../common-ui/colors.module.css';
     font-size: 14px;
     vertical-align: middle;
 }
 
 .stepNumber {
-    composes: h2Color from '../../../../common-ui/colors.css';
+    composes: h2Color from '../../../../common-ui/colors.module.css';
     margin-right: 5px;
     font-weight: 500;
 }
@@ -45,7 +45,7 @@
 }
 
 .actionCancel {
-    composes: CTAwarning from '../../../../common-ui/colors.css';
+    composes: CTAwarning from '../../../../common-ui/colors.module.css';
     display: inline-block;
     padding: 10px 20px;
     font-size: 14px;

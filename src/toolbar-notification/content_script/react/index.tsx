@@ -1,3 +1,4 @@
+import { StyleSheetManager } from 'styled-components'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 // import retargetEvents from 'react-shadow-dom-retarget-events'
@@ -21,11 +22,13 @@ export function setupUIContainer(
     return new Promise<void>((resolve) => {
         const root = createRoot(target)
         root.render(
-            <ToolbarNotification
-                type={type}
-                onCloseRequested={onCloseRequested}
-                {...extraProps}
-            />,
+            <StyleSheetManager enableVendorPrefixes>
+                <ToolbarNotification
+                    type={type}
+                    onCloseRequested={onCloseRequested}
+                    {...extraProps}
+                />
+            </StyleSheetManager>,
         )
         resolve()
     })

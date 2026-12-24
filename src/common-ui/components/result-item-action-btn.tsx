@@ -1,6 +1,7 @@
 import React, { MouseEventHandler } from 'react'
 import cx from 'classnames'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
+import styles from './result-item.module.css'
 
 export interface Props {
     tooltipText: string
@@ -18,11 +19,14 @@ const ResultItemActionBtn: React.SFC<Props> = (props) => (
         getPortalRoot={null}
     >
         <button
-            className={props.permanent ? 'permanentButton' : 'button'}
+            className={props.permanent ? styles.permanentButton : styles.button}
             onClick={props.onClick}
             ref={props.refHandler}
         >
-            <img src={props.imgSrc} className={cx('img', props.className)} />
+            <img
+                src={props.imgSrc}
+                className={cx(styles.img, props.className)}
+            />
         </button>
     </TooltipBox>
 )

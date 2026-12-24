@@ -1,5 +1,5 @@
 .titleInput {
-    composes: TextArea from 'src/common-ui/elements.css';
+    composes: TextArea from '../../common-ui/elements.module.css';
 
     width: 100%;
     margin: 0;
@@ -7,5 +7,5 @@
 }
 
 .textArea {
-    composes: TextArea from 'src/common-ui/elements.css';
+    composes: TextArea from '../../common-ui/elements.module.css';
 }

@@ -15,6 +15,7 @@ import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/too
 import Checkbox from 'src/common-ui/components/Checkbox'
 import { LOCAL_SERVER_ROOT } from 'src/backup-restore/ui/backup-pane/constants'
 import { downloadMemexDesktop } from '@worldbrain/memex-common/ts/subscriptions/storage'
+import localStyles from './Import.module.css'
 
 const customSyncTagDefault = 'Memex Sync'
 
@@ -29,14 +30,14 @@ interface Props {
 }
 
 const Warning = ({ children }) => (
-    <div className="warning">
+    <div className={localStyles.warning}>
         <Icon
             icon={'warning'}
             heightAndWidth="24px"
             color="greyScale1"
             hoverOff
         />
-        <p className="warningText">{children}</p>
+        <p className={localStyles.warningText}>{children}</p>
     </div>
 )
 
@@ -1212,7 +1213,7 @@ class Import extends React.PureComponent<Props> {
                 <>
                     The import may freeze because of a browser setting. Go to{' '}
                     <a
-                        className="link"
+                        className={localStyles.link}
                         target="_blank"
                         href="https://links.memex.garden/import_bug"
                     >
@@ -1243,8 +1244,8 @@ class Import extends React.PureComponent<Props> {
                     description={this.renderSectionDescription()}
                     icon={this.renderSectionIcon()}
                 >
-                    <div className="mainContainer">
-                        <div className="importTableContainer">
+                    <div className={localStyles.mainContainer}>
+                        <div className={localStyles.importTableContainer}>
                             {children}
                             {/* {this.renderSettings()} */}
                         </div>

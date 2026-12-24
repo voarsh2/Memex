@@ -2,6 +2,8 @@ import React, { SyntheticEvent, HTMLProps } from 'react'
 
 import { Props as ContainerProps } from './PauseContainer'
 
+import styles from './PauseButton.module.css'
+
 export interface Props
     extends
         Pick<ContainerProps, 'pauseTime' | 'onTimeChange'>,
@@ -19,6 +21,7 @@ export default function PauseSelect({
         <React.Fragment>
             Pause Indexing for
             <select
+                className={styles.dropdown}
                 value={pauseTime}
                 onChange={onTimeChange}
                 onClick={onClick}

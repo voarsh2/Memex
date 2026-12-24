@@ -1,8 +1,9 @@
 import React, { PureComponent } from 'react'
-import ReactDOM from 'react-dom'
 import PropTypes from 'prop-types'
+import cx from 'classnames'
 import IndexDropdownUserRow from './IndexDropdownUserRow'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
+import styles from './IndexDropdown.module.css'
 
 /**
  * @augments {PureComponent<{onClick: any, scrollIntoView: any, isForSidebar: any}, {isForAnnotation: bool}, *>}
@@ -84,24 +85,49 @@ class IndexDropdownRow extends PureComponent {
     // Scroll with key navigation
     ensureVisible = () => {
         if (this.props.focused) {
-            this.props.scrollIntoView(ReactDOM.findDOMNode(this))
+            this.props.scrollIntoView(this.ref)
         }
+    }
+
+    get mainClass() {
+        return cx(styles.menuItem, {
+            [styles.menuItemFocused]: this.props.focused,
+            [styles.commentBox]: this.props.allowAdd,
+        })
     }
 
     render() {
         return (
-            <div ref={(ref) => (this.ref = ref)}>
-                <span>Add New:</span>
+            <div
+                ref={(ref) => (this.ref = ref)}
+                className={cx(this.mainClass, {
+                    [styles.isNew]: this.props.isNew,
+                    [styles.isUser]: this.props.source === 'user',
+                })}
+            >
+                <span
+                    className={cx(styles.isNewNoteInvisible, {
+                        [styles.isNewNote]: this.props.isNew,
+                    })}
+                >
+                    Add New:
+                </span>
                 {this.props.source === 'user' ? (
                     <IndexDropdownUserRow {...this.props} />
                 ) : (
-                    <span>
+                    <span
+                        className={cx(styles.tagPill, {
+                            [styles.isList]:
+                                this.props.isList ||
+                                this.props.source === 'domain',
+                        })}
+                    >
                         {(this.props.isList && this.props.value.name) ||
                             this.props.value}
                     </span>
                 )}
-                <span>
-                    {this.props.active && <span />}
+                <span className={styles.selectionOption}>
+                    {this.props.active && <span className={styles.check} />}
                     {!this.props.allowAdd &&
                         this.props.isForSidebar &&
                         !this.props.active && (
@@ -110,7 +136,15 @@ class IndexDropdownRow extends PureComponent {
                                 placement="left"
                                 getPortalRoot={null}
                             >
-                                <span ref={(ref) => (this.excRef = ref)} />
+                                <span
+                                    ref={(ref) => (this.excRef = ref)}
+                                    className={cx({
+                                        [styles.excludeInactive]:
+                                            this.state.displayExcIcon &&
+                                            !this.props.excActive,
+                                        [styles.excluded]: this.props.excActive,
+                                    })}
+                                />
                             </TooltipBox>
                         )}
                 </span>

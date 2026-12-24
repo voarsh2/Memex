@@ -1,7 +1,7 @@
 import mapValues from 'lodash/mapValues'
 import { URL } from 'whatwg-url'
 import expect from 'expect'
-import fetchMock from 'fetch-mock'
+import { createFetchSandbox } from './fetch-mock-sandbox'
 import { StorageMiddleware } from '@worldbrain/storex/ts/types/middleware'
 import { MemoryAuthService } from '@worldbrain/memex-common/ts/authentication/memory'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
@@ -66,7 +66,7 @@ export const DEF_PAGE = {
     text: 'test',
 }
 
-fetchMock.restore()
+
 export interface BackgroundIntegrationTestSetupOpts {
     customMiddleware?: StorageMiddleware[]
     serverStorage?: ServerStorage
@@ -98,7 +98,7 @@ export async function setupBackgroundIntegrationTest(
     const getNow = () => getTime()
 
     // We allow tests to control HTTP requests
-    const fetch = fetchMock.sandbox()
+    const fetch = createFetchSandbox()
 
     const browserLocalStorage =
         options?.browserLocalStorage ?? new MemoryBrowserStorage()
@@ -107,6 +107,10 @@ export async function setupBackgroundIntegrationTest(
         idbImplementation: inMemory(),
     })
 
+    // Keep the test composition aligned with MV3: server-shaped modules are
+    // local Storex modules in the same database/registry as the application
+    // modules. A second manager here would let tests pass while production
+    // writes were split across independent local stores.
     const serverStorage =
         options?.serverStorage ?? (await createMemoryServerStorage())
 
@@ -233,8 +237,9 @@ export async function setupBackgroundIntegrationTest(
         authServices,
         fetch,
         // userMessageService: userMessages,
-        callFirebaseFunction: async (name, ...args) => {
-            return callFirebaseFunction(name, ...args) as any
+        pdfUploadTokenService: {
+            requestUpload: async () => ({ error: 'unavailable' as const }),
+            requestDownload: async () => ({ error: 'unavailable' as const }),
         },
         personalCloudMediaBackend:
             options?.personalCloudMediaBackend ??
@@ -272,16 +277,8 @@ export async function setupBackgroundIntegrationTest(
             fetch: fetch as any,
             normalizeUrl,
             fetchPDFData,
-            secretPlainText: 'test-secret',
             storageManager: serverStorage.manager,
             storageModules: serverStorage.modules,
-            sendPrivateListEmailInvite: async (emailAddress, details) => ({
-                status: 'failure',
-            }),
-            fbAuth: () => ({
-                getUser: async () => null,
-                getUsers: async () => ({ users: [], notFound: [] }),
-            }),
             getConfig,
             captureException,
             getCurrentUserId: getUserId,

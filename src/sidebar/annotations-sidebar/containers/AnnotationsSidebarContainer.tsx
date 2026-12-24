@@ -87,11 +87,6 @@ export interface Props extends SidebarContainerOptions {
 export class AnnotationsSidebarContainer<
     P extends Props = Props,
 > extends StatefulUIElement<P, SidebarContainerState, SidebarContainerEvents> {
-    render() {
-        console.log('runs')
-        return null
-    }
-
     protected sidebarRef = React.createRef<AnnotationsSidebarComponent>()
     private annotationInstanceRefs: {
         [instanceId: string]: AnnotationInstanceRefs
@@ -165,6 +160,10 @@ export class AnnotationsSidebarContainer<
             description: list?.description,
             type: list?.type ?? null,
         }
+    }
+
+    private setSidebarElement = (element: HTMLDivElement | null) => {
+        this.processEvent('setSidebarElement', { element })
     }
 
     // TODO: Multiple processEvent calls should never happen from a single user action. Needs to be unified
@@ -984,6 +983,7 @@ export class AnnotationsSidebarContainer<
                     sidebarContext={this.props.sidebarContext}
                 />
                 <ContainerStyled
+                    ref={this.setSidebarElement}
                     id={'annotationSidebarContainer'}
                     sidebarContext={this.props.sidebarContext}
                     isShown={this.state.showState}
@@ -1850,6 +1850,7 @@ const GlobalStyle = createGlobalStyle<{
 
         &:hover {
         background: #5671cf30;
+    }
     }
 
     #outerContainer {

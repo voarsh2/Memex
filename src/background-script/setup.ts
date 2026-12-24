@@ -10,19 +10,10 @@ import TagsBackground from 'src/tags/background'
 import BookmarksBackground from 'src/bookmarks/background'
 import * as backup from '../backup-restore/background'
 import { PKMSyncBackgroundModule } from '../pkm-integrations/background'
-import { getAuth } from 'firebase/auth/web-extension'
-import {
-    getStorage,
-    ref,
-    uploadString,
-    uploadBytes,
-    getDownloadURL,
-} from 'firebase/storage'
 import {
     registerModuleMapCollections,
     StorageModule,
 } from '@worldbrain/storex-pattern-modules/ts'
-import { firebaseService } from '@worldbrain/memex-common/ts/firebase-backend/services/client'
 import {
     setImportStateManager,
     ImportStateManager,
@@ -34,19 +25,17 @@ import { StorageChangesManager } from 'src/util/storage-changes'
 import { AuthBackground } from 'src/authentication/background'
 import { FeaturesBeta } from 'src/features/background/feature-beta'
 import { PageIndexingBackground } from 'src/page-indexing/background'
-import { StorexHubBackground } from 'src/storex-hub/background'
 import { bindMethod } from 'src/util/functions'
 import { ContentScriptsBackground } from 'src/content-scripts/background'
 import { InPageUIBackground } from 'src/in-page-ui/background'
 import { AnalyticsBackground } from 'src/analytics/background'
 import { Analytics } from 'src/analytics/types'
-import type { ExtractedPDFData, PipelineRes } from 'src/search'
+import type { ExtractedPDFData } from 'src/search'
 import CopyPasterBackground from 'src/copy-paster/background'
 import { ReaderBackground } from 'src/reader/background'
 import { ServerStorage } from 'src/storage/types'
 import ContentSharingBackground from 'src/content-sharing/background'
 import ContentConversationsBackground from 'src/content-conversations/background'
-import { getFirebase } from 'src/util/firebase-app-initialized'
 import TabManagementBackground from 'src/tab-management/background'
 import {
     RemoteEventEmitter,
@@ -72,25 +61,24 @@ import { PersonalCloudBackground } from 'src/personal-cloud/background'
 import {
     PersonalCloudBackend,
     PersonalCloudMediaBackend,
-    PersonalCloudService,
     SyncTriggerSetup,
 } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
 import { BrowserSettingsStore } from 'src/util/settings'
 import type { LocalPersonalCloudSettings } from 'src/personal-cloud/background/types'
 import { authChangesGeneratorFactory } from '@worldbrain/memex-common/ts/authentication/utils'
-import FirebasePersonalCloudBackend, {
-    CloudBackendFirebaseDeps,
-    FirebasePersonalCloudMediaBackend,
-} from '@worldbrain/memex-common/ts/personal-cloud/backend/firebase'
+import {
+    NullPersonalCloudBackend,
+    NullPersonalCloudMediaBackend,
+} from '@worldbrain/memex-common/ts/personal-cloud/backend/null'
 import { deviceIdCreatorFactory } from '@worldbrain/memex-common/ts/personal-cloud/storage/device-id'
-import { getCurrentSchemaVersion } from '@worldbrain/memex-common/ts/storage/utils'
-import { ContentSharingBackend } from '@worldbrain/memex-common/ts/content-sharing/backend'
+import type { ContentSharingBackendInterface } from '@worldbrain/memex-common/ts/content-sharing/backend/types'
 import type { ReadwiseSettings } from 'src/readwise-integration/background/types/settings'
 import type { LocalExtensionSettings } from './types'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { createSyncSettingsStore } from 'src/sync-settings/util'
 import DeprecatedStorageModules from './deprecated-storage-modules'
 import { PageActivityIndicatorBackground } from 'src/page-activity-indicator/background'
+import { StorexHubBackground } from 'src/storex-hub/background'
 import type { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
 import { handleIncomingData } from 'src/personal-cloud/background/handle-incoming-data'
 import type { PageDataResult } from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data/types'
@@ -99,6 +87,7 @@ import { ImageSupportBackground } from 'src/image-support/background'
 import { ImageSupportBackend } from '@worldbrain/memex-common/ts/image-support/types'
 import { PdfUploadService } from '@worldbrain/memex-common/ts/pdf/uploads/service'
 import { dataUrlToBlob } from '@worldbrain/memex-common/ts/utils/blob-to-data-url'
+import type { PdfUploadTokenService } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import { FOLLOWED_LIST_SYNC_ALARM_NAME } from 'src/page-activity-indicator/constants'
 import {
     CLOUD_SYNC_PERIODIC_DL_ALARM_NAME,
@@ -141,7 +130,6 @@ export interface BackgroundModules {
     inPageUI: InPageUIBackground
     // features: FeatureOptIns
     featuresBeta: FeaturesBeta
-    storexHub: StorexHubBackground
     copyPaster: CopyPasterBackground
     readable: ReaderBackground
     contentSharing: ContentSharingBackground
@@ -153,6 +141,7 @@ export interface BackgroundModules {
     personalCloud: PersonalCloudBackground
     imageSupport: ImageSupportBackground
     pkmSyncBG: PKMSyncBackgroundModule
+    storexHub: StorexHubBackground
 }
 
 export function createBackgroundModules(options: {
@@ -166,13 +155,10 @@ export function createBackgroundModules(options: {
     imageSupportBackend: ImageSupportBackend
     backendEnv: 'staging' | 'production'
     localStorageChangesManager: StorageChangesManager
-    callFirebaseFunction: <Returns>(
-        name: string,
-        ...args: any[]
-    ) => Promise<Returns>
+    pdfUploadTokenService: PdfUploadTokenService
     personalCloudBackend?: PersonalCloudBackend
     personalCloudMediaBackend?: PersonalCloudMediaBackend
-    contentSharingBackend?: ContentSharingBackend
+    contentSharingBackend?: ContentSharingBackendInterface
     fetchPageData: (fullPageUrl: string) => Promise<PageDataResult>
     fetchPDFData: (fullPageUrl: string) => Promise<ExtractedPDFData>
     auth?: AuthBackground
@@ -190,9 +176,13 @@ export function createBackgroundModules(options: {
         },
     ): RemoteEventEmitter<ModuleName>
     getFCMRegistrationToken?: () => Promise<string>
+    sendPasswordResetEmail?: (email: string) => Promise<void>
+    changeEmail?: (email: string) => Promise<void>
     // NOTE: Currently only used in MV2 builds, allowing us to trigger sync on Firestore changes
     setupSyncTriggerListener?: SyncTriggerSetup
     userAgentString?: string
+    /** MV3 has to listen for this before the modules exist */
+    onInstalled?: Pick<typeof chrome.runtime.onInstalled, 'addListener'>
 }): BackgroundModules {
     const createRemoteEventEmitter =
         options.createRemoteEventEmitter ?? remoteEventEmitter
@@ -200,8 +190,7 @@ export function createBackgroundModules(options: {
     const fetch = options.fetch
     const generateServerId =
         options.generateServerId ??
-        ((collectionName) =>
-            getFirebase().firestore().collection(collectionName).doc().id)
+        ((collectionName) => `${collectionName}-${crypto.randomUUID()}`)
 
     const { storageManager } = options
 
@@ -218,20 +207,9 @@ export function createBackgroundModules(options: {
         browserAPIs: options.browserAPIs,
         manifestVersion: options.manifestVersion,
     })
-    const callFirebaseFunction = <Returns>(name: string, ...args: any[]) => {
-        const call = options.callFirebaseFunction
-        if (!call) {
-            throw new Error(
-                `Tried to call Firebase Function '${name}', but did not provide a function to call it`,
-            )
-        }
-        return call<Returns>(name, ...args)
-    }
-
     const analytics = new AnalyticsBackground(options.analyticsManager, {
         localBrowserStorage: options.browserAPIs.storage.local,
-        sendBqEvent: (event) =>
-            callFirebaseFunction('analytics-trackEvent', event),
+        sendBqEvent: async () => {},
     })
 
     const analyticsBG = analytics
@@ -246,10 +224,8 @@ export function createBackgroundModules(options: {
             remoteEmitter: createRemoteEventEmitter('auth'),
             localStorageArea: options.browserAPIs.storage.local,
             getFCMRegistrationToken: options.getFCMRegistrationToken,
-            backendFunctions: {
-                registerBetaUser: async (params) =>
-                    callFirebaseFunction('registerBetaUser', params),
-            },
+            sendPasswordResetEmail: options.sendPasswordResetEmail,
+            changeEmail: options.changeEmail,
             userManagement: options.serverStorage.modules.users,
         })
 
@@ -309,7 +285,7 @@ export function createBackgroundModules(options: {
     const reader = new ReaderBackground({ storageManager })
 
     const pdfUploads = new PdfUploadService({
-        callFirebaseFunction,
+        tokenService: options.pdfUploadTokenService,
         dataUrlToBlob,
         env: options.backendEnv,
     })
@@ -356,7 +332,7 @@ export function createBackgroundModules(options: {
 
     const activityStreams = new ActivityStreamsBackground({
         storageManager,
-        callFirebaseFunction,
+        backend: options.services.activityStreams,
     })
 
     // NOTE: Commented this stuff out as it brought in a dep on FB Realtime Database, which we didn't
@@ -389,10 +365,11 @@ export function createBackgroundModules(options: {
     // const userMessages = options.userMessageService
     const contentSharingBackend =
         options.contentSharingBackend ??
-        firebaseService<ContentSharingBackend>(
-            'contentSharing',
-            callFirebaseFunction,
-        )
+        (() => {
+            throw new Error(
+                'contentSharingBackend is required by the selected backend composition',
+            )
+        })()
 
     const contentSharing: ContentSharingBackground =
         new ContentSharingBackground({
@@ -464,14 +441,57 @@ export function createBackgroundModules(options: {
             },
         )
 
+    const storexHub = new StorexHubBackground({
+        indexPage: (props) => pages.indexPage(props),
+        addVisit: (visit) => pages.addVisit(visit.normalizedUrl, visit.time),
+        indexPageStub: (props) => pages.indexPageStub(props),
+        addBookmark: async (bookmark) => {
+            if (
+                !(await bookmarks.storage.pageHasBookmark(
+                    bookmark.normalizedUrl,
+                ))
+            ) {
+                await bookmarks.addBookmark({
+                    fullUrl: bookmark.normalizedUrl,
+                    timestamp: bookmark.time,
+                })
+            }
+        },
+        addTags: async (params) => {
+            const existingTags = await tags.storage.fetchPageTags({
+                url: params.normalizedUrl,
+            })
+            await Promise.all(
+                params.tags
+                    .filter((tag) => !existingTags.includes(tag))
+                    .map((tag) =>
+                        tags.addTagToPage({ url: params.fullUrl, tag }),
+                    ),
+            )
+        },
+        addToLists: async (params) => {
+            const existingEntries = await customLists.storage.fetchListIdsByUrl(
+                params.normalizedUrl,
+            )
+            await Promise.all(
+                params.lists
+                    .filter((listId) => !existingEntries.includes(listId))
+                    .map((listId) =>
+                        customLists.storage.insertPageToList({
+                            listId,
+                            pageUrl: params.normalizedUrl,
+                            fullUrl: params.fullUrl,
+                        }),
+                    ),
+            )
+        },
+        browserAPIs: options.browserAPIs,
+    })
+
     // const connectivityChecker = new ConnectivityCheckerBackground({
     //     xhr: new XMLHttpRequest(),
     //     jobScheduler: jobScheduler.scheduler,
     // })
-
-    const storePageContent = async (content: PipelineRes): Promise<void> => {
-        await pages.createOrUpdatePage(content)
-    }
 
     async function createInboxEntry(fullPageUrl: string) {
         await customLists.createInboxListEntry({ fullUrl: fullPageUrl })
@@ -517,15 +537,6 @@ export function createBackgroundModules(options: {
             personalCloudSettingStore.set('deviceId', deviceId),
     })
 
-    const firebase: CloudBackendFirebaseDeps = {
-        ref,
-        getAuth,
-        getStorage,
-        uploadBytes,
-        uploadString,
-        getDownloadURL,
-    }
-
     const personalCloud: PersonalCloudBackground = new PersonalCloudBackground({
         storageManager,
         syncSettingsStore,
@@ -534,30 +545,8 @@ export function createBackgroundModules(options: {
         persistentStorageManager: options.persistentStorageManager,
         mediaBackend:
             options.personalCloudMediaBackend ??
-            new FirebasePersonalCloudMediaBackend({
-                firebase,
-                serverStorageManager: options.serverStorage.manager,
-            }),
-        backend:
-            options.personalCloudBackend ??
-            new FirebasePersonalCloudBackend({
-                firebase,
-                serverStorageManager: options.serverStorage.manager,
-                personalCloudService: firebaseService<PersonalCloudService>(
-                    'personalCloud',
-                    callFirebaseFunction,
-                ),
-                getCurrentSchemaVersion: () =>
-                    getCurrentSchemaVersion(options.storageManager),
-                authChanges: authChangesGenerator,
-                getLastUpdateProcessedTime: () =>
-                    personalCloudSettingStore.get('lastSeen'),
-                // NOTE: this is for retrospective collection sync, which is currently unused in the extension
-                getLastCollectionDataProcessedTime: async () => 0,
-                getDeviceId: async () => personalCloud.deviceId!,
-                getClientDeviceType: () => PersonalDeviceType.DesktopBrowser,
-                setupSyncTriggerListener: options.setupSyncTriggerListener,
-            }),
+            new NullPersonalCloudMediaBackend(),
+        backend: options.personalCloudBackend ?? new NullPersonalCloudBackend(),
         remoteEventEmitter: createRemoteEventEmitter('personalCloud'),
         settingStore: personalCloudSettingStore,
         localExtSettingStore,
@@ -584,6 +573,7 @@ export function createBackgroundModules(options: {
         storageChangesMan: options.localStorageChangesManager,
         urlNormalizer: normalizeUrl,
         runtimeAPI: options.browserAPIs.runtime,
+        onInstalled: options.onInstalled,
         browserAPIs: options.browserAPIs,
         storageAPI: options.browserAPIs.storage,
         tabsAPI: options.browserAPIs.tabs,
@@ -641,57 +631,7 @@ export function createBackgroundModules(options: {
                 auth.remoteFunctions.isAuthorizedForFeature('backup'),
         }),
         pkmSyncModule: pkmSyncBG,
-        storexHub: new StorexHubBackground({
-            storageManager,
-            localBrowserStorage: options.browserAPIs.storage.local,
-            storePageContent,
-            addVisit: (visit) =>
-                pages.addVisit(visit.normalizedUrl, visit.time),
-            addBookmark: async (bookmark) => {
-                if (
-                    !(await bookmarks.storage.pageHasBookmark(
-                        bookmark.normalizedUrl,
-                    ))
-                ) {
-                    await bookmarks.addBookmark({
-                        fullUrl: bookmark.normalizedUrl,
-                        timestamp: bookmark.time,
-                    })
-                }
-            },
-            addTags: async (params) => {
-                const existingTags = await tags.storage.fetchPageTags({
-                    url: params.normalizedUrl,
-                })
-                await Promise.all(
-                    params.tags.map(async (tag) => {
-                        if (!existingTags.includes(tag)) {
-                            await tags.addTagToPage({
-                                url: params.fullUrl,
-                                tag,
-                            })
-                        }
-                    }),
-                )
-            },
-            addToLists: async (params) => {
-                const existingEntries =
-                    await customLists.storage.fetchListIdsByUrl(
-                        params.normalizedUrl,
-                    )
-                await Promise.all(
-                    params.lists.map(async (listId) => {
-                        if (!existingEntries.includes(listId)) {
-                            await customLists.storage.insertPageToList({
-                                listId,
-                                pageUrl: params.normalizedUrl,
-                                fullUrl: params.fullUrl,
-                            })
-                        }
-                    }),
-                )
-            },
-        }),
+        storexHub,
         // features: new FeatureOptIns(),
         featuresBeta: new FeaturesBeta(),
         pages,
@@ -781,6 +721,9 @@ export async function setupBackgroundModules(
     backgroundModules.analytics.setup()
 
     await backgroundModules.personalCloud.setup()
+    // Navigation listeners are activated only after Storex/Dexie has
+    // completed initialization.
+    await backgroundModules.storexHub.setup()
 
     // Set up static alarm jobs
     let alarmJobs: { [name: string]: AlarmJob } = {
@@ -856,6 +799,8 @@ export function getBackgroundStorageModules(
         personalCloudActionQueue:
             backgroundModules.personalCloud.actionQueue.storage,
         imageSupport: backgroundModules.imageSupport.storage,
+        social: __deprecatedModules.socialStorage,
+        localChangeLog: __deprecatedModules.localChangeLogSchema,
     }
 }
 

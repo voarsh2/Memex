@@ -2,8 +2,17 @@ import * as Global from './global'
 import { runInBackground } from 'src/util/webextensionRPC'
 import { ContentScriptsInterface } from '../background/types'
 
-// Ensure RPC is set up first by calling main early
-Global.main()
+// The manifest and the background's on-demand injection can both run this file
+// in the same tab (the background's ping fails while we're still starting up).
+// Only boot once per live extension context. After an extension reload the old
+// copy's runtime loses its id, so the new one is allowed to start.
+const runtime = chrome.runtime
+const instance = globalThis as { __memexIsContentScriptAlive?: () => boolean }
+if (!instance.__memexIsContentScriptAlive?.()) {
+    instance.__memexIsContentScriptAlive = () => Boolean(runtime.id)
+    // Ensure RPC is set up first by calling main early
+    Global.main()
+}
 
 const contentScriptsBG = runInBackground<ContentScriptsInterface<'caller'>>()
 

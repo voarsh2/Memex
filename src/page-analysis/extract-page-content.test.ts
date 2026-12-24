@@ -2,7 +2,7 @@
 
 import { JSDOM } from 'jsdom'
 import { extractRawPageContent } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/extract-page-content'
-import { transformPageHTML } from '@worldbrain/memex-stemmer/ts/transform-page-html.service-worker'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 
 describe('Extract page content', () => {
     // beforeAll(() => {

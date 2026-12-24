@@ -12,7 +12,8 @@ import * as icons from 'src/common-ui/components/design-library/icons'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import KeyboardShortcuts from '@worldbrain/memex-common/ts/common-ui/components/keyboard-shortcuts'
 
-import { RemoteCollectionsInterface } from 'src/custom-lists/background/types'
+import styles from './BookmarkButton.module.css'
+import buttonStyles from '../../components/Button.module.css'
 
 export interface OwnProps {
     closePopup: () => void

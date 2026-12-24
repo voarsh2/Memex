@@ -1,6 +1,7 @@
 import React from 'react'
 import styled from 'styled-components'
 import { remoteFunction } from 'src/util/webextensionRPC'
+import localStyles from './running-process.module.css'
 import ProgressBar from 'src/common-ui/components/ProgressBar'
 import { FailedOverlay } from '../components/overlays'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
@@ -9,6 +10,7 @@ import type { BrowserSettingsStore } from 'src/util/settings'
 import type { LocalBackupSettings } from 'src/backup-restore/background/types'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import settingsStyle from 'src/options/settings/components/settings.module.css'
 
 interface Props {
     functionNames: {
@@ -155,7 +157,7 @@ export default class RunningProcess extends React.Component<Props> {
 
         return (
             <div>
-                <div className="steps">
+                <div className={localStyles.steps}>
                     {/* {this.renderSteps(info)} */}
                     <ProgressBar progress={progressPercentage} />
                 </div>
@@ -169,37 +171,41 @@ export default class RunningProcess extends React.Component<Props> {
     renderSteps(info) {
         return (
             <React.Fragment>
-                <div className="step">
-                    <div className="stepLabel">
-                        <span className="stepNumber">Step 1:</span>
-                        <span className="infoText">
+                <div className={localStyles.step}>
+                    <div className={localStyles.stepLabel}>
+                        <span className={localStyles.stepNumber}>Step 1:</span>
+                        <span className={settingsStyle.infoText}>
                             {this.props.preparingStepLabel}
                         </span>
                     </div>
-                    <div className="stepStatus">
+                    <div className={localStyles.stepStatus}>
                         {info.state === 'preparing' && (
-                            <span className="statusMessageActive">running</span>
+                            <span className={localStyles.statusMessageActive}>
+                                running
+                            </span>
                         )}
                         {info.state !== 'preparing' && (
                             <img src="/img/checkmarkGreen.svg" />
                         )}
                     </div>
                 </div>
-                <div className="step">
-                    <div className="stepLabel">
-                        <span className="stepNumber">Step 2:</span>
-                        <span className="infoText">
+                <div className={localStyles.step}>
+                    <div className={localStyles.stepLabel}>
+                        <span className={localStyles.stepNumber}>Step 2:</span>
+                        <span className={settingsStyle.infoText}>
                             {this.props.synchingStepLabel}
                         </span>
                     </div>
-                    <div className="stepStatus">
+                    <div className={localStyles.stepStatus}>
                         {info.state === 'preparing' && (
-                            <span className="statusMessageWaiting">
+                            <span className={localStyles.statusMessageWaiting}>
                                 up next
                             </span>
                         )}
                         {status === 'running' && info.state !== 'preparing' && (
-                            <span className="statusMessageActive">running</span>
+                            <span className={localStyles.statusMessageActive}>
+                                running
+                            </span>
                         )}
                         {status === 'success' && (
                             <img src="/img/checkmarkGreen.svg" />
@@ -212,7 +218,7 @@ export default class RunningProcess extends React.Component<Props> {
 
     renderActions(info) {
         return (
-            <div className="actions">
+            <div className={localStyles.actions}>
                 {info.state !== 'paused' && info.state !== 'pausing' && (
                     <PrimaryAction
                         label={!this.state.canceling ? 'Cancel' : 'Sure?'}
@@ -246,8 +252,8 @@ export default class RunningProcess extends React.Component<Props> {
 
     renderFail() {
         return (
-            <div className="fail">
-                <div className="buttonArea">
+            <div className={localStyles.fail}>
+                <div className={settingsStyle.buttonArea}>
                     <div />
                     <PrimaryAction
                         onClick={() => {

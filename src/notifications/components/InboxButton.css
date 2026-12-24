@@ -1,9 +1,9 @@
-@value colors: '../../common-ui/colors.css';
-@value color12 from colors;
+@value colorsFile: '../../common-ui/colors.module.css';
+@value color12 from colorsFile;
 
 .inbox {
-    composes: inboxIcon from '../../common-ui/icons.css';
-    composes: nakedSquareButton from '../../common-ui/elements.css';
+    composes: inboxIcon from '../../common-ui/icons.module.css';
+    composes: nakedSquareButton from '../../common-ui/elements.module.css';
     height: 25px;
     width: 25px;
     display: flex;
@@ -30,8 +30,8 @@
 }
 
 .activeInbox {
-    composes: nakedSquareButton from '../../common-ui/elements.css';
-    composes: inboxIconFull from '../../common-ui/icons.css';
+    composes: nakedSquareButton from '../../common-ui/elements.module.css';
+    composes: inboxIconFull from '../../common-ui/icons.module.css';
     height: 25px;
     width: 25px;
     display: flex;
@@ -44,8 +44,8 @@
 }
 
 .inboxIcon {
-    composes: inboxIcon from '../../common-ui/icons.css';
-    composes: nakedSquareButton from '../../common-ui/elements.css';
+    composes: inboxIcon from '../../common-ui/icons.module.css';
+    composes: nakedSquareButton from '../../common-ui/elements.module.css';
     height: 25px;
     width: 25px;
     display: flex;

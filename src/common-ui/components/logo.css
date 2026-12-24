@@ -1,4 +1,4 @@
 .logo {
-    composes: logoSquared from '../../common-ui/icons.css';
+    composes: logoSquared from '../icons.module.css';
     width: 130px;
 }

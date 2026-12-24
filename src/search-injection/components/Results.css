@@ -45,7 +45,7 @@
 
 .resultLength {
     font-weight: 800;
-    composes: darkMintGreen from '../../common-ui/colors.css';
+    composes: darkMintGreen from '../../common-ui/colors.module.css';
     font-size: 16px;
     vertical-align: inherit;
 }
@@ -74,7 +74,7 @@
 }
 
 .settingsButton {
-    composes: hoverColor from '../../common-ui/colors.css';
+    composes: hoverColor from '../../common-ui/colors.module.css';
     position: absolute;
     border: none;
     cursor: pointer;
@@ -114,7 +114,7 @@
 }
 
 .resultsText {
-    composes: darkBlue from '../../common-ui/colors.css';
+    composes: darkBlue from '../../common-ui/colors.module.css';
     display: inline-block;
     font-size: 16px;
     font-weight: 600;
@@ -132,7 +132,7 @@
 }
 
 .notification {
-    composes: boxShadowOverlays from '../../common-ui/colors.css';
+    composes: boxShadowOverlays from '../../common-ui/colors.module.css';
     position: absolute;
     background: white;
     z-index: 2000;

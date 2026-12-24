@@ -2,7 +2,7 @@ import React from 'react'
 import PropTypes from 'prop-types'
 import { TypographyHeadingSmall } from 'src/common-ui/components/design-library/typography'
 
-import localStyles from './DownloadDetails.css'
+import localStyles from './DownloadDetails.module.css'
 
 const ShowDownloadDetails = ({ changeShowDetails, showDownloadDetails }) => (
     <div className={localStyles.detailsContainer}>

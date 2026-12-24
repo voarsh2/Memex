@@ -1,5 +1,5 @@
 import { UILogic } from 'ui-logic-core/ts'
-import { TestLogicContainer } from 'ui-logic-core/ts/testing'
+import { TestLogicContainer } from 'src/tests/ui-logic-test-container'
 import mapValues from 'lodash/mapValues'
 
 import {

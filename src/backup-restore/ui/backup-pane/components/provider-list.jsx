@@ -1,38 +1,46 @@
 import React from 'react'
 import PropTypes from 'prop-types'
+import Styles from './provider-list.module.css'
+
+import settingsStyle from 'src/options/settings/components/settings.module.css'
 
 export function ProviderList({ onChange, backupPath, handleChangeBackupPath }) {
     return (
         <div>
-            <form>
-                <label>
-                    <div>
+            <form className={Styles.form}>
+                <label className={Styles.label}>
+                    <div className={Styles.option}>
                         <input
                             type="radio"
                             name="backend-select"
                             onChange={() => onChange('local')}
                         />
-                        <div>
-                            <p>
+                        <div className={Styles.textBlock}>
+                            <p className={settingsStyle.infoText}>
                                 Backup your data locally and use any cloud
                                 provider with sync folders (e.g. Dropbox,
                                 Spideroak, GDrive){' '}
                             </p>
                             {backupPath !== null ? (
                                 <button
+                                    className={Styles.destination}
                                     onClick={(e) => {
                                         e.preventDefault()
                                         handleChangeBackupPath()
                                     }}
                                 >
-                                    <span />
+                                    <span className={Styles.folderIcon} />
                                     {backupPath && backupPath.length ? (
-                                        <p>
+                                        <p className={Styles.pathString}>
                                             {backupPath}{' '}
-                                            <span>click to change path</span>
+                                            <span className={Styles.change}>
+                                                click to change path
+                                            </span>
                                         </p>
                                     ) : (
-                                        <p>SELECT DESTINATION FOLDER</p>
+                                        <p className={Styles.select}>
+                                            SELECT DESTINATION FOLDER
+                                        </p>
                                     )}
                                 </button>
                             ) : null}

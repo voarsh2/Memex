@@ -1,4 +1,4 @@
-import ReactDOM from 'react-dom'
+import type { Root } from 'react-dom/client'
 import { createInPageUIRoot, destroyRootElement } from './dom'
 
 export function createInPageUI(
@@ -23,12 +23,15 @@ export function destroyInPageUI(name: string) {
     return destroyRootElement(`memex-${name}-container`)
 }
 
-export function unmountInPageUI(target: HTMLElement, shadowRoot?: ShadowRoot) {
-    ReactDOM.unmountComponentAtNode(target)
-
-    if (shadowRoot) {
+export function unmountInPageUI(
+    target: HTMLElement,
+    shadowRoot?: ShadowRoot,
+    root?: Root,
+) {
+    root?.unmount()
+    if (shadowRoot && shadowRoot.contains(target)) {
         shadowRoot.removeChild(target)
-    } else {
+    } else if (!shadowRoot && target.parentNode === document.body) {
         document.body.removeChild(target)
     }
 }

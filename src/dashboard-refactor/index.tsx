@@ -1122,7 +1122,7 @@ export class DashboardContainer extends StatefulUIElement<
                         //  These are also running concurrently, potentially introducing race conditions
                         this.processEvent('toggleNoteSidebarOn', null)
                         const pageResult =
-                            searchResults.results[-1].pages.byId[pageResultId]
+                            searchResults.results[day].pages.byId[pageResultId]
                         const pageData =
                             searchResults.pageData.byId[pageResult.pageId]
                         this.processEvent('setActivePage', {
@@ -1157,7 +1157,7 @@ export class DashboardContainer extends StatefulUIElement<
                     onAIResultBtnClick: (day, pageResultId) => async () => {
                         this.processEvent('toggleNoteSidebarOn', null)
                         const pageResult =
-                            searchResults.results[-1].pages.byId[pageResultId]
+                            searchResults.results[day].pages.byId[pageResultId]
                         const pageData =
                             searchResults.pageData.byId[pageResult.pageId]
 
@@ -1353,7 +1353,7 @@ export class DashboardContainer extends StatefulUIElement<
                         (day, pageResultId) =>
                         async (shouldShare, isProtected) => {
                             const pageResult =
-                                searchResults.results[-1].pages.byId[
+                                searchResults.results[day].pages.byId[
                                     pageResultId
                                 ]
                             await this.processEvent('savePageNewNote', {

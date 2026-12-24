@@ -14,6 +14,10 @@ export function createInPageUIRoot({
     rootClassNames?: string[]
     containerClassNames?: string[]
 }): InPageUIRootMount {
+    // A copy left by a previous instance of the extension (after a reload or
+    // update) is dead: replace it rather than stacking a second one on top
+    destroyRootElement(containerId)
+
     const container = document.createElement('div')
     container.setAttribute('id', containerId)
 

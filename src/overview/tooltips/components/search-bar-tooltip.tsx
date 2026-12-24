@@ -1,5 +1,7 @@
 import React from 'react'
 
+import styles from './tooltip.module.css'
+
 /**
  * React component which gets rendered for 'search-bar' tooltip
  * in overview.

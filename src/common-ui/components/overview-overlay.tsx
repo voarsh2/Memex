@@ -6,6 +6,9 @@ import {
     WhiteSpacer10,
 } from 'src/common-ui/components/design-library/typography'
 
+import styles from './overview-overlay.module.css'
+import settingsStyle from 'src/options/settings/components/settings.module.css'
+
 interface Props {
     disabled: boolean
     header: string
@@ -21,13 +24,15 @@ export default class Overlay extends PureComponent<Props, {}> {
     render() {
         return !this.props.disabled ? (
             <div>
-                <div className="box">
-                    <h3 className="header">{this.props.header}</h3>
+                <div className={styles.box}>
+                    <h3 className={styles.header}>{this.props.header}</h3>
                     <WhiteSpacer10 />
-                    <p className="description">{this.props.description}</p>
+                    <p className={styles.description}>
+                        {this.props.description}
+                    </p>
                     {this.props.children}
                     <WhiteSpacer20 />
-                    <div className="buttonArea">
+                    <div className={settingsStyle.buttonArea}>
                         <CancelAction
                             onClick={this.props.cancelButtonOnClick}
                             label={this.props.cancelButtonText}

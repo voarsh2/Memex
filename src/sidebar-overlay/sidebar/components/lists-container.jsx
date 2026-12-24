@@ -5,7 +5,7 @@ import { bindActionCreators } from 'redux'
 import cx from 'classnames'
 
 import { actions, selectors } from 'src/custom-lists'
-import extStyles from 'src/custom-lists/components/overview/sidebar/Index.css'
+import extStyles from 'src/custom-lists/components/overview/sidebar/Index.module.css'
 import MyCollection from 'src/custom-lists/components/overview/sidebar/my-collections'
 import CreateListForm from 'src/custom-lists/components/overview/sidebar/CreateListForm'
 import ListItem from 'src/custom-lists/components/overview/sidebar/list-item'

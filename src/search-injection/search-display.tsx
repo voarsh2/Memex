@@ -1,5 +1,5 @@
 import React from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, Root } from 'react-dom/client'
 import { StyleSheetManager, ThemeProvider } from 'styled-components'
 import type { MemexThemeVariant } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 import {
@@ -18,6 +18,7 @@ import {
 type RootProps = Omit<DashboardDependencies, 'theme' | 'openSpaceInWebUI'> & {
     rootEl: HTMLElement
     shadowRoot: ShadowRoot
+    root: Root
 }
 
 interface RootState {
@@ -34,8 +35,8 @@ class Root extends React.PureComponent<RootProps, RootState> {
     }
 
     private removeRoot = () => {
+        unmountInPageUI(this.props.rootEl, this.props.shadowRoot, this.props.root)
         destroyInPageUI('search-display')
-        unmountInPageUI(this.props.rootEl, this.props.shadowRoot)
     }
 
     render() {
@@ -46,7 +47,7 @@ class Root extends React.PureComponent<RootProps, RootState> {
         const memexTheme = theme({ variant: this.state.themeVariant })
 
         return (
-            <StyleSheetManager target={shadowRoot as any}>
+            <StyleSheetManager enableVendorPrefixes target={shadowRoot as any}>
                 <ThemeProvider theme={memexTheme}>
                     <InPageSearchModal
                         closeComponent={this.removeRoot}
@@ -81,9 +82,14 @@ export type SearchDisplayProps = Omit<
 >
 
 export const renderSearchDisplay = (props: SearchDisplayProps): void => {
-    const { rootElement, shadowRoot } = createInPageUI('search-display')
-    const root = createRoot(rootElement)
+    const mount = createInPageUI('search-display')
+    const root = createRoot(mount.rootElement)
     root.render(
-        <Root rootEl={rootElement} shadowRoot={shadowRoot} {...props} />,
+        <Root
+            rootEl={mount.rootElement}
+            shadowRoot={mount.shadowRoot}
+            root={root}
+            {...props}
+        />,
     )
 }

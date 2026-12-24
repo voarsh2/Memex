@@ -1,17 +1,14 @@
-import { getFirebase } from 'src/util/firebase-app-initialized'
-// import 'firebase/compat/database'
-import 'firebase/compat/firestore'
 import StorageManager, { StorageBackend } from '@worldbrain/storex/ts'
-import { FirestoreStorageBackend } from '@worldbrain/storex-backend-firestore/ts'
+import {
+    DexieStorageBackend,
+    IndexedDbImplementation,
+} from '@worldbrain/storex-backend-dexie/ts'
 import {
     registerModuleMapCollections,
     _defaultOperationExecutor,
-    StorageOperationExecuter,
 } from '@worldbrain/storex-pattern-modules/ts'
 import { SharedSyncLogStorage } from '@worldbrain/storex-sync/ts/shared-sync-log/storex'
 import UserStorage from '@worldbrain/memex-common/ts/user-management/storage'
-import { ALLOWED_STORAGE_MODULE_OPERATIONS } from '@worldbrain/memex-common/ts/firebase-backend/app-layer/allowed-operations'
-import { createClientApplicationLayer } from '@worldbrain/memex-common/ts/firebase-backend/app-layer/client'
 import { ContentSharingStorage } from 'src/content-sharing/background/storage'
 import type { ServerStorage } from './types'
 import ContentConversationStorage from '@worldbrain/memex-common/ts/content-conversations/storage'
@@ -31,15 +28,11 @@ let shouldLogOperations = false
 
 export function createServerStorageManager(options?: {
     setupMiddleware?(manager: StorageManager): StorageMiddleware[]
+    idbImplementation?: IndexedDbImplementation
 }) {
-    const firebase = getFirebase()
-    const serverStorageBackend = new FirestoreStorageBackend({
-        firestore: firebase.firestore() as any,
-        firebaseModules: {
-            serverTimestamp: firebase.firestore.FieldValue.serverTimestamp,
-            documentId: firebase.firestore.FieldPath.documentId,
-            fromMillis: firebase.firestore.Timestamp.fromMillis,
-        },
+    const serverStorageBackend = new DexieStorageBackend({
+        dbName: 'memexLocalServer',
+        idbImplementation: options?.idbImplementation,
     })
     return createStorageManager(serverStorageBackend, options)
 }
@@ -50,7 +43,16 @@ export async function createServerStorage(
         autoPkType: 'string' | 'number'
         sharedSyncLog?: SharedSyncLogStorage
         skipApplicationLayer?: boolean
+        /**
+         * The caller may be composing several Storex module families into one
+         * database. In that case registry registration must finish only after
+         * all modules have been registered.
+         */
+        finishInitialization?: boolean
         middleware?: StorageMiddleware[]
+        operationExecuter?: (
+            storageModuleName: string,
+        ) => (params: any) => Promise<any>
     },
 ): Promise<ServerStorage> {
     try {
@@ -58,10 +60,10 @@ export async function createServerStorage(
             (shouldLogOperations = value)
     } catch (e) {}
 
-    const operationExecuter = !options.skipApplicationLayer
-        ? getFirebaseOperationExecuter(storageManager)
-        : (stroageModuleName: string) =>
-              _defaultOperationExecutor(storageManager)
+    const operationExecuter =
+        options.operationExecuter ??
+        (() => (stroageModuleName: string) =>
+            _defaultOperationExecutor(storageManager))()
 
     const sharedSyncLog =
         options.sharedSyncLog ??
@@ -143,7 +145,9 @@ export async function createServerStorage(
         },
     }
     registerModuleMapCollections(storageManager.registry, serverStorage.modules)
-    await storageManager.finishInitialization()
+    if (options.finishInitialization !== false) {
+        await storageManager.finishInitialization()
+    }
 
     return serverStorage
 }
@@ -160,35 +164,4 @@ export function createStorageManager(
         storageManager.setMiddleware(middleware)
     }
     return storageManager
-}
-
-function getFirebaseOperationExecuter(storageManager: StorageManager) {
-    const firebase = getFirebase()
-
-    const applicationLayer = createClientApplicationLayer(
-        async (name, params) => {
-            const functions = firebase.functions()
-            const result = await functions.httpsCallable(name)(params)
-            return result.data
-        },
-    )
-
-    const defaultOperationExecutor = _defaultOperationExecutor(storageManager)
-    const operationExecuter: (
-        storageModuleName: keyof typeof ALLOWED_STORAGE_MODULE_OPERATIONS,
-    ) => StorageOperationExecuter = (storageModuleName) => async (params) => {
-        const allowModuleOperations = ALLOWED_STORAGE_MODULE_OPERATIONS[
-            storageModuleName
-        ] as any
-        if (!allowModuleOperations?.[params.name]) {
-            return defaultOperationExecutor(params)
-        }
-        return applicationLayer.executeStorageModuleOperation({
-            storageModule: storageModuleName,
-            operationName: params.name,
-            operationArgs: params.context,
-        })
-    }
-
-    return operationExecuter
 }

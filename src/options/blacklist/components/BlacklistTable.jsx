@@ -1,11 +1,13 @@
 import React from 'react'
 import PropTypes from 'prop-types'
 
+import styles from './BlacklistTable.module.css'
+
 const BlacklistTable = ({ children }) => (
     <div>
-        <div />
-        <div>
-            <table>
+        <div className={styles.toolbar} />
+        <div className={styles.tableContainer}>
+            <table className={styles.table}>
                 <tbody>{children}</tbody>
             </table>
         </div>

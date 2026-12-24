@@ -18,6 +18,9 @@ import styled from 'styled-components'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
 import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
 import { formatTimeFromNow } from '@worldbrain/memex-common/ts/utils/date-time'
+import styles from '../../styles.module.css'
+import settingsStyle from 'src/options/settings/components/settings.module.css'
+import localStyles from './overview.module.css'
 
 interface Props {
     onBackupRequested: (...args: any[]) => any
@@ -280,11 +283,18 @@ export class OverviewContainer extends Component<Props & AuthContextInterface> {
                     //<DumpPane onDumpClick={this.props.onDumpRequested} />
                 }
                 {this.state.isDev && (
-                    <div>
-                        <div>Restore & Replace</div>
-                        <div>
-                            <div>
-                                <span>
+                    <div className={settingsStyle.section}>
+                        <div className={settingsStyle.sectionTitle}>
+                            Restore & Replace
+                        </div>
+                        <div className={styles.option}>
+                            <div className={localStyles.statusLine}>
+                                <span
+                                    className={classNames(
+                                        settingsStyle.subname,
+                                        localStyles.limitWidth,
+                                    )}
+                                >
                                     <b>Replace</b> all current data with a
                                     backup.
                                 </span>

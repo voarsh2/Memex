@@ -2,6 +2,7 @@ import React from 'react'
 import PropTypes from 'prop-types'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './layout'
+import { isRouteDefinition } from './route-model'
 
 class MemexRouter extends React.Component {
     static propTypes = {
@@ -12,23 +13,30 @@ class MemexRouter extends React.Component {
     constructor(props) {
         super(props)
 
-        this.overviewRoutes = props.routes.filter((route) => route.useOwnLayout)
-        this.optionsRoutes = props.routes.filter((route) => !route.useOwnLayout)
+        const routeDefinitions = props.routes.filter(isRouteDefinition)
+        this.overviewRoutes = routeDefinitions.filter(
+            (route) => route.useOwnLayout,
+        )
+        this.optionsRoutes = routeDefinitions.filter(
+            (route) => !route.useOwnLayout,
+        )
     }
 
     renderRoutes(routes = [], nested = false) {
-        return routes.map((route) => {
-            const path = nested ? route.pathname.slice(1) : route.pathname
-            return (
-                <Route
-                    key={route.pathname}
-                    path={path}
-                    element={
-                        <route.component routeData={this.props.routeData} />
-                    }
-                />
-            )
-        })
+        return routes
+            .filter(isRouteDefinition)
+            .map((route) => {
+                const path = nested ? route.pathname.slice(1) : route.pathname
+                return (
+                    <Route
+                        key={route.pathname}
+                        path={path}
+                        element={
+                            <route.component routeData={this.props.routeData} />
+                        }
+                    />
+                )
+            })
     }
 
     render() {

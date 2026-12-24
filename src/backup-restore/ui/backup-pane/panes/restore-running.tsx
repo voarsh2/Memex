@@ -3,6 +3,10 @@ import RunningProcess from './running-process'
 import type { BrowserSettingsStore } from 'src/util/settings'
 import type { LocalBackupSettings } from 'src/backup-restore/background/types'
 
+import settingsStyle from 'src/options/settings/components/settings.module.css'
+
+import styles from '../../styles.module.css'
+
 export default function RestoreRunning({
     onFinish,
     localBackupSettings,
@@ -12,7 +16,7 @@ export default function RestoreRunning({
 }) {
     return (
         <div>
-            <div>
+            <div className={styles.background}>
                 <RunningProcess
                     functionNames={{
                         info: 'getRestoreInfo',
@@ -34,17 +38,21 @@ export default function RestoreRunning({
 }
 
 function renderHeader() {
-    return <p>Restore in Progress: Don't leave this page</p>
+    return (
+        <p className={settingsStyle.sectionTitle}>
+            Restore in Progress: Don't leave this page
+        </p>
+    )
 }
 
 function renderFailMessage() {
     return (
         <React.Fragment>
-            <div>
-                <div>
+            <div className={styles.messageBox}>
+                <div className={settingsStyle.sectionTitle}>
                     <strong>⚠️ Restore Failed! ⚠️ </strong>
                 </div>
-                <div>
+                <div className={settingsStyle.infoText}>
                     You can retry the restore anytime.
                     <br />
                     If you still encounter issues please{' '}
@@ -58,11 +66,11 @@ function renderFailMessage() {
 function renderSuccessMessage() {
     return (
         <React.Fragment>
-            <div>
-                <div>
+            <div className={styles.messageBox}>
+                <div className={settingsStyle.sectionTitle}>
                     <strong>Restore Successful! 🎉 </strong>
                 </div>
-                <div>
+                <div className={settingsStyle.infoText}>
                     Return to <a href="#/overview">the dashboard</a> to search,
                     organise and annotate.
                 </div>

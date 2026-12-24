@@ -1,6 +1,6 @@
 import React from 'react'
 
-import localStyles from './Import.css'
+import localStyles from './Import.module.css'
 
 const QuoteDownloadProgress = () => (
     <div className={localStyles.quoteBlock}>

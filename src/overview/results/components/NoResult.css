@@ -1,5 +1,5 @@
-@value colors: 'src/common-ui/colors.css';
-@value color4, color6 from colors;
+@value colorsFile: '../../../common-ui/colors.module.css';
+@value color4, color6 from colorsFile;
 
 .title {
     color: #3a2f45;
@@ -27,7 +27,7 @@
 }
 
 .button {
-    composes: CTA from 'src/common-ui/elements.css';
+    composes: CTA from '../../../common-ui/elements.module.css';
     font-size: 15px;
     cursor: pointer;
 }

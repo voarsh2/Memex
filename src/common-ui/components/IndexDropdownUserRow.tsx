@@ -1,5 +1,7 @@
 import * as React from 'react'
 
+import styles from './IndexDropdown.module.css'
+
 export interface Props {
     value: any
 }
@@ -8,19 +10,21 @@ class IndexDropdownUserRow extends React.PureComponent<Props> {
     render() {
         const { name, username, profilePic, isVerified } = this.props.value
         return (
-            <div>
-                <div>
-                    {profilePic && <img src={profilePic} />}
-                    <div>
-                        <span>
+            <div className={styles.socialContainer}>
+                <div className={styles.userGroup}>
+                    {profilePic && (
+                        <img className={styles.avatar} src={profilePic} />
+                    )}
+                    <div className={styles.accountGroup}>
+                        <span className={styles.fullName}>
                             <span>{name}</span>
                             {isVerified && (
                                 <React.Fragment>
-                                    <span />
+                                    <span className={styles.verified} />
                                 </React.Fragment>
                             )}
                         </span>
-                        <span>@{username}</span>
+                        <span className={styles.username}>@{username}</span>
                     </div>
                 </div>
             </div>

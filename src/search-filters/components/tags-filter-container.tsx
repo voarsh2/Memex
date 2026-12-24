@@ -10,6 +10,8 @@ import FilterButton from './filter-button'
 
 import cx from 'classnames'
 
+import styles from './tags-filter.module.css'
+
 interface StateProps {
     tagFilterDropdown: boolean
     tagsInc: string[]
@@ -64,7 +66,7 @@ class TagsFilter extends PureComponent<Props, State> {
                     <Tooltip
                         position={this.props.tooltipPosition}
                         itemClass={cx({
-                            tooltip: this.props.env === 'overview',
+                            [styles.tooltip]: this.props.env === 'overview',
                         })}
                     >
                         <IndexDropdown

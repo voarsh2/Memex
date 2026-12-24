@@ -132,7 +132,8 @@ export type SidebarLogicOptions = SidebarContainerOptions & {
     youtubePlayer?: YoutubePlayer
     youtubeService?: YoutubeService
     getRootElement: () => HTMLElement
-    highlighter: HighlightRendererInterface
+    /** Only sidebars shown on top of a web page have highlights to manage */
+    highlighter?: HighlightRendererInterface
 }
 
 type EventHandler<EventName extends keyof SidebarContainerEvents> =
@@ -823,9 +824,6 @@ export class SidebarContainerLogic extends UILogic<
                 AImodel: { $set: selectedModel ?? DEFAULT_AI_MODEL },
             })
 
-            this.sidebar = document
-                .getElementById('memex-sidebar-container')
-                ?.shadowRoot.getElementById('annotationSidebarContainer')
             this.readingViewState =
                 (await chrome.storage.local.get('@Sidebar-reading_view')) ??
                 true
@@ -834,7 +832,7 @@ export class SidebarContainerLogic extends UILogic<
                 this.readingViewStorageListener(true)
             }
 
-            if (shouldHydrateCacheOnInit) {
+            if (shouldHydrateCacheOnInit && this.fullPageUrl) {
                 await this.hydrateAnnotationsCache(this.fullPageUrl, {
                     renderHighlights: true,
                 })
@@ -1080,6 +1078,7 @@ export class SidebarContainerLogic extends UILogic<
         }
 
     private readingViewStorageListener = async (enable: boolean) => {
+        this.resizeObserver?.disconnect()
         this.resizeObserver = new ResizeObserver(this.debounceReadingWidth)
 
         try {
@@ -1087,12 +1086,11 @@ export class SidebarContainerLogic extends UILogic<
                 this.emitMutation({
                     readingView: { $set: true },
                 })
-                this.resizeObserver.observe(this.sidebar)
+                this.watchSidebarSize()
                 this.options.windowAPI.addEventListener(
                     'resize',
                     this.debounceReadingWidth,
                 )
-                this.setReadingWidth()
             }
             if (!this.readingViewState['@Sidebar-reading_view']) {
                 this.emitMutation({
@@ -1137,7 +1135,7 @@ export class SidebarContainerLogic extends UILogic<
                     ) {
                         this.adjustGmailWidth('initial')
                     }
-                    this.resizeObserver.observe(this.sidebar)
+                    this.watchSidebarSize()
                     this.options.windowAPI.addEventListener(
                         'resize',
                         this.debounceReadingWidth,
@@ -1165,8 +1163,27 @@ export class SidebarContainerLogic extends UILogic<
         }
     }
 
+    // The view may not have drawn the sidebar yet, in which case this runs
+    //  again from `setSidebarElement`
+    private watchSidebarSize() {
+        if (this.sidebar) {
+            this.resizeObserver.observe(this.sidebar)
+            this.setReadingWidth()
+        }
+    }
+
+    setSidebarElement: EventHandler<'setSidebarElement'> = async ({
+        event,
+        previousState,
+    }) => {
+        this.sidebar = event.element
+        if (previousState.readingView) {
+            this.watchSidebarSize()
+        }
+    }
+
     private setReadingWidth() {
-        if (this.showState === 'visible') {
+        if (this.sidebar && this.showState === 'visible') {
             if (
                 !this.options.windowAPI.location.href.startsWith(
                     'https://www.youtube.com',
@@ -1293,7 +1310,7 @@ export class SidebarContainerLogic extends UILogic<
             })
             return true
         } else {
-            setLoginModalShown(true)
+            setLoginModalShown?.(true)
             this.emitMutation({ showLoginModal: { $set: true } })
             return false
         }
@@ -2316,10 +2333,16 @@ export class SidebarContainerLogic extends UILogic<
             },
         } = previousState
 
+        // A plain save leaves sharing as it is, so it must not need an account:
+        // Auto Add marks notes as shared even on a copy that never signed in
+        const isPlainSave = !!event.mainBtnPressed
+
         if (
             !formData ||
             annotationData?.creator?.id !== this.options.getCurrentUser()?.id ||
-            (event.shouldShare && !(await this.ensureLoggedIn()))
+            (!isPlainSave &&
+                event.shouldShare &&
+                !(await this.ensureLoggedIn()))
         ) {
             return
         }
@@ -2330,6 +2353,12 @@ export class SidebarContainerLogic extends UILogic<
         const hasCoreAnnotChanged = comment !== annotationData.comment
 
         await executeUITask(this, 'noteEditState', async () => {
+            // Sharing goes to the server, so only for someone signed in
+            const canShare =
+                event.shouldShare &&
+                (!isPlainSave ||
+                    (await this.options.authBG.getCurrentUser()) != null)
+
             const commentForSaving = processCommentForImageUpload(
                 comment,
                 annotationData.normalizedPageUrl,
@@ -2366,8 +2395,8 @@ export class SidebarContainerLogic extends UILogic<
                     localId: annotationData.localId,
                 },
                 shareOpts: {
-                    shouldShare: event.shouldShare,
-                    shouldCopyShareLink: event.shouldShare,
+                    shouldShare: canShare,
+                    shouldCopyShareLink: canShare,
                     isBulkShareProtected:
                         event.isProtected || !!event.keepListsIfUnsharing,
                     skipPrivacyLevelUpdate: event.mainBtnPressed,
@@ -2379,12 +2408,15 @@ export class SidebarContainerLogic extends UILogic<
                     ...annotationData,
                     comment: comment,
                     body: body,
-                    remoteId: remoteAnnotationId ?? undefined,
-                    privacyLevel: shareOptsToPrivacyLvl({
-                        shouldShare: event.shouldShare,
-                        isBulkShareProtected:
-                            event.isProtected || !!event.keepListsIfUnsharing,
-                    }),
+                    remoteId: remoteAnnotationId ?? annotationData.remoteId,
+                    privacyLevel: isPlainSave
+                        ? annotationData.privacyLevel
+                        : shareOptsToPrivacyLvl({
+                              shouldShare: event.shouldShare,
+                              isBulkShareProtected:
+                                  event.isProtected ||
+                                  !!event.keepListsIfUnsharing,
+                          }),
                 },
                 { updateLastEditedTimestamp: hasCoreAnnotChanged, now },
             )
@@ -2900,7 +2932,7 @@ export class SidebarContainerLogic extends UILogic<
     deleteAnnotation: EventHandler<'deleteAnnotation'> = async ({ event }) => {
         const { annotationsCache, annotationsBG } = this.options
 
-        this.options.highlighter.removeAnnotationHighlight({
+        this.options.highlighter?.removeAnnotationHighlight({
             id: event.unifiedAnnotationId,
         })
 

@@ -6,7 +6,9 @@ export function createRootElement() {
     const container = document.createElement('div')
     container.classList.add(CONTAINER_CLASS)
 
-    const cssFile = chrome.runtime.getURL('/content_script.css')
+    const cssFile = chrome.runtime.getURL(
+        '/content_script_in_page_ui_injections.css',
+    )
     const { rootElement, shadow } = createShadowRootIfSupported(
         container,
         cssFile,

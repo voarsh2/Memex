@@ -884,7 +884,6 @@ const AuthenticationMethods = styled.div`
   align-items: flex-start;
   justify-content: center;
   width: 100%;
-  }
 `
 const EmailPasswordLogin = styled.div`
     display: grid;

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import styled, { css } from 'styled-components'
-import ReactDOM from 'react-dom'
 
 import { resolvablePromise } from 'src/util/resolvable'
 import type { HighlightRendererInterface } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/types'
@@ -186,11 +185,14 @@ export class AnnotationsSidebarInPage extends AnnotationsSidebarContainer<Props>
         }
     }
 
-    private getDocument(): Document | undefined {
-        // TODO: This doesn't work. fix it
-        const containerNode = ReactDOM.findDOMNode(this)
-
-        return containerNode?.getRootNode() as Document
+    private getDocument(): Document | ShadowRoot | undefined {
+        // React 19 removed ReactDOM.findDOMNode(). The mount root is already
+        // supplied by the in-page composition and its root node is the
+        // document or shadow root in which annotation elements are rendered.
+        return this.props.getRootElement()?.getRootNode() as
+            | Document
+            | ShadowRoot
+            | undefined
     }
 
     private async activateAnnotation(

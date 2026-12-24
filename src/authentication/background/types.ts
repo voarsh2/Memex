@@ -40,6 +40,9 @@ export interface AuthRemoteFunctionsInterface {
         provider: AuthProviderType,
         options?: { request?: AuthRequest },
     ): Promise<{ result: LoginResult }>
+    registerBetaUser(
+        params: BetaRegistrationParams,
+    ): Promise<BetaRegistrationResult>
     generateLoginToken(): Promise<any>
     getJWTTokenForFeatureBase(): Promise<string>
 }
@@ -58,8 +61,22 @@ export interface AuthContextInterface {
 }
 
 export interface AuthBackendFunctions {
-    registerBetaUser(params: {}): Promise<void>
+    /**
+     * Registration is supplied only by a remote composition. Local MV3 does
+     * not pretend that beta enrollment is available.
+     */
+    registerBetaUser?: (
+        params: BetaRegistrationParams,
+    ) => Promise<void>
 }
+
+export interface BetaRegistrationParams {
+    emailAddress: string
+}
+
+export type BetaRegistrationResult =
+    | { status: 'registered' }
+    | { status: 'unavailable'; capability: 'beta-registration' }
 
 export type MemexUser = {
     authorizedFeatures: UserFeature[]

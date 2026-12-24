@@ -1,4 +1,4 @@
-import urlRegex from 'url-regex'
+import urlRegex from 'src/util/url-regex'
 
 import { OVERVIEW_URL } from '../constants'
 

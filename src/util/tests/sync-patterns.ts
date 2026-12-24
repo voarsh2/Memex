@@ -1,17 +1,10 @@
-import combinatorics from 'js-combinatorics'
+import { BaseN } from 'js-combinatorics'
 
 export function* generateSyncPatterns<DeviceID>(
     devices: Array<DeviceID>,
     stepCount: number,
 ): Iterable<DeviceID[]> {
-    const patterns = combinatorics.baseN(devices, stepCount)
-
-    while (true) {
-        const pattern = patterns.next()
-        if (!pattern) {
-            break
-        }
-
+    for (const pattern of new BaseN(devices, stepCount)) {
         if (pattern[0] !== devices[0]) {
             continue
         }

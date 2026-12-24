@@ -1,5 +1,5 @@
 import React from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, Root } from 'react-dom/client'
 import { StyleSheetManager, ThemeProvider } from 'styled-components'
 import type { MemexThemeVariant } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 import {
@@ -18,6 +18,7 @@ type RootProps = Pick<
 > & {
     rootEl: HTMLElement
     shadowRoot: ShadowRoot
+    root: Root
 }
 
 interface RootState {
@@ -40,10 +41,8 @@ class Root extends React.PureComponent<RootProps, RootState> {
     }
 
     private removeRoot = () => {
-        const unmountResult = ReactDOM.unmountComponentAtNode(this.props.rootEl)
-        if (unmountResult) {
-            this.props.rootEl.remove()
-        }
+        this.props.root.unmount()
+        this.props.rootEl.remove()
     }
 
     render() {
@@ -54,7 +53,7 @@ class Root extends React.PureComponent<RootProps, RootState> {
         const memexTheme = theme({ variant: this.state.themeVariant })
 
         return (
-            <StyleSheetManager target={shadowRoot as any}>
+            <StyleSheetManager enableVendorPrefixes target={shadowRoot as any}>
                 <ThemeProvider theme={memexTheme}>
                     <ErrorNotification
                         closeComponent={this.removeRoot}
@@ -73,7 +72,12 @@ export const renderErrorDisplay = (props: ErrorDisplayProps): void => {
     const { rootElement, shadowRoot } = createInPageUI('error-display')
     const root = createRoot(rootElement)
     root.render(
-        <Root rootEl={rootElement} shadowRoot={shadowRoot} {...props} />,
+        <Root
+            rootEl={rootElement}
+            shadowRoot={shadowRoot}
+            root={root}
+            {...props}
+        />,
         rootElement,
     )
 }
