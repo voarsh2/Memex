@@ -7,6 +7,7 @@
         "dev": "vite build --mode development",
         "dev:watch": "vite build --mode development --watch",
         "build": "vite build --mode production",
+        "test:backend": "jest -c supabase/jest.config.js --runInBand",
         "verify:vendor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-vendor.ps1",
         "verify:build": "npm run verify:vendor && npm run build",
         "test:page-metadata-browser": "node scripts/test-page-metadata-browser.mjs",

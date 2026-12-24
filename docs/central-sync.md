@@ -5,25 +5,25 @@ The extension now has one narrow boundary for future central synchronization:
 ```text
 Storex/Dexie data changes
         ↓
-SyncLoggingMiddleware
+local change log (src/sync/local-change-log)
         ↓
-MemexExtClientSyncLogStorage
-        ↓
-StorexCentralSyncLocalOutbox
+DexieChangeLogOutbox
         ↓
 CentralSyncTransport (future Supabase/Postgres adapter)
 ```
+
+The proposed server side is in [backend-design.md](backend-design.md).
 
 ## What is implemented
 
 `src/sync/central-sync.ts` defines:
 
-- the change shape derived from the existing Storex client sync log;
+- the change shape read from the local change log;
 - opaque cursor types;
 - device identity passed to a central service;
 - central transport operations for device registration, push, and pull;
 - explicit runtime capabilities;
-- an adapter that reads and acknowledges the existing durable local outbox.
+- an outbox that reads and acknowledges the local change log.
 
 The local runtime exposes `durableLocalOutbox: true` and
 `centralTransport: false`. It does not create a fake server, generate HTTP
