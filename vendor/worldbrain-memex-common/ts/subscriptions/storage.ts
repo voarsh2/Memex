@@ -2,6 +2,8 @@ import {
     COUNTER_STORAGE_KEY,
     DEFAULT_COUNTER_STORAGE_VALUE,
     DEFAULT_TRIAL_PERIOD,
+    INSTALL_TIMESTAMP_STORAGE_KEY,
+    MEMEX_IS_FREE,
     SIGNUP_TIMESTAMP_STORAGE_KEY,
     TABS_RUNNING_AI_STORAGE_KEY,
 } from './constants'
@@ -66,12 +68,23 @@ export async function enforceTrialPeriod(
     } else {
         const signupTimestampData = await browserAPIs.storage.local.get([
             SIGNUP_TIMESTAMP_STORAGE_KEY,
+            INSTALL_TIMESTAMP_STORAGE_KEY,
         ])
-        signupTimestamp = signupTimestampData[SIGNUP_TIMESTAMP_STORAGE_KEY]
+        signupTimestamp =
+            signupTimestampData[SIGNUP_TIMESTAMP_STORAGE_KEY] ??
+            signupTimestampData[INSTALL_TIMESTAMP_STORAGE_KEY]
 
         if (!signupTimestamp) {
             console.error('Install timestamp not found!')
             return -1
+        }
+
+        // Persist the migrated value under the key used by this code path so
+        // subsequent checks do not need to repeat the fallback lookup.
+        if (signupTimestampData[SIGNUP_TIMESTAMP_STORAGE_KEY] == null) {
+            await browserAPIs.storage.local.set({
+                [SIGNUP_TIMESTAMP_STORAGE_KEY]: signupTimestamp,
+            })
         }
     }
 
@@ -217,6 +230,10 @@ async function checkStatus(
     model?: AImodels,
     hasKey?: boolean,
 ) {
+    if (MEMEX_IS_FREE) {
+        return true
+    }
+
     const currentStatusStorageRaw =
         await browserAPIs.storage.local.get(COUNTER_STORAGE_KEY)
 

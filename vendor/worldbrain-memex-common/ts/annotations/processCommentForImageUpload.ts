@@ -1,3 +1,9 @@
+// There's nowhere to upload to until the new backend exists, so pictures stay
+// inside the note. Turning this on replaces them with their cloud ID.
+// TODO(backend): keep the local copy AND upload, rather than swapping the
+//  picture for a cloud ID that leaves nothing on this machine.
+const IMAGE_UPLOADS_ENABLED: boolean = false
+
 export function processCommentForImageUpload(
     comment,
     normalizedUrl?,
@@ -21,7 +27,7 @@ export function processCommentForImageUpload(
         // Check if src and temp-src are different
         if (remoteid && src !== remoteid) {
             // Kick off the upload process asynchronously without awaiting it
-            if (!noUpload) {
+            if (IMAGE_UPLOADS_ENABLED && !noUpload) {
                 img.setAttribute('src', remoteid)
                 uploadImageToServer({
                     id: remoteid,

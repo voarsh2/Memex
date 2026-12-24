@@ -105,12 +105,14 @@ export const shortcuts: ShortcutElData[] = [
         toggleOn: 'Save & Full-Text Index Page',
         toggleOff: 'Save & Full-Text Index Page',
     },
-    {
-        id: 'add-tag-shortcut',
-        name: 'addTag',
-        text: 'Add tags to current page (opens picker)',
-        tooltip: 'Add tags to page',
-    },
+    // Hidden: tags have become Spaces, and no key is ever bound to this one (it
+    // is missing from the extension's shortcut defaults and loader).
+    // {
+    //     id: 'add-tag-shortcut',
+    //     name: 'addTag',
+    //     text: 'Add tags to current page (opens picker)',
+    //     tooltip: 'Add tags to page',
+    // },
     {
         id: 'ask-ai',
         name: 'askAI',

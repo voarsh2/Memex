@@ -15,11 +15,32 @@ import type {
     SharedListEntry,
     SharedListEntryReference,
     SharedListEmailInvite,
+    SharedListKey,
     SharedListRoleID,
     SharedListReference,
     SharedAnnotationReference,
     SharedList,
 } from '../types'
+
+export interface ContentSharingUserDirectory {
+    resolveUserEmails(
+        userIds: string[],
+    ): Promise<{ [userId: string]: string }>
+}
+
+export interface ContentSharingInviteDelivery {
+    sendPrivateListEmailInvite(
+        emailAddress: string,
+        details: Pick<SharedListKey, 'expiresWhen' | 'roleID'> & {
+            spaceName: string
+            spaceURLwithKey: string
+        },
+    ): Promise<{ status: 'success' | 'failure' }>
+}
+
+export interface ContentSharingPdfAccess {
+    createDownloadUrl(uploadId: string): Promise<string>
+}
 
 type CreatePageLinkCommonArgs = {
     fullPageUrl: string
@@ -134,6 +155,7 @@ export type CollectionDetailsResult =
 export type CreateListInviteResult =
     | { status: 'success'; keyString: string }
     | { status: 'permission-denied' }
+    | { status: 'unavailable'; capability: 'email-invites' }
 
 export type AcceptListInviteResult =
     | { status: 'success' }

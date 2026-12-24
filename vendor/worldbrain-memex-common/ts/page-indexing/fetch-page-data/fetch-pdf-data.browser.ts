@@ -1,4 +1,3 @@
-import * as PDFJS from 'pdfjs-dist'
 import type { TypedArray } from 'pdfjs-dist/types/display/api'
 import { extractDataFromPDFDocument } from '../content-extraction/extract-pdf-content'
 import type { ExtractedPDFData } from '../types'
@@ -16,6 +15,7 @@ export default async function fetchAndExtractPdfContent(
         pdfJSWorkerSrc: string
     },
 ): Promise<ExtractedPDFData> {
+    const PDFJS = await import('pdfjs-dist')
     const response = await opts.fetch(fullPdfUrl)
     if (!response.ok) {
         throw new Error(

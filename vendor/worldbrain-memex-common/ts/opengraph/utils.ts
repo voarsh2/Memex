@@ -1,4 +1,4 @@
-import fetch from 'node-fetch'
+import type fetch from 'node-fetch'
 import type { OpenGraphSiteLookupResponse } from './types'
 import {
     CLOUDFLARE_WORKER_URLS,
@@ -61,13 +61,14 @@ export const fetchTitleFromOpenGraphData = async (args: {
 export const fetchTitleFromTwitterAPI = async (
     tweetURL: string,
     environment?: 'production' | 'staging',
+    fetcher: typeof fetch,
 ): Promise<string | null> => {
     const workerUrl =
         environment === 'production'
             ? CLOUDFLARE_WORKER_URLS.production
             : CLOUDFLARE_WORKER_URLS.staging
 
-    const response = await fetch(
+    const response = await fetcher(
         workerUrl + TWEET_ROUTE + '?url=' + encodeURIComponent(tweetURL),
         {
             method: 'GET',

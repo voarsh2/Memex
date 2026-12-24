@@ -1,22 +1,5 @@
 import { rawNormalizeUrl } from './utils'
 
-interface UrlWithParsedQuery {
-    protocol: string
-    hostname: string
-    pathname: string
-    query: Record<string, string>
-}
-
-function parseUrl(url: string): UrlWithParsedQuery {
-    const urlObj = new URL(url)
-    return {
-        protocol: urlObj.protocol,
-        hostname: urlObj.hostname,
-        pathname: urlObj.pathname,
-        query: Object.fromEntries(urlObj.searchParams.entries()),
-    }
-}
-
 import { defaultNormalizationOpts } from './defaults'
 import { NormalizationOptions } from './types'
 import queryParamRules from './query-string-normalization-rules'
@@ -29,8 +12,8 @@ export const PROTOCOL_PATTERN = /^\w+:\/\//
  * but specific params from the query string.
  */
 function applyQueryParamsRules(url: string): string {
-    const parsedUrl = parseUrl(url)
-    const rulesObj = queryParamRules.get(parsedUrl.hostname!)
+    const parsedUrl = new URL(url)
+    const rulesObj = queryParamRules.get(parsedUrl.hostname)
 
     // Base case; domain doesn't have any special normalization rules
     if (!rulesObj) {
@@ -41,19 +24,24 @@ function applyQueryParamsRules(url: string): string {
     const rulesSet = new Set(rulesObj.rules)
     const rulesType = rulesObj.type
 
-    const searchParams = parsedUrl.searchParams
-    const paramsToProcess = [...searchParams.keys()]
+    const params = [...parsedUrl.searchParams.keys()]
+    const paramsToDelete = params.filter((param) =>
+        rulesType === 'keep' ? !rulesSet.has(param) : rulesSet.has(param),
+    )
 
-    for (const param of paramsToProcess) {
-        const shouldDelete =
-            rulesType === 'keep' ? !rulesSet.has(param) : rulesSet.has(param)
-
-        if (shouldDelete) {
-            searchParams.delete(param)
-        }
+    // Don't reserialize an untouched URL, as that would change existing IDs
+    if (!paramsToDelete.length) {
+        return url
     }
 
-    return parsedUrl.toString()
+    for (const param of paramsToDelete) {
+        parsedUrl.searchParams.delete(param)
+    }
+
+    const result = parsedUrl.toString()
+    return parsedUrl.pathname === '/' && !parsedUrl.search && !parsedUrl.hash
+        ? result.replace(/\/$/, '')
+        : result
 }
 
 export function normalizeUrl(

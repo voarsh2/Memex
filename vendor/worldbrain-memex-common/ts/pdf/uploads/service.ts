@@ -3,9 +3,8 @@ import type { dataUrlToBlob } from '../../utils/blob-to-data-url'
 import { UPLOAD_PDF_ROUTE } from './constants'
 import type {
     PdfUploadServiceInterface,
-    RequestPdfUploadResult,
     RequestPdfSuccessResult,
-    RequestPdfDownloadResult,
+    PdfUploadTokenService,
 } from './types'
 
 export class PdfUploadService implements PdfUploadServiceInterface {
@@ -13,10 +12,7 @@ export class PdfUploadService implements PdfUploadServiceInterface {
 
     constructor(
         public options: {
-            callFirebaseFunction: <Returns>(
-                name: string,
-                ...args: any[]
-            ) => Promise<Returns>
+            tokenService: PdfUploadTokenService
             dataUrlToBlob: typeof dataUrlToBlob
             env: 'dev' | 'staging' | 'production'
         },
@@ -33,22 +29,18 @@ export class PdfUploadService implements PdfUploadServiceInterface {
     getUploadToken: PdfUploadServiceInterface['getUploadToken'] = async (
         params,
     ) => {
-        const uploadRequestResult = await this.options.callFirebaseFunction<
-            RequestPdfUploadResult
-        >('pdfUploads-requestUpload', { uploadId: params.uploadId })
-        return uploadRequestResult
+        return this.options.tokenService.requestUpload({
+            uploadId: params.uploadId,
+        })
     }
 
     getDownloadToken: PdfUploadServiceInterface['getDownloadToken'] = async (
         params,
     ) => {
-        const downloadRequestResult = await this.options.callFirebaseFunction<
-            RequestPdfDownloadResult
-        >('pdfUploads-requestDownload', {
+        return this.options.tokenService.requestDownload({
             uploadId: params.uploadId,
             listId: params.listId,
         })
-        return downloadRequestResult
     }
 
     uploadPdfContent: PdfUploadServiceInterface['uploadPdfContent'] = async (
@@ -58,7 +50,10 @@ export class PdfUploadService implements PdfUploadServiceInterface {
             UPLOAD_PDF_ROUTE + `?token=${params.token}`,
             {
                 method: 'POST',
-                body: params.content,
+                body:
+                    params.content instanceof Uint8Array
+                        ? new Blob([params.content])
+                        : params.content,
             },
         )
         return uploadPdfResult.json()

@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom'
 import type fetch from 'node-fetch'
 import type StorageManager from '@worldbrain/storex/ts'
-import { transformPageHTML } from '@worldbrain/memex-stemmer/ts/transform-page-html'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import {
     UploadStorageUtils,
     createUploadStorageUtils,
@@ -112,6 +112,7 @@ export class DataFetchActionProcessor {
                 title = await fetchTitleFromTwitterAPI(
                     pageUrls.fullPageUrl,
                     this.options.environment,
+                    this.options.fetch,
                 )
             } else {
                 const url = new URL(pageUrls.fullPageUrl)

@@ -121,6 +121,7 @@ export class ChatEventActionProcessor<
                 pageTitle = await fetchTitleFromTwitterAPI(
                     sharedListEntry.originalUrl,
                     this.options.environment,
+                    this.options.fetch,
                 )
             } else {
                 pageTitle = await this.fetchTitleFromOpenGraphData(

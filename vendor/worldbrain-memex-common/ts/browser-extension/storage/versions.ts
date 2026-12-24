@@ -40,4 +40,5 @@ export const STORAGE_VERSIONS = {
     37: { version: new Date('2024-02-15') }, // order field added to templates table
     38: { version: new Date('2024-03-05') }, // academic citations support added, bringing in pageMetadata and pageEntities collections
     39: { version: new Date('2024-05-07') }, // added created timestamp indices on list entry collections
+    40: { version: new Date('2026-12-24') }, // local change log and sync checkpoints
 }

@@ -43,6 +43,10 @@ import replaceImgSrcWithFunctionOutputBrowser, {
     replaceImgSrcWithRemoteIdBrowser,
 } from '../annotations/replaceImgSrcWithCloudAddressBrowser'
 import { TextSelection } from '@tiptap/pm/state'
+import {
+    clearEditorContent,
+    replaceEditorContent,
+} from './content'
 
 export interface MemexEditorInstance {
     resetState: () => void
@@ -122,7 +126,6 @@ declare module '@tiptap/core' {
 }
 
 const MemexEditor = (props: Props) => {
-    return
     const [showImageModal, setShowImageModal] = useState(null)
     const [imageURL, setImageUrl] = useState(null)
     const [showQuickTutorial, setShowQuickTutorial] = useState(null)
@@ -147,7 +150,10 @@ const MemexEditor = (props: Props) => {
     const [editable, setEditable] = useState(props.editable)
     const imageModalButtonRef = useRef<HTMLDivElement>()
     const quickTutorialButtonRef = useRef<HTMLDivElement>()
-    let finishedLoading = false
+    // This flag must survive parent re-renders. The sidebar updates its
+    // container state on every editor change, and a render-local variable
+    // would be reset before checkIfHasContent() is called.
+    const finishedLoading = useRef(false)
 
     let cursorposition: number
     let cmdKeyPressed = false // Global variable to track the cmd key
@@ -369,7 +375,7 @@ const MemexEditor = (props: Props) => {
                 const htmlContent = props.markdownContent
 
                 // Ensure the editor content is set to the current HTML content
-                editor.commands.setContent(htmlContent)
+                replaceEditorContent(editor, htmlContent)
 
                 // Apply highlighting to each search term
                 searchTerms.forEach((term) => {
@@ -409,8 +415,7 @@ const MemexEditor = (props: Props) => {
                             process.env.NODE_ENV,
                         )
 
-                    editor.commands.clearContent()
-                    editor.commands.setContent(oldMarkdownTranslated)
+                    replaceEditorContent(editor, oldMarkdownTranslated)
 
                     if (editor.state.doc.textContent.length > 500) {
                         setTruncateEditor(true)
@@ -449,8 +454,8 @@ const MemexEditor = (props: Props) => {
                 if (props.autoFocus && editable) {
                     editor?.commands.focus()
                 }
-                finishedLoading = true
             }
+            finishedLoading.current = true
         },
         onUpdate: handleUpdate,
         editorProps: {
@@ -873,13 +878,13 @@ const MemexEditor = (props: Props) => {
             },
             resetState: () => {
                 setTimeout(() => {
-                    editor.commands.clearContent()
+                    clearEditorContent(editor)
                 }, 10)
             },
             checkIfHasContent: async () => {
                 let hasContent
 
-                while (!finishedLoading) {
+                while (!finishedLoading.current) {
                     await new Promise((resolve) => setTimeout(resolve, 50))
                 }
                 if (
@@ -903,8 +908,8 @@ const MemexEditor = (props: Props) => {
                 return isReady
             },
             updateContentExternally: (content: string) => {
-                editor.commands.clearContent()
-                editor.commands.setContent(
+                replaceEditorContent(
+                    editor,
                     replaceImgSrcWithFunctionOutputBrowser(
                         content,
                         process.env.NODE_ENV,
@@ -985,7 +990,7 @@ const MemexEditor = (props: Props) => {
                     editor?.setOptions({
                         editable: true,
                     })
-                    editor.commands.clearContent()
+                    clearEditorContent(editor)
                     const renderer = new marked.Renderer()
                     renderer.paragraph = (text) => `<p>${text}</p>`
 
@@ -993,7 +998,7 @@ const MemexEditor = (props: Props) => {
                         renderer: renderer,
                         breaks: true,
                     }) // Enable breaks to treat new lines as paragraphs
-                    editor.commands.setContent(parsedContent)
+                    replaceEditorContent(editor, parsedContent)
                     handleUpdate({ editor })
                     return true
                 }
@@ -2336,6 +2341,7 @@ font-feature-settings: 'pnum' on, 'lnum' on, 'case' on, 'ss03' on, 'ss04' on, 'l
   }
 
 
+    }
 `
 
 export default MemexEditor

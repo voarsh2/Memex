@@ -1,5 +1,4 @@
 import type fetch from 'node-fetch'
-import type { BaseAuth, UserRecord } from 'firebase-admin/auth'
 import type StorageManager from '@worldbrain/storex/ts'
 import type { OperationBatch } from '@worldbrain/storex/ts'
 
@@ -9,6 +8,9 @@ import type {
     ContentSharingBackendInterface,
     LoadEntriesForListsResult,
     LoadPageAnnotationRefsForListsResult,
+    ContentSharingInviteDelivery,
+    ContentSharingPdfAccess,
+    ContentSharingUserDirectory,
 } from './types'
 import type {
     ExceptionCapturer,
@@ -69,27 +71,17 @@ import type {
     PersonalList,
     PersonalListTree,
 } from '../../web-interface/types/storex-generated/personal-cloud'
-import { signToken } from '../../utils/secure-tokens'
-import type { PdfDownloadTokenData } from '../../pdf/uploads/types'
-import { RETRIEVE_PDF_ROUTE } from '../../pdf/uploads/constants'
 import { ROOT_NODE_PARENT_ID } from '../tree-utils'
 import { DEFAULT_KEY } from '../../utils/item-ordering'
 import { OG_FULLRENDER_DOMAINS } from '../../opengraph/constants'
 import { BSKY_LIST_OWNER_USER } from '../../bsky/storage/constants'
 
 export class ContentSharingBackend implements ContentSharingBackendInterface {
-    private secret: Uint8Array
-
     constructor(
         private dependencies: {
-            fbAuth: () => Pick<BaseAuth, 'getUser' | 'getUsers'>
-            sendPrivateListEmailInvite: (
-                emailAddress: string,
-                details: Pick<SharedListKey, 'expiresWhen' | 'roleID'> & {
-                    spaceName: string
-                    spaceURLwithKey: string
-                },
-            ) => Promise<{ status: 'success' | 'failure' }>
+            userDirectory?: ContentSharingUserDirectory
+            inviteDelivery?: ContentSharingInviteDelivery
+            pdfAccess?: ContentSharingPdfAccess
             storageManager: StorageManager
             storageModules: Pick<
                 FunctionsBackendStorageModules,
@@ -112,11 +104,8 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
                 proxyUrl?: string,
             ) => Promise<Pick<ExtractedPDFData, 'title' | 'pdfMetadata'>>
             fetch: typeof fetch
-            secretPlainText: string
         },
-    ) {
-        this.secret = new TextEncoder().encode(dependencies.secretPlainText)
-    }
+    ) {}
 
     private async getCurrentUserId(aim?: string): Promise<AutoPk> {
         const userId = await this.dependencies.getCurrentUserId()
@@ -188,21 +177,12 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
                     fetchSingleEntry: listEntryReference,
                     maxEntryCount: COLLECTION_DETAILS_PAGE_SIZE,
                     getUploadedPdfUrl:
-                        listEntryReference != null
-                            ? async (uploadId) => {
-                                  const tokenData: PdfDownloadTokenData = {
-                                      type: 'download',
+                        listEntryReference != null &&
+                        this.dependencies.pdfAccess != null
+                            ? (uploadId) =>
+                                  this.dependencies.pdfAccess!.createDownloadUrl(
                                       uploadId,
-                                  }
-                                  const token = await signToken({
-                                      data: tokenData,
-                                      expiration: '5m',
-                                      secret: this.secret,
-                                  })
-                                  const cfWorkerUrl =
-                                      await this.getCloudflareWorkerUrl()
-                                  return `${cfWorkerUrl}${RETRIEVE_PDF_ROUTE}?token=${token}`
-                              }
+                                  )
                             : undefined,
                 },
             )
@@ -845,12 +825,22 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
                 baseURL = baseURL + list.reference.id.toString()
             }
 
-            await this.dependencies.sendPrivateListEmailInvite(email, {
+            if (!this.dependencies.inviteDelivery) {
+                return {
+                    status: 'unavailable',
+                    capability: 'email-invites',
+                }
+            }
+
+            await this.dependencies.inviteDelivery.sendPrivateListEmailInvite(
+                email,
+                {
                 roleID: roleID,
                 expiresWhen: Date.now() + LIST_EMAIL_INVITE_VALIDITY_MS,
                 spaceName: listTitle,
                 spaceURLwithKey: baseURL + '?key=' + keyString.toString(),
-            })
+                },
+            )
 
             return { status: 'success', keyString }
         }
@@ -890,14 +880,6 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
             if (!key.singleUse || key.expiresWhen < now) {
                 return { status: 'permission-denied' }
             }
-
-            // NOTE: We currently don't check if the logged in user has the same email as in the invite or notd
-            // const {
-            //     email: currentUserEmail,
-            // } = await this.dependencies.fbAuth().getUser(currentUserId.toString())
-            // if (invite.email !== currentUserEmail) {
-            //     return { status: 'permission-denied' }
-            // }
 
             await contentSharing.acceptListInvite({
                 invite,
@@ -946,25 +928,20 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
                 listRolesByEmail[invite.email] = key.roleID
             }
 
-            let users: UserRecord[] = []
-            // For invites with IDs, resolve their emails via FB auth user query
+            const emailByUserId: { [userId: string]: string | undefined } = {}
             const invitesWithUserIds = invites.filter(
                 (invite) => invite.user != null,
             )
-            if (invitesWithUserIds.length) {
-                const getUsersResult = await this.dependencies
-                    .fbAuth()
-                    .getUsers(
-                        invitesWithUserIds.map((invite) => ({
-                            uid: invite.user,
-                        })),
-                    )
-                users = getUsersResult.users
-            }
-
-            const emailByUserId: { [userId: string]: string } = {}
-            for (const user of users) {
-                emailByUserId[user.uid] = user.email
+            if (
+                invitesWithUserIds.length &&
+                this.dependencies.userDirectory != null
+            ) {
+                Object.assign(
+                    emailByUserId,
+                    await this.dependencies.userDirectory.resolveUserEmails(
+                        invitesWithUserIds.map((invite) => invite.user!),
+                    ),
+                )
             }
 
             return {
@@ -1055,6 +1032,7 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
                             fullPageUrl,
                             this.dependencies.getConfig().deployment
                                 ?.environment,
+                            this.dependencies.fetch,
                         )
                     } else {
                         const url = new URL(fullPageUrl)
@@ -1371,10 +1349,9 @@ export class ContentSharingBackend implements ContentSharingBackendInterface {
                     type: 'page-link',
                     title: listTitle,
                     creator: userId,
-                    platform:
-                        extraParams.pageLinkType === 'bsky'
-                            ? extraParams.pageLinkType
-                            : null,
+                    ...(extraParams.pageLinkType === 'bsky'
+                        ? { platform: extraParams.pageLinkType }
+                        : {}),
                     createdWhen: '$now',
                     updatedWhen: '$now',
                 },

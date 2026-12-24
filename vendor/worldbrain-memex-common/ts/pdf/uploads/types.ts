@@ -22,6 +22,15 @@ export interface PdfUploadServiceInterface {
         | Exclude<RequestPdfUploadResult, { error: null }>
     >
 }
+
+export interface PdfUploadTokenService {
+    requestUpload(
+        params: Pick<PdfUploadParams, 'uploadId'>,
+    ): Promise<RequestPdfUploadResult>
+    requestDownload(
+        params: Pick<PdfUploadParams, 'uploadId'> & { listId?: string },
+    ): Promise<RequestPdfDownloadResult>
+}
 export type PdfUploadParams = {
     uploadId: string
     pdfFile: Blob | string
@@ -45,11 +54,13 @@ export type RequestPdfDownloadResult =
     | RequestPdfSuccessResult
     | { error: 'id-does-not-exist' }
     | { error: 'not-authenticated' }
+    | { error: 'unavailable' }
 
 export type RequestPdfUploadResult =
     | RequestPdfSuccessResult
     | { error: 'id-exists' }
     | { error: 'not-authenticated' }
+    | { error: 'unavailable' }
 
 export type PdfUploadTokenData = {
     type: 'upload'

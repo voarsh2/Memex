@@ -86,7 +86,7 @@ export const splitQueryIntoTerms = (
         matchTermsFuzzyStartsWith = true
         queryString = queryString.replace(/\*/g, '')
     }
-    let matches = query.match(/"[^"]+"/g)
+    let matches = queryString.match(/"[^"]+"/g)
     matches?.forEach((match) => {
         phrases.add(match.slice(1, -1))
         queryString = queryString.replace(match, ' ')
