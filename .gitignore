@@ -24,3 +24,7 @@ extension.zip
 .yarnrc
 
 .npmrc
+
+# Local scratch output
+/tmp/
+/*.log
