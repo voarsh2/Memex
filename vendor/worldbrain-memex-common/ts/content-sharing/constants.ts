@@ -1,0 +1,3 @@
+export const COLLECTION_DETAILS_PAGE_SIZE = 10
+
+export const LIST_EMAIL_INVITE_VALIDITY_MS = 1000 * 60 * 60 * 24 * 2 // 2 days

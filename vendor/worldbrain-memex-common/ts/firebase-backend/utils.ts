@@ -1,0 +1,73 @@
+import type { CallableRequest, HttpsOptions } from 'firebase-functions/v2/https'
+import type { FirebaseCloudFunction, RequiredFunctionV2Modules } from './types'
+import { captureException } from './sentry'
+
+/**
+ * Helper to format consistent error responses from this API
+ */
+export const errorResponse = (type: string, message: string) => ({
+    error: type,
+    message,
+})
+
+export const notAuthenticatedResponse = errorResponse(
+    'auth',
+    'Not Authenticated',
+)
+
+/**
+ * Helper function to set the user Auth context of an emulator
+ * @param context
+ */
+// export const helpTesting = (context: CallableContext) => {
+//     // if (runningInEmulator) {
+//     //     context.auth = testUserDetails as any
+//     // }
+//     return context
+// }
+
+/**
+ * Helper function to extract user details from firebase function auth context object
+ */
+export const getUser = (request: CallableRequest) => ({
+    id: request.auth.uid,
+    email: request.auth.token.email,
+})
+
+/**
+ *  Creates a function to return Chargebee API responses consistently
+ *  using the provided object key to access a hosted page url.
+ */
+export const resultFormatter = (error: any, result: any) => {
+    if (error != null) {
+        return errorResponse('provider', error)
+    }
+
+    if (result == null) {
+        return errorResponse('provider', `No hosted page returned`)
+    }
+
+    return { result }
+}
+
+export function createFirebaseCallable<T = any, Return = any>(
+    f: FirebaseCloudFunction<T, Return>,
+    deps: {
+        functions: RequiredFunctionV2Modules
+        opts?: HttpsOptions
+    },
+) {
+    ;(f as any).isFirebaseCallable = true
+    return deps.functions.https.onCall(
+        deps.opts ?? {},
+        async (...args: any[]) => {
+            try {
+                const returns = await (f as any)(...args)
+                return returns
+            } catch (err) {
+                await captureException(err)
+                throw err
+            }
+        },
+    )
+}

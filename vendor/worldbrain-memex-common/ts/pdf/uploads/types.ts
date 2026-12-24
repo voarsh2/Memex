@@ -1,0 +1,74 @@
+export interface PdfUploadServiceInterface {
+    getUploadToken(
+        params: Pick<PdfUploadParams, 'uploadId'>,
+    ): Promise<
+        | { error: null; token: string }
+        | Exclude<RequestPdfUploadResult, { error: null }>
+    >
+    getDownloadToken(
+        params: Pick<PdfUploadParams, 'uploadId'> & { listId?: string },
+    ): Promise<
+        | { error: null; token: string }
+        | Exclude<RequestPdfDownloadResult, { error: null }>
+    >
+    uploadPdfContent(params: {
+        token: string
+        content: Blob | Uint8Array
+    }): Promise<{ error: null | string }>
+    uploadPdf(
+        params: PdfUploadParams,
+    ): Promise<
+        | { error: null | string }
+        | Exclude<RequestPdfUploadResult, { error: null }>
+    >
+}
+export type PdfUploadParams = {
+    uploadId: string
+    pdfFile: Blob | string
+}
+
+export interface PdfUploadBackendInterface {
+    requestUpload(
+        params: Pick<PdfUploadParams, 'uploadId'>,
+    ): Promise<RequestPdfUploadResult>
+    requestDownload(
+        params: Pick<PdfUploadParams, 'uploadId'> & { listId?: string },
+    ): Promise<RequestPdfDownloadResult>
+}
+
+export type RequestPdfSuccessResult = {
+    error: null
+    token: string // JWT containing PdfUploadTokenData/PdfDownloadTokenData
+}
+
+export type RequestPdfDownloadResult =
+    | RequestPdfSuccessResult
+    | { error: 'id-does-not-exist' }
+    | { error: 'not-authenticated' }
+
+export type RequestPdfUploadResult =
+    | RequestPdfSuccessResult
+    | { error: 'id-exists' }
+    | { error: 'not-authenticated' }
+
+export type PdfUploadTokenData = {
+    type: 'upload'
+    uploadId: string
+}
+export type PdfUpdateUploadStatusTokenData = {
+    type: 'update-upload-status'
+    uploadId: string
+    status: 'success' | 'conflict'
+}
+export type PdfGetUploadStatusTokenData = {
+    type: 'get-upload-status'
+    uploadId: string
+}
+export type PdfGetUploadStatusResult = {
+    error: null
+    status: string
+}
+export type PdfDownloadTokenData = {
+    type: 'download'
+    uploadId: string
+}

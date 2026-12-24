@@ -1,0 +1,25 @@
+{
+    "compilerOptions": {
+        "rootDir": "ts",
+        "baseUrl": ".",
+        "target": "es5",
+        "module": "commonjs",
+        "moduleResolution": "node",
+        "strict": false,
+        "esModuleInterop": true,
+        "allowSyntheticDefaultImports": true,
+        "removeComments": true,
+        "jsx": "react",
+        "lib": ["es2017", "dom", "dom.iterable", "ESNext.AsyncIterable"],
+        "noLib": false,
+        "skipLibCheck": true,
+        "preserveConstEnums": true,
+        "declaration": true,
+        "sourceMap": true,
+        "typeRoots": ["./node_modules/@types"],
+        "downlevelIteration": true,
+        "outDir": "lib",
+        "allowJs": true
+    },
+    "filesGlob": ["./ts/**/*.ts", "!./node_modules/**/*.ts"]
+}
