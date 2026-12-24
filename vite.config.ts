@@ -3,19 +3,28 @@ import fs from 'fs'
 import { defineConfig, build, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { crx } from '@crxjs/vite-plugin'
+import commonjs from '@rollup/plugin-commonjs'
 import type { ManifestV3Export } from '@crxjs/vite-plugin'
 import tsconfigPaths from 'vite-tsconfig-paths'
+import packageJson from './package.json'
+
+// Chrome refuses to load an extension script containing Unicode noncharacters
+// such as U+FFFF ("It isn't UTF-8 encoded"), which minifiers write out raw
+const esbuild = { charset: 'ascii' as const }
 
 export default defineConfig(async ({ command, mode: viteMode }) => {
     const envDir = resolve(__dirname, 'private')
     const env = loadEnv(viteMode, envDir)
 
     // Main entry points
+    if (process.env.MANIFEST_VERSION === '2') {
+        throw new Error(
+            'Manifest V2 is retired; the supported extension target is Manifest V3.',
+        )
+    }
+
     const inputEntries = {
-        background:
-            process.env.MANIFEST_VERSION !== '2'
-                ? './src/background-mv3.ts'
-                : './src/background.ts',
+        background: './src/background-mv3.ts',
         popup: './src/popup/index.tsx',
         options: './src/options/options.tsx',
     }
@@ -47,71 +56,96 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
         },
     ]
 
-    const manifestVersion = process.env.MANIFEST_VERSION ?? '3'
-    const isManifestV3 = manifestVersion !== '2'
-    const manifestPath = isManifestV3
-        ? './src/manifest-v3.json'
-        : './src/manifest.json'
-
-    const manifestModule = await import(manifestPath, {
+    const manifestModule = await import('./src/manifest-v3.json', {
         with: { type: 'json' },
     })
     const manifest: ManifestV3Export = manifestModule.default
+    // Keep the installed extension version aligned with the package we built.
+    // The old manifests carried an unrelated 0.3.3 value.
+    manifest.version = packageJson.version
 
     const manifestForCrx = JSON.parse(JSON.stringify(manifest))
     delete manifestForCrx.content_scripts
 
     const alias = {
         '@': resolve(__dirname, './src'),
+        '@worldbrain/storex$': resolve(
+            __dirname,
+            './vendor/worldbrain-storex/ts/index.ts',
+        ),
         '@worldbrain/storex/ts': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex/ts',
+            './vendor/worldbrain-storex/ts',
         ),
-        '@worldbrain/storex-backend-dexie': resolve(
+        '@worldbrain/storex/lib': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-backend-dexie',
+            './vendor/worldbrain-storex/ts',
         ),
-        '@worldbrain/storex-backend-firestore': resolve(
+        '@worldbrain/storex-backend-dexie$': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-backend-firestore',
+            './vendor/worldbrain-storex-backend-dexie/ts/index.ts',
         ),
-        '@worldbrain/storex-backend-typeorm': resolve(
+        '@worldbrain/storex-backend-dexie/ts': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-backend-typeorm',
+            './vendor/worldbrain-storex-backend-dexie/ts',
         ),
-        '@worldbrain/storex-backend-sql': resolve(
+        '@worldbrain/storex-backend-dexie/lib': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-backend-sql',
+            './vendor/worldbrain-storex-backend-dexie/ts',
         ),
-        '@worldbrain/storex-pattern-modules': resolve(
+        '@worldbrain/storex-pattern-modules/ts': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-pattern-modules',
+            './vendor/worldbrain-storex-pattern-modules/ts',
         ),
-        '@worldbrain/storex-middleware-change-watcher': resolve(
+        '@worldbrain/storex-pattern-modules$': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-middleware-change-watcher',
+            './vendor/worldbrain-storex-pattern-modules/ts/index.ts',
         ),
-        '@worldbrain/storex-hub': resolve(
+        '@worldbrain/storex-pattern-modules/lib': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-hub',
+            './vendor/worldbrain-storex-pattern-modules/ts',
         ),
-        '@worldbrain/storex-hub-interfaces': resolve(
+        '@worldbrain/storex-middleware-change-watcher$': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-hub-interfaces',
+            './vendor/worldbrain-storex-middleware-change-watcher/ts/index.ts',
+        ),
+        '@worldbrain/storex-middleware-change-watcher/ts': resolve(
+            __dirname,
+            './vendor/worldbrain-storex-middleware-change-watcher/ts',
+        ),
+        '@worldbrain/storex-middleware-change-watcher/lib': resolve(
+            __dirname,
+            './vendor/worldbrain-storex-middleware-change-watcher/ts',
         ),
         '@worldbrain/memex-common': resolve(
             __dirname,
-            './node_modules/@worldbrain/memex-common',
+            './vendor/worldbrain-memex-common',
         ),
         '@worldbrain/memex-stemmer': resolve(
             __dirname,
-            './node_modules/@worldbrain/memex-stemmer',
+            './vendor/worldbrain-memex-stemmer',
         ),
-        '@worldbrain/storex-sync': resolve(
+        '@worldbrain/storex-sync$': resolve(
             __dirname,
-            './node_modules/@worldbrain/storex-sync',
+            './vendor/worldbrain-storex-sync/ts/index.ts',
         ),
-        'user-logic': resolve(__dirname, './external/user-logic'),
+        '@worldbrain/storex-sync/ts': resolve(
+            __dirname,
+            './vendor/worldbrain-storex-sync/ts',
+        ),
+        '@worldbrain/storex-sync/lib': resolve(
+            __dirname,
+            './vendor/worldbrain-storex-sync/ts',
+        ),
+        'remove-stopwords': resolve(
+            __dirname,
+            './vendor/remove-stopwords',
+        ),
+        'page-metadata-parser': resolve(
+            __dirname,
+            './vendor/page-metadata-parser',
+        ),
+        'user-logic': resolve(__dirname, './node_modules/user-logic'),
         'ui-logic-core': resolve(
             __dirname,
             './node_modules/ui-logic-core',
@@ -269,8 +303,16 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
                         plugins: [
                             tsconfigPaths(),
                             react({ babel: { plugins: [] } }),
+                            commonjs({
+                                include: [
+                                    /vendor[\\/]remove-stopwords[\\/]/,
+                                    /vendor[\\/]worldbrain-memex-stemmer[\\/]/,
+                                ],
+                                transformMixedEsModules: true,
+                            }),
                         ],
                         resolve: { alias },
+                        esbuild,
                         build: {
                             emptyOutDir: false,
                             outDir: 'extension',
@@ -280,7 +322,17 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
                                 formats: ['iife'], // IIFE to fix syntax error
                                 fileName: () => `${script.name}.js`,
                             },
-                            rollupOptions: { output: { extend: true } },
+                            rollupOptions: {
+                                output: {
+                                    extend: true,
+                                    // One stylesheet per script, for
+                                    // injecting into its shadow root
+                                    assetFileNames: (asset) =>
+                                        asset.name?.endsWith('.css')
+                                            ? `${script.name}.css`
+                                            : 'assets/[name].[hash].[ext]',
+                                },
+                            },
                         },
                     })
                 }),
@@ -333,10 +385,19 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
         plugins: [
             tsconfigPaths(),
             react({ babel: { plugins: [] } }),
+            commonjs({
+                include: [
+                    /vendor[\\/]remove-stopwords[\\/]/,
+                    /vendor[\\/]worldbrain-memex-stemmer[\\/]/,
+                    /vendor[\\/]page-metadata-parser[\\/]/,
+                ],
+                transformMixedEsModules: true,
+            }),
             crx({ manifest: manifestForCrx }),
             buildContentScriptsPlugin(),
         ],
         resolve: { alias },
+        esbuild,
         define,
         optimizeDeps: {
             include: [
@@ -353,7 +414,7 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
         build: {
             target: 'es2022',
             sourcemap: true,
-            cssCodeSplit: false,
+            cssCodeSplit: true,
             outDir: 'extension',
             emptyOutDir: true,
             rollupOptions: {

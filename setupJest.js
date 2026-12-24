@@ -12,6 +12,9 @@ global.chrome = global.chrome ?? {}
 global.chrome.runtime = global.chrome.runtime ?? {}
 global.chrome.runtime.id = global.chrome.runtime ?? 'test-id'
 
+// Node's structuredClone returns values from outside the Jest sandbox, so
+// dates read back from fake-indexeddb fail `instanceof Date`
+global.structuredClone = require('lodash/cloneDeep')
 global.fetch = require('jest-fetch-mock')
 global.URL = require('url').URL
 global.DataTransfer = function () {

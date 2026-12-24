@@ -21,20 +21,83 @@
         "paths": {
             "src/*": ["src/*"],
             "@worldbrain/memex-common/*": [
-                "node_modules/@worldbrain/memex-common/*"
+                "vendor/worldbrain-memex-common/*"
             ],
-            "@worldbrain/storex": ["node_modules/@worldbrain/storex/ts"],
+            "@worldbrain/storex": ["vendor/worldbrain-storex/ts/index.ts"],
+            "@worldbrain/storex/ts": ["vendor/worldbrain-storex/ts"],
+            "@worldbrain/storex/ts/*": ["vendor/worldbrain-storex/ts/*"],
+            "@worldbrain/storex/lib": ["vendor/worldbrain-storex/ts"],
+            "@worldbrain/storex/lib/*": ["vendor/worldbrain-storex/ts/*"],
             "@worldbrain/storex-backend-dexie/ts": [
-                "node_modules/@worldbrain/storex-backend-dexie/ts"
+                "vendor/worldbrain-storex-backend-dexie/ts"
+            ],
+            "@worldbrain/storex-backend-dexie/ts/*": [
+                "vendor/worldbrain-storex-backend-dexie/ts/*"
+            ],
+            "@worldbrain/storex-backend-dexie/lib": [
+                "vendor/worldbrain-storex-backend-dexie/ts"
+            ],
+            "@worldbrain/storex-backend-dexie/lib/*": [
+                "vendor/worldbrain-storex-backend-dexie/ts/*"
+            ],
+            "@worldbrain/storex-backend-dexie/*": [
+                "vendor/worldbrain-storex-backend-dexie/ts/*"
+            ],
+            "@worldbrain/storex-pattern-modules": [
+                "vendor/worldbrain-storex-pattern-modules/ts/index.ts"
             ],
             "@worldbrain/storex-pattern-modules/ts": [
-                "node_modules/@worldbrain/storex-pattern-modules/ts"
+                "vendor/worldbrain-storex-pattern-modules/ts"
+            ],
+            "@worldbrain/storex-pattern-modules/ts/*": [
+                "vendor/worldbrain-storex-pattern-modules/ts/*"
+            ],
+            "@worldbrain/storex-pattern-modules/lib": [
+                "vendor/worldbrain-storex-pattern-modules/ts"
+            ],
+            "@worldbrain/storex-pattern-modules/lib/*": [
+                "vendor/worldbrain-storex-pattern-modules/ts/*"
+            ],
+            "@worldbrain/storex-pattern-modules/*": [
+                "vendor/worldbrain-storex-pattern-modules/ts/*"
+            ],
+            "@worldbrain/storex-sync": [
+                "vendor/worldbrain-storex-sync/ts/index.ts"
+            ],
+            "@worldbrain/storex-sync/ts": ["vendor/worldbrain-storex-sync/ts"],
+            "@worldbrain/storex-sync/ts/*": [
+                "vendor/worldbrain-storex-sync/ts/*"
+            ],
+            "@worldbrain/storex-sync/lib": ["vendor/worldbrain-storex-sync/ts"],
+            "@worldbrain/storex-sync/lib/*": [
+                "vendor/worldbrain-storex-sync/ts/*"
+            ],
+            "@worldbrain/storex-sync/*": [
+                "vendor/worldbrain-storex-sync/ts/*"
+            ],
+            "@worldbrain/storex-middleware-change-watcher": [
+                "vendor/worldbrain-storex-middleware-change-watcher/ts/index.ts"
+            ],
+            "@worldbrain/storex-middleware-change-watcher/ts": [
+                "vendor/worldbrain-storex-middleware-change-watcher/ts"
+            ],
+            "@worldbrain/storex-middleware-change-watcher/ts/*": [
+                "vendor/worldbrain-storex-middleware-change-watcher/ts/*"
+            ],
+            "@worldbrain/storex-middleware-change-watcher/lib": [
+                "vendor/worldbrain-storex-middleware-change-watcher/ts"
+            ],
+            "@worldbrain/storex-middleware-change-watcher/lib/*": [
+                "vendor/worldbrain-storex-middleware-change-watcher/ts/*"
+            ],
+            "@worldbrain/storex-middleware-change-watcher/*": [
+                "vendor/worldbrain-storex-middleware-change-watcher/ts/*"
             ],
             "@worldbrain/memex-stemmer/*": [
-                "node_modules/@worldbrain/memex-stemmer/*"
+                "vendor/worldbrain-memex-stemmer/*"
             ],
             "@worldbrain/storex-backend-dexie": [
-                "node_modules/@worldbrain/storex-backend-dexie"
+                "vendor/worldbrain-storex-backend-dexie/ts/index.ts"
             ]
         },
         "lib": [
@@ -49,10 +112,12 @@
     "include": [
         "./src/**/*",
         "src/common-ui/components/prompt-templates",
-        "node_modules/@worldbrain/memex-common/ts/**/*",
-        "node_modules/@worldbrain/storex/ts/**/*",
-        "node_modules/@worldbrain/storex-backend-dexie/ts/**/*",
-        "node_modules/@worldbrain/storex-pattern-modules/ts/**/*"
+        "vendor/worldbrain-memex-common/ts/**/*",
+        "vendor/worldbrain-storex/ts/**/*",
+        "vendor/worldbrain-storex-backend-dexie/ts/**/*",
+        "vendor/worldbrain-storex-pattern-modules/ts/**/*",
+        "vendor/worldbrain-storex-sync/ts/**/*",
+        "vendor/worldbrain-storex-middleware-change-watcher/ts/**/*"
     ],
     "exclude": ["node_modules", "./src/**/*.js", "./src/**/*.jsx"]
 }

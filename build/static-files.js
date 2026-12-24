@@ -1,4 +1,3 @@
-import { buildingManifestV3 } from './util'
 
 /**
  * Everything in here gets injected into the generated HTML as link/script tags.
@@ -39,7 +38,7 @@ function injectContentScripts(content) {
  */
 export const copyPatterns = [
     {
-        from: buildingManifestV3 ? 'src/manifest-v3.json' : 'src/manifest.json',
+        from: 'src/manifest-v3.json',
         to: './manifest.json',
         transform: transformManifestVersion,
     },
