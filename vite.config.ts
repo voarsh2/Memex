@@ -154,8 +154,6 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
             __dirname,
             './node_modules/ui-logic-react',
         ),
-
-        'simple-signalling': resolve(__dirname, './node_modules/simple-signalling'),
     }
 
     const define = {

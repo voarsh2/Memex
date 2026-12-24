@@ -5,7 +5,7 @@
         "no-empty": true
     },
     "linterOptions": {
-        "exclude": ["node_modules/**/*", "src/**/*.{js,jsx}", "external/**/*"]
+        "exclude": ["node_modules/**/*", "src/**/*.{js,jsx}"]
     },
     "rules": {
         "adjacent-overload-signatures": false,
@@ -36,7 +36,6 @@
             "dev",
             [
                 "user-logic",
-                "simple-signalling",
                 "@worldbrain/storex",
                 "@worldbrain/storex-sync",
                 "@worldbrain/storex-backend-dexie",

@@ -1,7 +1,7 @@
 # Vendored packages
 
 The extension builds and tests against the sources in `vendor/`. It does not
-read the git submodules in `external/`.
+use git submodules.
 
 ## Versions
 
@@ -34,17 +34,8 @@ The vendored stemmer lacked files which the extension imports
 `src/page-analysis/transform-page-html.ts` and `src/search/stemmers/index.ts`.
 Comparing with the npm release or commit `f227df770b` may recover the originals.
 
-## Submodules (not yet removed)
+## Former submodules
 
-There are 15 submodule entries under `external/`. Most folders are empty, and
-the `.git` links in `storex-sync` and `simple-signalling` point nowhere.
-
-What still refers to them:
-
-- `build/config.js` and `build/external.js`, left over from the webpack build.
-- `tslint.json`, which only excludes the folder.
-- `src/sync/background/signalling.ts` imports `simple-signalling`, which is not
-  installed. Nothing outside tests imports that file.
-
-Remove them in a commit of their own, after the baseline commit, so it can be
-reverted by itself.
+The 15 entries under `external/` were removed once the vendored copies were
+committed. Their pinned commits are in the history at `22a8f373d`, and in the
+table above for the packages still in use.

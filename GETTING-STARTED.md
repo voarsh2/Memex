@@ -23,11 +23,7 @@ in the cloned folder Memex run `npm install`, This could take a while....
 $ npm install
 ```
 
-**Clone [Storex](https://github.com/WorldBrain/storex) submodules that we depend on**
-
-```sh
-git submodule update --init --recursive
-```
+The WorldBrain packages Memex depends on are included in `vendor/`.
 
 **Now run `npm run watch` to compile incremental builds**
 
