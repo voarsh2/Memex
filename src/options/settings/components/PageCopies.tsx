@@ -1,4 +1,4 @@
-import React from 'react'
+import * as React from 'react'
 import Checkbox from 'src/common-ui/components/Checkbox'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
 import CheckBoxRow from './CheckBoxRow'
@@ -16,26 +16,76 @@ const OPTIONS: Array<[keyof PageVersionSettings, string]> = [
 
 export default class PageCopies extends React.Component<
     {},
-    PageVersionSettings
+    PageVersionSettings & {
+        ready: boolean
+        writing: ReadonlySet<keyof PageVersionSettings>
+    }
 > {
-    state: PageVersionSettings = {
+    state: PageVersionSettings & {
+        ready: boolean
+        writing: ReadonlySet<keyof PageVersionSettings>
+    } = {
+        ready: false,
+        writing: new Set(),
         copyOnSave: true,
         copyOnVisit: true,
         copyWhenChanged: true,
     }
 
     private settings = createPageVersionSettings(chrome.storage.local)
+    private writing = new Set<keyof PageVersionSettings>()
+    private isMounted = false
 
     async componentDidMount() {
-        for (const [key] of OPTIONS) {
-            this.setState({ [key]: (await this.settings.get(key)) !== false })
+        this.isMounted = true
+        const values = await Promise.all(
+            OPTIONS.map(async ([key]) => [
+                key,
+                (await this.settings.get(key)) !== false,
+            ]),
+        )
+        if (!this.isMounted) {
+            return
         }
+        this.setState({
+            ready: true,
+            ...Object.fromEntries(values),
+        } as PageVersionSettings & {
+            ready: boolean
+            writing: ReadonlySet<keyof PageVersionSettings>
+        })
+    }
+
+    componentWillUnmount() {
+        this.isMounted = false
     }
 
     private toggle = async (key: keyof PageVersionSettings) => {
+        if (!this.isMounted || !this.state.ready || this.writing.has(key)) {
+            return
+        }
         const value = !this.state[key]
-        await this.settings.set(key, value)
-        this.setState({ [key]: value })
+        this.writing.add(key)
+        this.setState((state) => ({
+            writing: new Set(state.writing).add(key),
+        }))
+        try {
+            await this.settings.set(key, value)
+            if (this.isMounted) {
+                this.setState({ [key]: value })
+            }
+        } catch {
+            // Keep the previous value when browser storage rejects the write.
+        } finally {
+            this.writing.delete(key)
+            if (this.isMounted) {
+                this.setState((state) => {
+                    const writing = new Set(state.writing)
+                    writing.delete(key)
+                    return { writing }
+                })
+            }
+        }
     }
 
     render() {
@@ -52,6 +102,9 @@ export default class PageCopies extends React.Component<
                         <Checkbox
                             id={`page-copies-${key}`}
                             isChecked={this.state[key]}
+                            isDisabled={
+                                !this.state.ready || this.state.writing.has(key)
+                            }
                             handleChange={() => this.toggle(key)}
                             label={label}
                         />

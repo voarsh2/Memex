@@ -1,4 +1,4 @@
-import React from 'react'
+import * as React from 'react'
 import styled from 'styled-components'
 import { serverSync } from 'src/util/remote-functions-background'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
@@ -11,16 +11,49 @@ interface State {
     status?: ServerSyncStatus
     url: string
     key: string
+    saving: boolean
+    loading: boolean
 }
 
 export default class ServerSync extends React.Component<{}, State> {
-    state: State = { url: 'http://localhost:54321', key: '' }
+    state: State = {
+        url: 'http://localhost:54321',
+        key: '',
+        saving: false,
+        loading: true,
+    }
+    private isMounted = false
 
     async componentDidMount() {
-        this.show(await serverSync.getServerSyncStatus())
+        this.isMounted = true
+        try {
+            this.show(await serverSync.getServerSyncStatus())
+        } catch (error) {
+            if (this.isMounted) {
+                this.setState({
+                    status: {
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : String(error),
+                    },
+                })
+            }
+        } finally {
+            if (this.isMounted) {
+                this.setState({ loading: false })
+            }
+        }
+    }
+
+    componentWillUnmount() {
+        this.isMounted = false
     }
 
     private show(status: ServerSyncStatus) {
+        if (!this.isMounted) {
+            return
+        }
         this.setState((state) => ({
             status,
             url: status.server?.url ?? state.url,
@@ -29,8 +62,30 @@ export default class ServerSync extends React.Component<{}, State> {
     }
 
     private save = async () => {
+        if (!this.isMounted || this.state.saving) {
+            return
+        }
         const { url, key } = this.state
-        this.show(await serverSync.setSyncServer({ url, key }))
+        this.setState({ saving: true })
+        try {
+            this.show(await serverSync.setSyncServer({ url, key }))
+        } catch (error) {
+            if (this.isMounted) {
+                this.setState({
+                    status: {
+                        ...this.state.status,
+                        error:
+                            error instanceof Error
+                                ? error.message
+                                : String(error),
+                    },
+                })
+            }
+        } finally {
+            if (this.isMounted) {
+                this.setState({ saving: false })
+            }
+        }
     }
 
     private renderField(field: 'url' | 'key', label: string) {
@@ -87,6 +142,9 @@ export default class ServerSync extends React.Component<{}, State> {
                                 type="forth"
                                 size="medium"
                                 label="Save server"
+                                disabled={
+                                    this.state.saving || this.state.loading
+                                }
                                 onClick={this.save}
                             />
                         </div>
