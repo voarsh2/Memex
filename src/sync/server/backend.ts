@@ -28,13 +28,17 @@ import type { ServerRecord } from '@worldbrain/memex-common/ts/sync-server/clien
 import { CONTENT_TYPES, RecordTranslator } from './translate'
 import { batchOf, FileDownloads, inPages } from './files'
 import type { UnsentChange } from './translate'
+import {
+    MEDIA_COLLECTION,
+    type MediaRecordData,
+    type MediaRecordKey,
+} from '@worldbrain/memex-common/ts/sync-server/records'
+import { accountKey } from './account'
+import { hasLocalAccountData, type LocalAccountStorage } from './local-data'
 
 const BATCH_SIZE = 500
 const PULL_SIZE = 200
 const RETRY_MS = 60 * 1000
-/** Records which say that a file was stored */
-const MEDIA = ':media'
-
 /** Which files of these pages and sites the engine should be asked to send */
 function fileInstructions(pageUrls: Set<string>, hostnames: Set<string>) {
     const instructions: PersonalCloudClientInstruction[] = []
@@ -97,6 +101,10 @@ export class SupabasePersonalCloudBackend
     private wake?: () => void
     private live?: { marker: string; stop: () => void }
     private retry?: ReturnType<typeof setTimeout>
+    private mediaRetry?: ReturnType<typeof setTimeout>
+    private retryingMedia?: Promise<void>
+    private pushing: Promise<unknown> = Promise.resolve()
+    private pushGeneration = 0
     readonly files: FileDownloads
     private translator: RecordTranslator
 
@@ -104,14 +112,17 @@ export class SupabasePersonalCloudBackend
         private deps: {
             auth: SupabaseAuthService
             store: ServerStateStore
-            getStorageManager: () => StorageManager
+            getStorageManager: () => StorageManager & LocalAccountStorage
             /** Where the contents of pages are kept */
-            getPersistentStorageManager: () => StorageManager
+            getPersistentStorageManager: () => StorageManager &
+                LocalAccountStorage
             listen?: ListenForChanges
             /** The sync engine's ID for this device */
             getDeviceId: () => Promise<string | number | null | undefined>
             /** The server answered: anything else waiting can be sent */
             onPushed?: () => void
+            /** Pending local mutations which are not yet in the server log */
+            getPendingActions: () => number | Promise<number>
             now?: () => number
         },
     ) {
@@ -145,17 +156,13 @@ export class SupabasePersonalCloudBackend
         return (backend.dexieInstance as Dexie).table(CHECKPOINT_TABLE)
     }
 
-    private accountOf(access: ServerAccess) {
-        return `${access.client.server.url}:${access.userId}`
-    }
-
     /** Set once the account has had a first upload from here */
     private uploadMarker(access: ServerAccess) {
-        return `uploaded:${this.accountOf(access)}`
+        return `uploaded:${accountKey(access)}`
     }
 
     private pullMarker(access: ServerAccess) {
-        return `pull:${this.accountOf(access)}`
+        return `pull:${accountKey(access)}`
     }
 
     /**
@@ -169,7 +176,7 @@ export class SupabasePersonalCloudBackend
         if (!access) {
             return null
         }
-        const account = this.accountOf(access)
+        const account = accountKey(access)
         const row = await this.checkpoints.get('account')
         if (row?.key.account === account) {
             return null
@@ -184,10 +191,11 @@ export class SupabasePersonalCloudBackend
                       .where('consumer')
                       .startsWith('uploaded:')
                       .first())
-        const storage = this.deps.getStorageManager()
-        const hasData =
-            !!(await storage.collection('pages').countObjects({})) ||
-            !!(await storage.collection('annotations').countObjects({}))
+        const hasData = await hasLocalAccountData({
+            storage: this.deps.getStorageManager(),
+            persistentStorage: this.deps.getPersistentStorageManager(),
+            getPendingActions: this.deps.getPendingActions,
+        })
         if (!before || !hasData) {
             await this.useAccount(access)
             return null
@@ -200,7 +208,7 @@ export class SupabasePersonalCloudBackend
         await this.checkpoints.put({
             consumer: 'account',
             cursor: 0,
-            key: { account: this.accountOf(access), email },
+            key: { account: accountKey(access), email },
         })
     }
 
@@ -210,7 +218,7 @@ export class SupabasePersonalCloudBackend
         if (!access) {
             return
         }
-        const account = this.accountOf(access)
+        const account = accountKey(access)
         await this.checkpoints.delete(this.uploadMarker(access))
         await this.checkpoints.put({
             consumer: `upload:${account}`,
@@ -257,24 +265,44 @@ export class SupabasePersonalCloudBackend
         const { access, deviceId, marker, lastSequence } = await this.connect()
         // Signed in: start listening, and catch up
         this.triggerSyncContinuation()
+        const started = `started:${marker}`
         const row = await this.checkpoints.get(marker)
+        const reset = row && lastSequence < row.cursor
+        if (reset) {
+            await this.checkpoints.delete(this.pullMarker(access))
+            await this.checkpoints.put({
+                consumer: started,
+                cursor: 0,
+                key: { status: 'in-progress' },
+            })
+            return true
+        }
+        // The completion marker may predate a later first-upload attempt (for
+        // example after the server was reset). The in-progress marker is the
+        // durable recovery truth and must win after a worker restart.
+        if (await this.checkpoints.get(started)) {
+            return true
+        }
         if (row) {
-            const reset = lastSequence < row.cursor
-            if (reset) {
-                await this.checkpoints.delete(this.pullMarker(access))
-            }
-            return reset
+            return false
         }
         // Noted, so that an interrupted first upload is finished. Earlier
         // development builds dropped changes, and noted their first upload as
         // `upload:`: such a device sends everything once more
-        const started = `started:${marker}`
         if (
-            (await this.checkpoints.get(`upload:${this.accountOf(access)}`)) ||
+            (await this.checkpoints.get(`upload:${accountKey(access)}`)) ||
             (await this.checkpoints.get(started))
         ) {
+            await this.checkpoints.put({
+                consumer: started,
+                cursor: 0,
+                key: { status: 'in-progress' },
+            })
             return true
         }
+        // TODO(sync/first-upload): Do not decide this from the first 1,000
+        // history rows. A busy account can have only this device in that
+        // prefix and another device later; paginate or add a server summary.
         const rows = await access.client.pull(access.token, 0, 1000)
         if (rows.some((row) => row.device_id !== deviceId)) {
             await this.checkpoints.put({
@@ -283,13 +311,21 @@ export class SupabasePersonalCloudBackend
             })
             return false
         }
-        await this.checkpoints.put({ consumer: started, cursor: 0 })
+        await this.checkpoints.put({
+            consumer: started,
+            cursor: 0,
+            key: { status: 'in-progress' },
+        })
         return true
     }
 
     async markFirstUploadQueued() {
         const { marker, lastSequence } = await this.connect()
         await this.checkpoints.put({ consumer: marker, cursor: lastSequence })
+        // The started marker is only a recovery hint. Once the durable
+        // "queued" marker exists, leaving it behind can make a later account
+        // hand-off look like a partial upload.
+        await this.checkpoints.delete(`started:${marker}`)
     }
 
     /** The engine calls this to look for changes, e.g. from "sync now" */
@@ -313,6 +349,7 @@ export class SupabasePersonalCloudBackend
                 if (await this.otherAccount(access)) {
                     continue
                 }
+                await this.retryUnsentMediaRecords()
                 await this.startListening(access)
                 yield* this.download(access)
             } catch (err) {
@@ -405,13 +442,13 @@ export class SupabasePersonalCloudBackend
             }
             for (const row of rows) {
                 if (row.device_id !== deviceId) {
-                    if (row.collection === MEDIA && !row.deleted) {
+                    if (row.collection === MEDIA_COLLECTION && !row.deleted) {
                         // Still counted as waiting, until it has been fetched
                         await this.files.note(access, row)
                     } else {
                         // Deleted files leave nothing to apply
                         const update =
-                            row.collection !== MEDIA &&
+                            row.collection !== MEDIA_COLLECTION &&
                             (await this.translator.toLocal(row, texts))
                         if (update) {
                             yield batchOf(update, this.now())
@@ -443,19 +480,43 @@ export class SupabasePersonalCloudBackend
     }
 
     pushUpdates: PersonalCloudBackend['pushUpdates'] = async (updates) => {
+        return this.serializePush(() => this.pushUpdatesSerial(updates))
+    }
+
+    private async pushUpdatesSerial(updates: PersonalCloudUpdatePush[]) {
         let connection: Connection
+        const generation = this.pushGeneration
         try {
+            // Media notifications can outlive the client instruction which
+            // uploaded the file. Do not wait for another page overwrite before
+            // trying them again.
+            await this.retryUnsentMediaRecordsSerial()
+            if (generation !== this.pushGeneration) {
+                return { clientInstructions: [] }
+            }
             connection = await this.connect()
+            if (generation !== this.pushGeneration) {
+                return { clientInstructions: [] }
+            }
             const { changes, texts } = await this.translator.toServer(updates)
             for (let at = 0; at < changes.length; at += BATCH_SIZE) {
+                if (generation !== this.pushGeneration) {
+                    return { clientInstructions: [] }
+                }
                 await this.send(
                     connection,
                     changes.slice(at, at + BATCH_SIZE),
                     connection.lastSequence + at,
                 )
             }
+            if (generation !== this.pushGeneration) {
+                return { clientInstructions: [] }
+            }
             await this.removePageFiles(connection, changes)
             if (texts.length) {
+                if (generation !== this.pushGeneration) {
+                    return { clientInstructions: [] }
+                }
                 const { client, token } = connection.access
                 await client.pushTexts(token, texts)
             }
@@ -466,6 +527,9 @@ export class SupabasePersonalCloudBackend
             await this.setError(err.message)
             throw err
         }
+        if (generation !== this.pushGeneration) {
+            return { clientInstructions: [] }
+        }
         return {
             clientInstructions: await this.filesToSend(
                 connection.access,
@@ -474,7 +538,18 @@ export class SupabasePersonalCloudBackend
         }
     }
 
-    /** A file which did not go is asked for again with the next changes */
+    /**
+     * Device sequences are shared by ordinary record pushes and media
+     * notifications. Keep every operation which allocates a sequence in the
+     * same queue.
+     */
+    private serializePush<T>(operation: () => Promise<T>): Promise<T> {
+        const result = this.pushing.then(operation)
+        this.pushing = result.catch(() => {})
+        return result
+    }
+
+    /** A file which did not go is asked for again with a later page change */
     async noteUnsentFile(kind: string, id: string) {
         // Without connecting, as this is most needed while offline
         const access = await this.deps.auth.getAccess()
@@ -488,8 +563,90 @@ export class SupabasePersonalCloudBackend
         })
     }
 
+    /** Invalidate work which was queued before a different account signed in. */
+    invalidatePushes() {
+        this.pushGeneration++
+        clearTimeout(this.mediaRetry)
+        this.mediaRetry = undefined
+    }
+
     private unsentMarker(access: ServerAccess) {
-        return `unsent:${this.accountOf(access)}:`
+        return `unsent:${accountKey(access)}:`
+    }
+
+    private mediaNotificationMarker(access: ServerAccess) {
+        return `media-notification:${accountKey(access)}:`
+    }
+
+    private async noteUnsentMediaRecord(
+        access: ServerAccess | null,
+        kind: string,
+        id: string,
+        path: string,
+    ) {
+        const current = await this.deps.auth.getAccess()
+        if (!access || !current || accountKey(current) !== accountKey(access)) {
+            return
+        }
+        await this.checkpoints.put({
+            consumer: `${this.mediaNotificationMarker(access)}${kind}:${id}`,
+            cursor: 0,
+            key: { kind, id, path },
+        })
+        this.scheduleMediaRetry()
+    }
+
+    private scheduleMediaRetry() {
+        clearTimeout(this.mediaRetry)
+        this.mediaRetry = setTimeout(
+            () => void this.retryUnsentMediaRecords(),
+            RETRY_MS,
+        )
+    }
+
+    /**
+     * Replays durable media-record notifications independently of page
+     * overwrites. This matters when storage succeeded but the following
+     * notification failed, and for PDFs which have no page-content instruction
+     * to naturally cause another push.
+     */
+    private async retryUnsentMediaRecords() {
+        if (this.retryingMedia) {
+            return this.retryingMedia
+        }
+        this.retryingMedia = this.serializePush(() =>
+            this.retryUnsentMediaRecordsSerial(),
+        ).finally(() => {
+            this.retryingMedia = undefined
+        })
+        return this.retryingMedia
+    }
+
+    private async retryUnsentMediaRecordsSerial() {
+        const access = await this.deps.auth.getAccess()
+        if (!access) {
+            return
+        }
+        const pending = await this.checkpoints
+            .where('consumer')
+            .startsWith(this.mediaNotificationMarker(access))
+            .toArray()
+        for (const row of pending) {
+            const { kind, id, path } = row.key as {
+                kind: string
+                id: string
+                path: string
+            }
+            try {
+                await this.recordMediaSerial(kind, id, path, access)
+            } catch {
+                // recordMedia leaves the checkpoint in place and schedules
+                // another attempt. Do not prevent later records/downloads.
+                return
+            }
+        }
+        clearTimeout(this.mediaRetry)
+        this.mediaRetry = undefined
     }
 
     /** The files of the pages just sent, and any which did not go before */
@@ -522,22 +679,66 @@ export class SupabasePersonalCloudBackend
         return fileInstructions(pageUrls, hostnames)
     }
 
-    /** Tells other devices that a file was stored */
-    async recordMedia(kind: string, id: string, path: string) {
-        const connection = await this.connect()
-        await this.send(
-            connection,
-            [
-                {
-                    collection: MEDIA,
-                    key: [kind, id],
-                    operation: 'put',
-                    value: { path },
-                    changedWhen: this.now(),
-                },
-            ],
-            connection.lastSequence,
+    /** Tells other devices that a file was stored. */
+    async recordMedia(
+        kind: string,
+        id: string,
+        path: string,
+        expectedAccess?: ServerAccess,
+    ) {
+        return this.serializePush(() =>
+            this.recordMediaSerial(kind, id, path, expectedAccess),
         )
+    }
+
+    private async recordMediaSerial(
+        kind: string,
+        id: string,
+        path: string,
+        expectedAccess?: ServerAccess,
+    ) {
+        const currentAccess = await this.deps.auth.getAccess()
+        try {
+            if (
+                expectedAccess &&
+                (!currentAccess ||
+                    accountKey(currentAccess) !== accountKey(expectedAccess))
+            ) {
+                throw new Error('The sync account changed while storing a file')
+            }
+            const connection = await this.connect()
+            if (
+                expectedAccess &&
+                accountKey(connection.access) !== accountKey(expectedAccess)
+            ) {
+                throw new Error('The sync account changed while storing a file')
+            }
+            await this.send(
+                connection,
+                [
+                    {
+                        collection: MEDIA_COLLECTION,
+                        key: [kind, id] as MediaRecordKey,
+                        operation: 'put',
+                        value: { path } as MediaRecordData,
+                        changedWhen: this.now(),
+                    },
+                ],
+                connection.lastSequence,
+            )
+            const access = connection.access
+            await this.checkpoints.delete(
+                `${this.mediaNotificationMarker(access)}${kind}:${id}`,
+            )
+        } catch (err) {
+            await this.noteUnsentMediaRecord(
+                expectedAccess ?? currentAccess,
+                kind,
+                id,
+                path,
+            )
+            throw err
+        }
     }
 
     /** A deleted page's content must not stay on the server */
@@ -584,6 +785,9 @@ export class SupabasePersonalCloudBackend
             ),
             ...uploads.map((upload) => mediaPath(userId, 'pdf', upload)),
         ])
+        // TODO(sync/archives): make row/file deletion durable and retryable as
+        // one operation. This removes page_versions rows before Storage
+        // objects, so a failed object delete can leave orphaned archives.
         const versions = await client.removePageVersions(token, pages)
         await client.removeFiles(token, [...paths, ...versions])
     }

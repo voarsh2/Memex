@@ -4,6 +4,13 @@
  */
 import { SYNCED_SETTING_KEYS } from '../synced-settings/constants'
 
+/** A record announcing that a file is available in the media bucket. */
+export const MEDIA_COLLECTION = ':media'
+export type MediaRecordKey = [kind: string, id: string]
+export interface MediaRecordData {
+    path: string
+}
+
 /** Collections which need sharing, and are not uploaded until it exists */
 const NOT_UPLOADED = new Set(['followedList', 'followedListEntry'])
 

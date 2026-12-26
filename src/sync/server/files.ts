@@ -19,6 +19,7 @@ import {
 } from '@worldbrain/memex-common/ts/sync-server/client'
 import type { ServerRecord } from '@worldbrain/memex-common/ts/sync-server/client'
 import { fileUpdate } from './translate'
+import { accountKey } from './account'
 
 const LIST_SIZE = 1000
 /** How often to look for files which never arrived here */
@@ -128,6 +129,9 @@ export class FileDownloads {
 
     /** Whether something saved here lacks this file */
     private async isMissing([kind, id]: any[]) {
+        // TODO(sync/content-identity): define one stable docContent identity
+        // and use it in both file matching and translation. URL + content type
+        // is the current compatibility key, not a general identity contract.
         const storage = this.deps.getStorageManager()
         if (kind === 'favIcon') {
             return !(await storage
@@ -171,7 +175,7 @@ export class FileDownloads {
             const { key, data } = noted.key
             // This can run for longer than a sign-in token lasts
             const current = await this.deps.auth.getAccess()
-            if (current?.userId !== access.userId) {
+            if (!current || accountKey(current) !== accountKey(access)) {
                 return
             }
             let found: boolean
@@ -183,6 +187,14 @@ export class FileDownloads {
                 }
                 failure = err // Stays noted; the others can still arrive
                 continue
+            }
+            const stillCurrent = await this.deps.auth.getAccess()
+            if (
+                !stillCurrent ||
+                accountKey(stillCurrent) !== accountKey(access)
+            ) {
+                this.fetched.delete(data.path)
+                return
             }
             if (found) {
                 yield batchOf(fileUpdate({ key, data }), this.deps.now())

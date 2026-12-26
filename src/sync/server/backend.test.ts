@@ -9,6 +9,8 @@ import { LocationSchemeType } from '@worldbrain/memex-common/ts/personal-cloud/s
 import { SupabaseAuthService } from '@worldbrain/memex-common/ts/sync-server/auth'
 import { SupabasePersonalCloudBackend } from './backend'
 import { SupabaseMediaBackend } from './media'
+import { SupabasePdfUploads } from './media'
+import { PersonalCloudUpdateType } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
 import { mediaPath } from '@worldbrain/memex-common/ts/sync-server/client'
 import {
     clean,
@@ -32,6 +34,8 @@ function fakeServer() {
         fileError: null as { status: number; body: object } | null,
         /** As above, for sending a file */
         uploadError: null as { status: number; body: object } | null,
+        pushError: null as { status: number; body: object } | null,
+        pushDelayMs: 0,
         uploads: [] as string[],
         removed: [] as string[],
         listeners: [] as (() => void)[],
@@ -68,6 +72,16 @@ function fakeServer() {
             return reply([{ last_seq: state.lastSeq }])
         }
         if (url.endsWith('/sync_push')) {
+            if (state.pushError) {
+                const error = state.pushError
+                state.pushError = null
+                return reply(error.body, error.status)
+            }
+            if (state.pushDelayMs) {
+                await new Promise((resolve) =>
+                    setTimeout(resolve, state.pushDelayMs),
+                )
+            }
             for (const change of body.p_changes) {
                 if (change.sequence <= state.lastSeq) {
                     continue
@@ -211,6 +225,7 @@ async function setup(server = fakeServer(), options = { saved: true }) {
         getStorageManager: () => storageManager,
         getPersistentStorageManager: () => persistentStorageManager,
         getDeviceId: async () => device,
+        getPendingActions: () => engine?.().actionQueue.pendingActionCount ?? 0,
         listen: ({ onChange, onListening }) => {
             server.state.listeners.push(onChange)
             onListening()
@@ -414,6 +429,61 @@ describe('sync to a Supabase server', () => {
         expect(await backend.needsFirstUpload()).toBe(false)
     })
 
+    it('uses a recoverable marker while the first upload is only partly queued', async () => {
+        const { backend, signIn } = await setup()
+        await signIn()
+
+        expect(await backend.needsFirstUpload()).toBe(true)
+        const checkpoints = (backend as any).checkpoints
+        const marker = 'uploaded:http://localhost:54321:user-1'
+        expect(await checkpoints.get(`started:${marker}`)).toBeTruthy()
+        expect(await backend.needsFirstUpload()).toBe(true)
+
+        await backend.markFirstUploadQueued()
+
+        expect(await checkpoints.get(`started:${marker}`)).toBeUndefined()
+        expect(await checkpoints.get(marker)).toBeTruthy()
+        expect(await backend.needsFirstUpload()).toBe(false)
+    })
+
+    it('does not let a completed marker hide a first-upload batch failure', async () => {
+        const context = await setup()
+        await context.signInAndUpload()
+
+        const db = (context.storageManager.backend as any).dexieInstance
+        await db.table('annotations').bulkAdd(
+            Array.from({ length: 101 }, (_, index) => ({
+                url: `memex.test/queued-${index}`,
+                pageUrl: `memex.test/queued-${index}`,
+                pageTitle: 'Queued page',
+                comment: 'Queued note',
+                createdWhen: new Date(5000),
+                lastEdited: new Date(5000),
+            })),
+        )
+
+        // A reset starts a new first-upload attempt while the old completion
+        // marker is still present.
+        context.server.records.clear()
+        context.server.lastSeq = 0
+        expect(await context.backend.needsFirstUpload()).toBe(true)
+
+        let batches = 0
+        jest.spyOn(
+            context.personalCloud as any,
+            'queuePush',
+        ).mockImplementation(async () => {
+            batches++
+            if (batches === 2) {
+                throw new Error('worker stopped between first-upload batches')
+            }
+        })
+
+        await (context.personalCloud as any).uploadExistingIfNeeded()
+        expect(batches).toBe(2)
+        expect(await context.backend.needsFirstUpload()).toBe(true)
+    })
+
     it('sends changes made before signing in, as the engine queued them', async () => {
         const first = await setup()
         await first.signInAndUpload()
@@ -592,6 +662,92 @@ describe('sync to a Supabase server', () => {
             ),
         )
         expect(iconsSent().slice(before).sort()).toEqual(expected.sort())
+    })
+
+    it('retries media record notifications without another page overwrite', async () => {
+        const { auth, backend, server, signIn } = await setup(undefined, {
+            saved: false,
+        })
+        const media = new SupabaseMediaBackend({ auth, backend })
+        await signIn()
+        const path = await mediaPath('user-1', 'favIcon', 'retry.test')
+
+        server.pushError = { status: 500, body: { message: 'broken' } }
+        await expect(
+            media.uploadToMedia({
+                deviceId: 'device',
+                mediaPath: '',
+                mediaObject: 'data:,icon',
+                changeInfo: { type: 'favIcon', hostname: 'retry.test' },
+            }),
+        ).resolves.toBeUndefined()
+        expect(server.uploads).toContain(path)
+        expect(server.records.has(':media ["favIcon","retry.test"]')).toBe(
+            false,
+        )
+
+        await backend.pushUpdates([])
+
+        expect(server.records.get(':media ["favIcon","retry.test"]')).toEqual({
+            path,
+        })
+    })
+
+    it('serializes concurrent record pushes so device sequences cannot collide', async () => {
+        const { backend, server, signIn } = await setup(undefined, {
+            saved: false,
+        })
+        await signIn()
+        server.pushDelayMs = 10
+
+        const update = (url: string) => ({
+            type: PersonalCloudUpdateType.Overwrite,
+            schemaVersion: new Date(),
+            deviceId: 'device',
+            collection: 'bookmarks',
+            object: { url, time: 1 },
+        })
+        await Promise.all([
+            backend.pushUpdates([update('first.test')]),
+            backend.pushUpdates([update('second.test')]),
+        ])
+
+        expect(server.lastSeq).toBe(2)
+        expect(server.records.has('bookmarks "first.test"')).toBe(true)
+        expect(server.records.has('bookmarks "second.test"')).toBe(true)
+    })
+
+    it('binds PDF upload tokens to the signed-in account and retries their notification', async () => {
+        const { auth, backend, server, signIn } = await setup(undefined, {
+            saved: false,
+        })
+        const pdf = new SupabasePdfUploads({ auth, backend })
+        await signIn()
+        const tokenResult = await pdf.getUploadToken({ uploadId: 'pdf-1' })
+        expect(tokenResult.error).toBeNull()
+        expect(tokenResult.token).toContain('"uploadId":"pdf-1"')
+
+        expect(
+            await pdf.uploadPdfContent({
+                token: 'other-user:pdf-1',
+                content: new Blob(['%PDF-']),
+            }),
+        ).toEqual({ error: 'not-authenticated' })
+
+        server.pushError = { status: 500, body: { message: 'broken' } }
+        await expect(
+            pdf.uploadPdfContent({
+                token: tokenResult.token,
+                content: new Blob(['%PDF-']),
+            }),
+        ).resolves.toEqual({ error: null })
+        const path = await mediaPath('user-1', 'pdf', 'pdf-1')
+        expect(server.uploads).toContain(path)
+        expect(server.records.has(':media ["pdf","pdf-1"]')).toBe(false)
+
+        await backend.pushUpdates([])
+
+        expect(server.records.get(':media ["pdf","pdf-1"]')).toEqual({ path })
     })
 
     it('removes the stored PDF of a deleted page', async () => {
