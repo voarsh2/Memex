@@ -1,5 +1,5 @@
 import * as React from 'react'
-import styled, { css } from 'styled-components'
+import styled from 'styled-components'
 import { FullPage } from 'src/common-ui/components/design-library/FullPage'
 import { auth } from 'src/util/remote-functions-background'
 import DisplayNameSetup from 'src/overview/sharing/components/DisplayNameSetup'
@@ -18,7 +18,6 @@ import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popo
 import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
 import UpgradeModal from '../upgrade-modal'
 import type { RemoteBGScriptInterface } from 'src/background-script/types'
-import type { Browser } from 'webextension-polyfill'
 
 import styles from './styles.module.css'
 
@@ -52,11 +51,22 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
     }
 
     private generateTokenButtonRef = React.createRef<HTMLDivElement>()
+    private isMounted = false
 
     async componentDidMount() {
+        await super.componentDidMount()
+        this.isMounted = true
         const user = await this.props.authBG.getCurrentUser()
+        if (!this.isMounted || !user) {
+            return
+        }
         this.processEvent('getCurrentUser', { currentUser: user })
         this.processEvent('setSubscriptionStatus', { email: user.email })
+    }
+
+    async componentWillUnmount() {
+        this.isMounted = false
+        await super.componentWillUnmount()
     }
 
     constructor(props: Props) {
@@ -79,6 +89,8 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                 >
                     <SystemSelectionMenu>
                         <SystemSelectionMenuItem
+                            type="button"
+                            aria-label="Generate an iOS login code"
                             onClick={() => {
                                 this.processEvent('generateLoginToken', {
                                     system: 'iOs',
@@ -88,6 +100,8 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                             iOS
                         </SystemSelectionMenuItem>
                         <SystemSelectionMenuItem
+                            type="button"
+                            aria-label="Generate an Android login code"
                             onClick={() => {
                                 this.processEvent('generateLoginToken', {
                                     system: 'android',
@@ -136,24 +150,28 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                             }
                         >
                             <StoreSection>
-                                <StoreImage
-                                    onClick={() => {
-                                        window.open(
-                                            'https://apps.apple.com/app/id1471860331',
-                                        )
-                                    }}
-                                    className={styles.downloadImg}
-                                    src={'img/appStore.png'}
-                                />
-                                <StoreImage
-                                    onClick={() => {
-                                        window.open(
-                                            'https://play.google.com/store/apps/details?id=io.worldbrain',
-                                        )
-                                    }}
-                                    className={styles.downloadImg}
-                                    src={'img/googlePlay.png'}
-                                />
+                                <StoreLink
+                                    href="https://apps.apple.com/app/id1471860331"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <StoreImage
+                                        alt="Download Memex from the App Store"
+                                        className={styles.downloadImg}
+                                        src="img/appStore.png"
+                                    />
+                                </StoreLink>
+                                <StoreLink
+                                    href="https://play.google.com/store/apps/details?id=io.worldbrain"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <StoreImage
+                                        alt="Download Memex from Google Play"
+                                        className={styles.downloadImg}
+                                        src="img/googlePlay.png"
+                                    />
+                                </StoreLink>
                             </StoreSection>
                             {this.state.loadQRCode === 'pristine' && (
                                 <GenerateTokenButtonBox>
@@ -268,9 +286,9 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                                                 <PlanTitle>
                                                     {this.state
                                                         .subscriptionStatus ===
-                                                    'no-subscription'
-                                                        ? 'Free Plan'
-                                                        : 'Subscription Active'}
+                                                    'active'
+                                                        ? 'Subscription Active'
+                                                        : 'Free Plan'}
                                                 </PlanTitle>
                                                 <PlanDetailsBox>
                                                     <PlanDetailsRow>
@@ -305,8 +323,8 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                                                     type={'secondary'}
                                                 />
                                                 {this.state
-                                                    .subscriptionStatus !==
-                                                    'no-subscription' && (
+                                                    .subscriptionStatus ===
+                                                    'active' && (
                                                     <PrimaryAction
                                                         label={'Manage'}
                                                         onClick={() => {
@@ -410,8 +428,10 @@ const SystemSelectionMenu = styled.div`
     justify-content: flex-start;
 `
 
-const SystemSelectionMenuItem = styled.div<{ isSelected?: boolean }>`
-    background: ${(props) => props.isSelected && props.theme.colors.greyScale2};
+const SystemSelectionMenuItem = styled.button<{ isSelected?: boolean }>`
+    appearance: none;
+    background: ${(props) =>
+        props.isSelected ? props.theme.colors.greyScale2 : 'transparent'};
     padding: 10px 10px;
     line-height: 20px;
     width: fill-available;
@@ -425,6 +445,8 @@ const SystemSelectionMenuItem = styled.div<{ isSelected?: boolean }>`
     cursor: ${(props) => !props.isSelected && 'pointer'};
     width: 210px;
     color: ${(props) => props.theme.colors.greyScale6};
+    border: 0;
+    font: inherit;
 
     &:first-child {
         margin-top: 10px;
@@ -432,6 +454,11 @@ const SystemSelectionMenuItem = styled.div<{ isSelected?: boolean }>`
 
     &:last-child {
         margin-bottom: 10px;
+    }
+
+    &:focus-visible {
+        outline: 2px solid ${(props) => props.theme.colors.prime1};
+        outline-offset: 2px;
     }
 `
 
@@ -461,23 +488,25 @@ const QRPlaceHolder = styled.div`
     margin-top: 30px;
 `
 
-const Description = styled.div`
-    color: ${(props) => props.theme.colors.greyScale5};
-    font-size: 14px;
-    margin-top: 20px;
-    margin-bottom: 10px;
-`
-
 const StoreSection = styled.div`
     display: flex;
     align-items: center;
     grid-gap: 10px;
 `
 
+const StoreLink = styled.a`
+    display: inline-flex;
+    border-radius: 4px;
+
+    &:focus-visible {
+        outline: 2px solid ${(props) => props.theme.colors.prime1};
+        outline-offset: 2px;
+    }
+`
+
 const StoreImage = styled.img`
     height: 40px;
     width: auto;
-    cursor: pointer;
 `
 
 const SubscriptionActionBox = styled.div`
@@ -565,14 +594,6 @@ const FieldsContainer = styled.div`
     align-items: flex-start;
     width: 440px;
     margin-top: 15px;
-`
-
-const Section = styled.div`
-    background: #ffffff;
-    box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.05);
-    border-radius: 12px;
-    padding: 50px;
-    margin-bottom: 30px;
 `
 
 const InfoText = styled.div`

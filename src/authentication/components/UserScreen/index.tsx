@@ -2,7 +2,6 @@ import * as React from 'react'
 import AccountInfo from 'src/authentication/components/AccountInfo'
 import AccountSwitch from 'src/authentication/components/AccountSwitch'
 import AuthDialog from 'src/authentication/components/AuthDialog'
-import styled from 'styled-components'
 import type { State, Event, Dependencies } from './types'
 import { runInBackground } from 'src/util/webextensionRPC'
 import { StatefulUIElement } from 'src/util/ui-logic'
@@ -31,7 +30,7 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
     }
 
     async componentDidMount() {
-        super.componentDidMount()
+        await super.componentDidMount()
     }
 
     constructor(props: Props) {
@@ -140,33 +139,3 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
         )
     }
 }
-
-const UserScreenContainer = styled.div`
-    margin-bottom: 30px;
-`
-
-const Section = styled.div`
-    background: ${(props) => props.theme.colors.backgroundHighlight};
-    box-shadow: 0px 2px 4px rgba(0, 0, 0, 0.05);
-    border-radius: 12px;
-    padding: 50px;
-    margin-bottom: 30px;
-`
-
-const SectionCircle = styled.div`
-    background: ${(props) => props.theme.colors.backgroundHighlight};
-    border-radius: 100px;
-    height: 80px;
-    width: 80px;
-    margin-bottom: 30px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-`
-
-const SectionTitle = styled.div`
-    color: ${(props) => props.theme.colors.white};
-    font-size: 24px;
-    font-weight: bold;
-    margin-bottom: 10px;
-`

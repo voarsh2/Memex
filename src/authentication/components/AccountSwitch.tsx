@@ -1,4 +1,4 @@
-import React from 'react'
+import * as React from 'react'
 import styled from 'styled-components'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
 import { serverSync } from 'src/util/remote-functions-background'
@@ -7,11 +7,13 @@ import type {
     AccountSwitchChoice,
     ServerSyncStatus,
 } from 'src/sync/server/remote'
+import { invalidatePageVersionAvailability } from 'src/page-versions/usePageVersionAvailability'
 
 interface State {
     status?: ServerSyncStatus
     confirming?: boolean
     working?: boolean
+    error?: string
 }
 
 /** Shown after signing in to a different account on a device with data */
@@ -21,44 +23,83 @@ export default class AccountSwitch extends React.Component<
     State
 > {
     state: State = {}
+    private isMounted = false
 
     async componentDidMount() {
+        this.isMounted = true
         await this.refresh()
+    }
+
+    componentWillUnmount() {
+        this.isMounted = false
     }
 
     private async refresh() {
-        this.setState({ status: await serverSync.getServerSyncStatus() })
+        try {
+            const status = await serverSync.getServerSyncStatus()
+            if (this.isMounted) {
+                this.setState({ status, error: undefined })
+            }
+        } catch (error) {
+            if (this.isMounted) {
+                this.setState({
+                    error:
+                        error instanceof Error ? error.message : String(error),
+                })
+            }
+        }
     }
 
     private choose = async (choice: AccountSwitchChoice) => {
-        this.setState({ working: true })
-        await serverSync.resolveAccountSwitch(choice)
-        await this.refresh()
-        this.setState({ working: false })
+        if (!this.isMounted) {
+            return
+        }
+        this.setState({ working: true, error: undefined })
+        try {
+            await serverSync.resolveAccountSwitch(choice)
+            // The same remote object can survive an account hand-off; do not
+            // let a short-lived availability result from the old account leak
+            // into page-copy controls.
+            invalidatePageVersionAvailability()
+            await this.refresh()
+        } catch (error) {
+            if (this.isMounted) {
+                this.setState({
+                    error:
+                        error instanceof Error ? error.message : String(error),
+                })
+            }
+        } finally {
+            if (this.isMounted) {
+                this.setState({ working: false })
+            }
+        }
     }
 
     render() {
-        const { status, confirming, working } = this.state
+        const { status, confirming, working, error } = this.state
         if (!status?.otherAccount) {
-            return <>{this.props.fallback}</>
+            return (
+                <>
+                    {error && <Warning>{error}</Warning>}
+                    {this.props.fallback}
+                </>
+            )
         }
         const previous = status.otherAccount.email ?? 'another account'
+        const current = status.email ?? 'this account'
         return (
             <SettingSection
                 icon={'warning'}
                 title={'This device has data from ' + previous}
-                description={
-                    'Nothing is synced with ' +
-                    status.email +
-                    ' until you choose.'
-                }
+                description={`Nothing is synced with ${current} until you choose.`}
             >
                 <Row>
                     <PrimaryAction
                         type="forth"
                         size="medium"
                         disabled={working}
-                        label={`Add this device's data to ${status.email}`}
+                        label={`Add this device's data to ${current}`}
                         onClick={() => this.choose('add')}
                     />
                     <PrimaryAction
@@ -76,6 +117,15 @@ export default class AccountSwitch extends React.Component<
                                 : this.setState({ confirming: true })
                         }
                     />
+                    {confirming && (
+                        <PrimaryAction
+                            type="tertiary"
+                            size="medium"
+                            disabled={working}
+                            label="Cancel"
+                            onClick={() => this.setState({ confirming: false })}
+                        />
+                    )}
                 </Row>
                 {confirming && (
                     <Warning>
@@ -84,6 +134,7 @@ export default class AccountSwitch extends React.Component<
                         The extension then restarts.
                     </Warning>
                 )}
+                {error && <Warning>{error}</Warning>}
             </SettingSection>
         )
     }

@@ -6,6 +6,11 @@ import {
 } from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 import type { Dependencies, State, Event } from './types'
 import { checkStripePlan } from '@worldbrain/memex-common/ts/subscriptions/storage'
+import {
+    DEFAULT_POWERUP_LIMITS,
+    MEMEX_IS_FREE,
+} from '@worldbrain/memex-common/ts/subscriptions/constants'
+import type { CustomerPowerUps } from '@worldbrain/memex-common/ts/subscriptions/availablePowerups'
 
 type EventHandler<EventName extends keyof Event> = UIEventHandler<
     State,
@@ -13,10 +18,19 @@ type EventHandler<EventName extends keyof Event> = UIEventHandler<
     EventName
 >
 
+const NO_POWERUPS: CustomerPowerUps = {
+    AIpowerup: false,
+    AIpowerupOwnKey: false,
+    bookmarksPowerUp: false,
+    lifetime: false,
+    Unlimited: false,
+}
+
 export default class Logic extends UILogic<State, Event> {
     syncPromise: Promise<any>
     isExistingUser = false
     action?: 'login' | 'register'
+    private copyResetTimer?: ReturnType<typeof setTimeout>
 
     constructor(private dependencies: Dependencies) {
         super()
@@ -95,22 +109,32 @@ export default class Logic extends UILogic<State, Event> {
                 },
             })
         }
-    copyCodeToClipboard: EventHandler<'copyCodeToClipboard'> = ({
+    copyCodeToClipboard: EventHandler<'copyCodeToClipboard'> = async ({
         previousState,
     }) => {
-        this.emitMutation({
-            copyToClipBoardState: {
-                $set: 'success',
-            },
-        })
-        navigator.clipboard.writeText(previousState.loginToken)
-        setTimeout(() => {
+        try {
+            await navigator.clipboard.writeText(previousState.loginToken)
             this.emitMutation({
                 copyToClipBoardState: {
-                    $set: 'pristine',
+                    $set: 'success',
                 },
             })
-        }, 3000)
+            clearTimeout(this.copyResetTimer)
+            this.copyResetTimer = setTimeout(() => {
+                this.emitMutation({
+                    copyToClipBoardState: {
+                        $set: 'pristine',
+                    },
+                })
+            }, 3000)
+        } catch (error) {
+            console.error('Could not copy the login code', error)
+            this.emitMutation({
+                copyToClipBoardState: {
+                    $set: 'error',
+                },
+            })
+        }
     }
 
     generateLoginToken: EventHandler<'generateLoginToken'> = async ({
@@ -149,26 +173,53 @@ export default class Logic extends UILogic<State, Event> {
             previousState.currentUser.email,
         )
     }
+
+    cleanup: EventHandler<'cleanup'> = () => {
+        clearTimeout(this.copyResetTimer)
+    }
+
     setSubscriptionStatus: EventHandler<'setSubscriptionStatus'> = async ({
-        previousState,
         event,
     }) => {
-        this.emitMutation({
-            subscriptionStatusLoading: {
-                $set: 'running',
-            },
-        })
-        const subscriptionStatusInfo = await checkStripePlan(
-            event.email,
-            this.dependencies.browserAPIs,
-        )
+        await executeUITask(this, 'subscriptionStatusLoading', async () => {
+            const subscriptionStatusInfo: CustomerPowerUps =
+                (event.email &&
+                    (await checkStripePlan(
+                        event.email,
+                        this.dependencies.browserAPIs,
+                    ))) ??
+                NO_POWERUPS
 
-        if (subscriptionStatusInfo != null) {
+            const hasBookmarkPowerUp =
+                subscriptionStatusInfo.bookmarksPowerUp ||
+                subscriptionStatusInfo.lifetime
+            const hasAIPowerUp =
+                subscriptionStatusInfo.AIpowerup ||
+                subscriptionStatusInfo.AIpowerupOwnKey ||
+                subscriptionStatusInfo.lifetime
+            const hasAnyPowerUp = Object.values(subscriptionStatusInfo).some(
+                Boolean,
+            )
+
             this.emitMutation({
-                subscriptionStatusLoading: {
-                    $set: 'success',
+                pageLimit: {
+                    $set: hasBookmarkPowerUp
+                        ? 'Unlimited'
+                        : String(DEFAULT_POWERUP_LIMITS.bookmarksPowerUp),
+                },
+                AILimit: {
+                    $set: hasAIPowerUp
+                        ? 'Unlimited'
+                        : String(DEFAULT_POWERUP_LIMITS.AIpowerup),
+                },
+                subscriptionStatus: {
+                    $set: MEMEX_IS_FREE
+                        ? 'free'
+                        : hasAnyPowerUp
+                          ? 'active'
+                          : 'no-subscription',
                 },
             })
-        }
+        })
     }
 }

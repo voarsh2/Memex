@@ -5,6 +5,12 @@ import type { PersonalCloudRemoteInterface } from 'src/personal-cloud/background
 import type { AuthDialogMode } from 'src/authentication/components/AuthDialog/types'
 import type { AuthenticatedUser } from '@worldbrain/memex-common/ts/authentication/types'
 
+export type AccountSubscriptionStatus =
+    | 'free'
+    | 'active'
+    | 'no-subscription'
+    | null
+
 export interface Dependencies {
     authBG: AuthRemoteFunctionsInterface
     personalCloudBG: PersonalCloudRemoteInterface
@@ -31,7 +37,7 @@ export interface State {
     passwordResetSent: boolean
     pageLimit: string
     AILimit: string
-    subscriptionStatus: string
+    subscriptionStatus: AccountSubscriptionStatus
     subscriptionStatusLoading: UITaskState
     loadQRCode: UITaskState
     loginToken: string
@@ -48,9 +54,10 @@ export type Event = UIEvent<{
     setAuthDialogMode: { mode: AuthDialogMode }
     getCurrentUser: { currentUser: AuthenticatedUser }
     sendPasswordReset: null
+    cleanup: null
     generateLoginToken: { system: string }
     setSubscriptionStatus: {
-        email: string
+        email: string | null
     }
     toggleGenerateTokenSystemSelectMenu: null
     copyCodeToClipboard: null
