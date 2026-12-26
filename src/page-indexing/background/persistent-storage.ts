@@ -3,14 +3,17 @@ import {
     StorageModuleConfig,
     StorageModuleConstructorArgs,
 } from '@worldbrain/storex-pattern-modules/ts'
-import { PERSISTENT_STORAGE_VERSIONS } from 'src/storage/constants'
+import {
+    PERSISTENT_STORAGE_COLLECTIONS,
+    PERSISTENT_STORAGE_VERSIONS,
+} from 'src/storage/constants'
 import { StoredContentType } from './types'
 import type { PageVersion } from 'src/page-versions/types'
 
 export default class PersistentPageStorage extends StorageModule {
     getConfig = (): StorageModuleConfig => ({
         collections: {
-            docContent: {
+            [PERSISTENT_STORAGE_COLLECTIONS.docContent]: {
                 version: PERSISTENT_STORAGE_VERSIONS[0].version,
                 fields: {
                     normalizedUrl: { type: 'string' },
@@ -20,7 +23,7 @@ export default class PersistentPageStorage extends StorageModule {
                 indices: [{ field: 'normalizedUrl' }],
             },
             // A page as it looked when someone saved or annotated it
-            pageVersions: {
+            [PERSISTENT_STORAGE_COLLECTIONS.pageVersions]: {
                 version: PERSISTENT_STORAGE_VERSIONS[1].version,
                 fields: {
                     id: { type: 'string' },
@@ -42,26 +45,26 @@ export default class PersistentPageStorage extends StorageModule {
         operations: {
             createPageVersion: {
                 operation: 'createObject',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
             },
             findPageVersion: {
                 operation: 'findObject',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { id: '$id:string' },
             },
             findPageVersionsByUrl: {
                 operation: 'findObjects',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { normalizedUrl: '$normalizedUrl:string' },
             },
             findPendingPageVersions: {
                 operation: 'findObjects',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { pending: 1 },
             },
             updatePageVersion: {
                 operation: 'updateObjects',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: [
                     { id: '$id:string' },
                     { pending: '$pending:int', archive: '$archive:blob' },
@@ -69,33 +72,33 @@ export default class PersistentPageStorage extends StorageModule {
             },
             deletePageVersion: {
                 operation: 'deleteObjects',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { id: '$id:string' },
             },
             deletePageVersionsByUrl: {
                 operation: 'deleteObjects',
-                collection: 'pageVersions',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { normalizedUrl: '$normalizedUrl:string' },
             },
             deleteDocContentByUrl: {
                 operation: 'deleteObjects',
-                collection: 'docContent',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.docContent,
                 args: { normalizedUrl: '$normalizedUrl:string' },
             },
             createDocContent: {
                 operation: 'createObject',
-                collection: 'docContent',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.docContent,
             },
             findDocContentByUrl: {
                 operation: 'findObject',
-                collection: 'docContent',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.docContent,
                 args: {
                     normalizedUrl: '$normalizedUrl:string',
                 },
             },
             updateDocContent: {
                 operation: 'updateObjects',
-                collection: 'docContent',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.docContent,
                 args: [
                     { normalizedUrl: '$normalizedUrl:string' },
                     {
@@ -129,7 +132,11 @@ export default class PersistentPageStorage extends StorageModule {
     /** A version never changes, apart from where its archive is */
     async putPageVersion(version: PageVersion) {
         if (await this.getPageVersion(version.id)) {
-            await this.setPageVersionArchive(version)
+            await this.setPageVersionArchive({
+                id: version.id,
+                pending: version.pending,
+                archive: version.archive ?? null,
+            })
         } else {
             await this.operation('createPageVersion', { ...version })
         }

@@ -8,4 +8,9 @@ export const PERSISTENT_STORAGE_VERSIONS = {
     1: { version: new Date('2026-12-25') }, // page versions
 }
 
+export const PERSISTENT_STORAGE_COLLECTIONS = {
+    docContent: 'docContent',
+    pageVersions: 'pageVersions',
+} as const
+
 export const WATCHED_COLLECTIONS = [...CLOUD_SYNCED_COLLECTIONS]
