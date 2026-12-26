@@ -1,3 +1,5 @@
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
+import type { ServerSyncInterface } from 'src/sync/server/remote'
 import { runInBackground } from 'src/util/webextensionRPC'
 import { NotificationCreator } from 'src/util/notification-types'
 import { BookmarksInterface } from 'src/bookmarks/background/types'
@@ -20,6 +22,8 @@ import { AnalyticsCoreInterface } from '@worldbrain/memex-common/ts/analytics/ty
 export interface RemoteFunctionImplementations<
     Role extends 'provider' | 'caller',
 > {
+    pageVersions: PageVersionsRemoteInterface
+    serverSync: ServerSyncInterface
     notifications: NotificationCreator
     bookmarks: BookmarksInterface
     auth: AuthRemoteFunctionsInterface
@@ -57,6 +61,8 @@ export const remoteFunctions: RemoteFunctionImplementations<'caller'> = {
     personalCloud: runInBackground(),
     pdf: runInBackground(),
     analyticsBG: runInBackground(),
+    pageVersions: runInBackground(),
+    serverSync: runInBackground(),
 }
 
 export const notifications = remoteFunctions.notifications
@@ -75,3 +81,5 @@ export const contentSharing = remoteFunctions.contentSharing
 export const annotations = runInBackground<AnnotationInterface<'caller'>>()
 export const pdf = remoteFunctions.pdf
 export const analyticsBG = remoteFunctions.analyticsBG
+export const pageVersions = remoteFunctions.pageVersions
+export const serverSync = remoteFunctions.serverSync

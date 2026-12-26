@@ -20,18 +20,15 @@ import {
     setupBackgroundModules,
 } from './background-script/setup'
 import analytics from './analytics'
+import { createServerSync } from './sync/server/setup'
+import { setupPageVersions } from './page-versions/setup'
+import type { PageVersionsBackground } from './page-versions/background'
+import { listenForRedirects } from './page-indexing/background/redirect-listener'
 import { setStorageMiddleware } from './storage/middleware'
 import { setStorex } from './search/get-db'
 import { createAuthServices } from './services/local-services'
 import { createLocalBackendComposition } from './backend/local-composition'
-import { createLocalCentralSyncRuntime } from './sync/central-sync'
-import type {
-    DexieStorageBackend,
-    IndexedDbImplementation,
-} from '@worldbrain/storex-backend-dexie'
-import { addChangeLogMiddleware } from './sync/local-change-log/middleware'
-import { DexieChangeLogOutbox } from './sync/local-change-log/outbox'
-import { WATCHED_COLLECTIONS } from './storage/constants'
+import type { IndexedDbImplementation } from '@worldbrain/storex-backend-dexie'
 import { setupOmnibar } from 'src/omnibar'
 import { fetchPageData } from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data'
 import fetchAndExtractPdfContent from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data/fetch-pdf-data.browser'
@@ -88,9 +85,15 @@ async function main() {
     const persistentStorageManager = createPersistentStorageManager({
         idbImplementation,
     })
-    const authServices = createAuthServices({
-        backend: 'memory',
+    // Each is only there once the background modules have been set up
+    let pageVersions: PageVersionsBackground | undefined
+    const serverSync = createServerSync({
+        getStorageManager: () => storageManager,
+        getPersistentStorageManager: () => persistentStorageManager,
+        getPersonalCloud: () => backgroundModules.personalCloud,
+        onPushed: () => void pageVersions?.uploadPending(),
     })
+    const authServices = createAuthServices({ auth: serverSync.auth })
     const services = createServices({
         serverStorage,
         authService: authServices.auth,
@@ -99,14 +102,19 @@ async function main() {
     const fetch = globalThis.fetch.bind(
         globalThis,
     ) as (typeof globalThis)['fetch']
+    const fetchPDFData = async (url: string) =>
+        fetchAndExtractPdfContent(url, {
+            fetch,
+            pdfJSWorkerSrc: chrome.runtime.getURL('/build/pdf.worker.js'),
+        })
+    const backendEnv =
+        process.env.NODE_ENV === 'production' ? 'production' : 'staging'
     const localBackend = createLocalBackendComposition({
+        personalCloudBackend: serverSync.backend,
+        personalCloudMediaBackend: serverSync.mediaBackend,
         serverStorage,
         fetch,
-        fetchPDFData: async (url) =>
-            fetchAndExtractPdfContent(url, {
-                fetch,
-                pdfJSWorkerSrc: chrome.runtime.getURL('/build/pdf.worker.js'),
-            }),
+        fetchPDFData,
         getCurrentUserId: async () =>
             (await authServices.auth.getCurrentUser())?.id ?? null,
         captureException,
@@ -130,11 +138,7 @@ async function main() {
                 domParser: (html) => parseHTML(html).document,
                 opts: { includePageContent: true, includeFavIcon: true },
             }).run(),
-        fetchPDFData: async (url) =>
-            fetchAndExtractPdfContent(url, {
-                fetch,
-                pdfJSWorkerSrc: chrome.runtime.getURL('/build/pdf.worker.js'),
-            }),
+        fetchPDFData,
         fetch,
         browserAPIs: chrome,
         captureException,
@@ -142,16 +146,20 @@ async function main() {
         persistentStorageManager,
         contentSharingBackend: localBackend.contentSharingBackend,
         personalCloudBackend: localBackend.personalCloudBackend,
+        pdfUploads: serverSync.pdfUploads,
+        // The server's device IDs are UUIDs
+        createDeviceId: async () => crypto.randomUUID(),
         personalCloudMediaBackend: localBackend.personalCloudMediaBackend,
         pdfUploadTokenService: localBackend.pdfUploadTokenService,
         imageSupportBackend: new CloudflareImageSupportBackend({
-            env:
-                process.env.NODE_ENV === 'production'
-                    ? 'production'
-                    : 'staging',
+            env: backendEnv,
         }),
-        backendEnv:
-            process.env.NODE_ENV === 'production' ? 'production' : 'staging',
+        backendEnv,
+    })
+    authServices.auth.events.on('changed', ({ user }) => {
+        if (!user) {
+            serverSync.backend.stopListening()
+        }
     })
     authServices.auth.events.on('loginSuccess', () => {
         backgroundModules.personalCloud.invokeSyncDownload()
@@ -170,17 +178,21 @@ async function main() {
     await storageManager.finishInitialization()
     await persistentStorageManager.finishInitialization()
 
-    // The Dexie instance only exists once the registry has been initialized
-    const getDexie = () =>
-        (storageManager.backend as DexieStorageBackend).dexieInstance
-    addChangeLogMiddleware(getDexie(), {
-        trackedCollections: WATCHED_COLLECTIONS,
+    pageVersions = setupPageVersions({
+        auth: serverSync.auth,
+        isHeld: async () => !!(await serverSync.backend.otherAccount()),
+        pages: backgroundModules.pages,
     })
-    const centralSync = createLocalCentralSyncRuntime(
-        new DexieChangeLogOutbox(getDexie),
+    // A saved page which has moved is still that page at its new address
+    listenForRedirects(chrome.webNavigation, (from, to) =>
+        backgroundModules.pages.recordRedirect(from, to),
     )
 
     await setupBackgroundModules(backgroundModules, storageManager, chrome)
+    // After the engine and the account screens have started listening
+    await serverSync.auth.announce()
+    // Versions taken while offline or signed out
+    void pageVersions.uploadPending()
     // For copies that missed the install event (see installEvent above)
     await backgroundModules.bgScript.ensureInstallTimestamp()
     await backgroundModules.bgScript.ensureInstallDefaults()
@@ -194,13 +206,18 @@ async function main() {
     setupRemoteFunctionsImplementations({
         auth: backgroundModules.auth.remoteFunctions,
         analytics: backgroundModules.analytics.remoteFunctions,
+        // Called as plain functions, so each must be bound to its service
         subscription: {
-            getCheckoutLink:
-                backgroundModules.auth.subscriptionService.getCheckoutLink,
-            getManageLink:
-                backgroundModules.auth.subscriptionService.getManageLink,
-            getCurrentUserClaims:
-                backgroundModules.auth.subscriptionService.getCurrentUserClaims,
+            getCheckoutLink: (options) =>
+                backgroundModules.auth.subscriptionService.getCheckoutLink(
+                    options,
+                ),
+            getManageLink: (options) =>
+                backgroundModules.auth.subscriptionService.getManageLink(
+                    options,
+                ),
+            getCurrentUserClaims: () =>
+                backgroundModules.auth.subscriptionService.getCurrentUserClaims(),
         },
         notifications: { create: createNotification } as any,
         bookmarks: backgroundModules.bookmarks.remoteFunctions,
@@ -215,6 +232,8 @@ async function main() {
             backgroundModules.pageActivityIndicator.remoteFunctions,
         pdf: backgroundModules.pdfBg.remoteFunctions,
         analyticsBG: backgroundModules.analyticsBG,
+        pageVersions: pageVersions.remoteFunctions,
+        serverSync: serverSync.remoteFunctions,
     })
 
     rpcManager.unpause()
@@ -225,7 +244,6 @@ async function main() {
     globalThis['serverStorage'] = serverStorage
     globalThis['persistentStorageManager'] = persistentStorageManager
     globalThis['setStorageLoggingEnabled'] = setStorageLoggingEnabled
-    globalThis['centralSync'] = centralSync
     globalThis['normalizeUrl'] = normalizeUrl
 }
 

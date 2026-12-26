@@ -33,6 +33,8 @@ export interface Props extends Dependencies {
     browserAPIs: typeof chrome
 }
 
+// TODO(backend): offer "Delete account" here, calling a server endpoint which
+// removes the user's files and then the user. See docs/backend-design.md
 export default class UserScreen extends StatefulUIElement<Props, State, Event> {
     static defaultProps: Pick<
         Props,

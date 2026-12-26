@@ -12,6 +12,8 @@ import {
 } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
 import type { PagePutHandler } from 'src/page-indexing/background/types'
 import { runInTab } from 'src/util/webextensionRPC'
+import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
+import { findWebLocator } from '../util'
 import type { InPDFPageUIContentScriptRemoteInterface } from 'src/in-page-ui/content_script/types'
 import type { ContentIdentifier } from 'src/search'
 import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
@@ -22,6 +24,7 @@ export class PDFBackground {
         '@PDFViewer-should_use_viewer_next_open'
 
     remoteFunctions: PDFRemoteInterface
+    private uploading = new Set<string>()
 
     constructor(
         private deps: {
@@ -39,6 +42,7 @@ export class PDFBackground {
     ) {
         this.remoteFunctions = {
             getTempPdfAccessUrl: this.getTempPdfAccessUrl,
+            getStoredCopyUrl: this.getStoredCopyUrl,
             openPdfViewerForNextPdf: async () => {
                 await deps.storageAPI.local.set({
                     [PDFBackground.OPEN_PDF_VIEWER_ONE_TIME_KEY]: true,
@@ -66,7 +70,9 @@ export class PDFBackground {
             if ('token' in result) {
                 return {
                     status: 'available',
-                    url: `${workerUrl}${RETRIEVE_PDF_ROUTE}?token=${result.token}`,
+                    url:
+                        result.url ??
+                        `${workerUrl}${RETRIEVE_PDF_ROUTE}?token=${result.token}`,
                 }
             }
 
@@ -74,33 +80,76 @@ export class PDFBackground {
         }
 
     handlePagePut: PagePutHandler = async (event) => {
-        if (event.isNew && event.isPdf && event.isLocalPdf && event.tabId) {
-            // TODO: Set up PDF auto-upload as a sync setting
-            // const isAutoUploadEnabled = await this.deps.syncSettings.pdfIntegration.get(
-            //     'shouldAutoUpload',
-            // )
-            const isAutoUploadEnabled = true
-            if (!isAutoUploadEnabled) {
-                return
-            }
-            await this.uploadPdf({
-                tabId: event.tabId,
-                identifier: event.identifier,
-            })
+        if (!event.isPdf) {
+            return
         }
+        // TODO: Set up PDF auto-upload as a sync setting
+        // const isAutoUploadEnabled = await this.deps.syncSettings.pdfIntegration.get(
+        //     'shouldAutoUpload',
+        // )
+        const { normalizedUrl } = event.identifier
+        if (this.uploading.has(normalizedUrl)) {
+            return
+        }
+        this.uploading.add(normalizedUrl)
+        // Not waited for: saving must not depend on the file getting there.
+        // One which does not go is tried again when its page is next saved
+        this.uploadPdf({
+            tabId: event.tabId,
+            identifier: event.identifier,
+        })
+            .catch((err) => console.warn('Could not upload PDF', err))
+            .finally(() => this.uploading.delete(normalizedUrl))
+    }
+
+    /** A link to the kept file of a PDF whose address no longer works */
+    getStoredCopyUrl: PDFRemoteInterface['getStoredCopyUrl'] = async (
+        fileUrl,
+    ) => {
+        const [web] = await this.deps.pageStorage.findLocatorsByLocation(
+            normalizeUrl(fileUrl),
+        )
+        if (!web) {
+            return null
+        }
+        const upload = await this.findUploadLocator(web.normalizedUrl)
+        if (upload?.status !== 'uploaded') {
+            return null
+        }
+        const access = await this.getTempPdfAccessUrl(upload.location)
+        return access.status === 'available' ? access.url : null
+    }
+
+    private async findUploadLocator(normalizedUrl: string) {
+        const locators =
+            await this.deps.pageStorage.findLocatorsByNormalizedUrl(
+                normalizedUrl,
+            )
+        return locators.find(
+            (loc) => loc.locationScheme === LocationSchemeType.UploadStorage,
+        )
     }
 
     private uploadPdf = async (params: {
-        tabId: number
+        tabId?: number
         identifier: ContentIdentifier
     }) => {
-        const existingLocators =
+        const locators =
             await this.deps.pageStorage.findLocatorsByNormalizedUrl(
                 params.identifier.normalizedUrl,
             )
-        const existingStorageLocator = existingLocators.find(
+        const existingStorageLocator = locators.find(
             (loc) => loc.locationScheme === LocationSchemeType.UploadStorage,
         )
+        // A PDF on the web is fetched from there; one from disk is taken from
+        // the tab which shows it
+        const webUrl = findWebLocator(locators)?.originalLocation
+        if (
+            existingStorageLocator?.status === 'uploaded' ||
+            (!webUrl && !params.tabId)
+        ) {
+            return
+        }
         let uploadId = existingStorageLocator?.location
         if (!uploadId) {
             uploadId = this.deps.generateUploadId() as string
@@ -123,37 +172,57 @@ export class PDFBackground {
                 ],
             })
         }
-        if (existingStorageLocator?.status === 'uploaded') {
-            return
-        }
-        const contentScriptRPC =
-            runInTab<InPDFPageUIContentScriptRemoteInterface>(params.tabId)
-        await contentScriptRPC.setPdfUploadState(true)
+        const contentScriptRPC = webUrl
+            ? null
+            : runInTab<InPDFPageUIContentScriptRemoteInterface>(params.tabId)
+        await contentScriptRPC?.setPdfUploadState(true)
+        try {
+            if (process.env.NODE_ENV !== 'test') {
+                const tokenResult = await this.deps.pdfUploads.getUploadToken({
+                    uploadId,
+                })
+                if (tokenResult.error) {
+                    throw new Error(
+                        `Got error while trying to get PDF upload token: ${tokenResult.error}`,
+                    )
+                }
+                const { token } = tokenResult as RequestPdfSuccessResult
+                const content = webUrl
+                    ? await this.fetchPdf(webUrl)
+                    : await this.readPdfFromTab(contentScriptRPC)
+                await this.deps.pdfUploads.uploadPdfContent({ token, content })
+            }
 
-        if (process.env.NODE_ENV !== 'test') {
-            const tokenResult = await this.deps.pdfUploads.getUploadToken({
-                uploadId,
+            await this.deps.pageStorage.updateLocatorStatus({
+                locationScheme: LocationSchemeType.UploadStorage,
+                normalizedUrl: params.identifier.normalizedUrl,
+                status: 'uploaded',
             })
-            if (tokenResult.error) {
-                throw new Error(
-                    `Got error while trying to get PDF upload token: ${tokenResult.error}`,
-                )
-            }
-            const { token } = tokenResult as RequestPdfSuccessResult
-            const { objectUrl } = await contentScriptRPC.getObjectUrlForPdf()
-            const response = await this.deps.fetch(objectUrl)
-            const content = await response.blob()
-            await this.deps.pdfUploads.uploadPdfContent({ token, content })
-            if (this.deps.manifestVersion === '2') {
-                URL.revokeObjectURL(objectUrl)
-            }
+        } finally {
+            await contentScriptRPC?.setPdfUploadState(false)
         }
+    }
 
-        await this.deps.pageStorage.updateLocatorStatus({
-            locationScheme: LocationSchemeType.UploadStorage,
-            normalizedUrl: params.identifier.normalizedUrl,
-            status: 'uploaded',
-        })
-        await contentScriptRPC.setPdfUploadState(false)
+    private async fetchPdf(url: string) {
+        // With cookies, as some files need the sign-in the user has there
+        const response = await this.deps.fetch(url, { credentials: 'include' })
+        const content = response.ok ? await response.blob() : null
+        // A sign-in or error page must not be kept in place of the file
+        if ((await content?.slice(0, 5).text()) !== '%PDF-') {
+            throw new Error(`Did not get a PDF from ${url}`)
+        }
+        return content
+    }
+
+    private async readPdfFromTab(
+        contentScript: InPDFPageUIContentScriptRemoteInterface,
+    ) {
+        const { objectUrl } = await contentScript.getObjectUrlForPdf()
+        const response = await this.deps.fetch(objectUrl)
+        const content = await response.blob()
+        if (this.deps.manifestVersion === '2') {
+            URL.revokeObjectURL(objectUrl)
+        }
+        return content
     }
 }

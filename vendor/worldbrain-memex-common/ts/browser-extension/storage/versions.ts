@@ -41,4 +41,5 @@ export const STORAGE_VERSIONS = {
     38: { version: new Date('2024-03-05') }, // academic citations support added, bringing in pageMetadata and pageEntities collections
     39: { version: new Date('2024-05-07') }, // added created timestamp indices on list entry collections
     40: { version: new Date('2026-12-24') }, // local change log and sync checkpoints
+    41: { version: new Date('2026-12-25') }, // annotations keep their page version
 }

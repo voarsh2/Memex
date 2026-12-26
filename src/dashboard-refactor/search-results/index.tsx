@@ -392,6 +392,7 @@ export default class SearchResultsContainer extends React.Component<
                     isBulkShareProtected={noteData.isBulkShareProtected}
                     createdWhen={new Date(noteData.displayTime)}
                     onGoToAnnotation={interactionProps.onGoToHighlightClick}
+                    pageVersionId={noteData.pageVersionId}
                     contextLocation={'dashboard'}
                     getRootElement={this.props.getRootElement}
                     lastEdited={

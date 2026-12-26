@@ -10,10 +10,8 @@ const read = (title: string, fullText: string) =>
 
 describe('PageStorage.updatePage', () => {
     it('makes new text and titles searchable', async () => {
-        const {
-            storageManager,
-            backgroundModules,
-        } = await setupBackgroundIntegrationTest()
+        const { storageManager, backgroundModules } =
+            await setupBackgroundIntegrationTest()
         const { storage } = backgroundModules.pages
         const getPage = () =>
             storageManager

@@ -1,4 +1,7 @@
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import {
+    CLOUDFLARE_WORKER_URLS,
+    MEMEX_SERVERS_AVAILABLE,
+} from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import {
     LAST_UPDATE_TIME_STAMP,
     READ_STORAGE_FLAG,
@@ -16,6 +19,9 @@ import { getLocalStorage, setLocalStorage } from 'src/util/storage'
 export const CHECK_MEMEX_UPDATE_ALARM_NAME = 'check-memex-update-alarm'
 
 export async function checkForUpdates() {
+    if (!MEMEX_SERVERS_AVAILABLE) {
+        return
+    }
     const isStaging =
         process.env.REACT_APP_FIREBASE_PROJECT_ID?.includes('staging') ||
         process.env.NODE_ENV === 'development'

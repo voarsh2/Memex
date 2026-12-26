@@ -1,3 +1,5 @@
+import type { ContentLocator } from '@worldbrain/memex-common/ts/page-indexing/types'
+import { LocationSchemeType } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
 import { PDF_VIEWER_HTML } from './constants'
 
 export const constructPDFViewerUrl = (
@@ -29,3 +31,14 @@ export async function openPDFInViewer(
     })
     await args.tabsAPI.create({ url })
 }
+
+/** Where a PDF was last read on the web, if it came from there */
+export const findWebLocator = (locators: ContentLocator[]) =>
+    locators
+        .filter(
+            (locator) =>
+                locator.locationScheme !== LocationSchemeType.UploadStorage &&
+                /^https?:/.test(locator.originalLocation) &&
+                !locator.originalLocation.includes('//memex.cloud/'),
+        )
+        .sort((a, b) => (b.lastVisited ?? 0) - (a.lastVisited ?? 0))[0]

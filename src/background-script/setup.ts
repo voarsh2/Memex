@@ -1,3 +1,4 @@
+import { MEMEX_SERVERS_AVAILABLE } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import kebabCase from 'lodash/kebabCase'
 import { UAParser } from 'ua-parser-js'
 import StorageManager from '@worldbrain/storex/ts'
@@ -70,7 +71,10 @@ import {
     NullPersonalCloudBackend,
     NullPersonalCloudMediaBackend,
 } from '@worldbrain/memex-common/ts/personal-cloud/backend/null'
-import { deviceIdCreatorFactory } from '@worldbrain/memex-common/ts/personal-cloud/storage/device-id'
+import {
+    deviceIdCreatorFactory,
+    DeviceIdCreator,
+} from '@worldbrain/memex-common/ts/personal-cloud/storage/device-id'
 import type { ContentSharingBackendInterface } from '@worldbrain/memex-common/ts/content-sharing/backend/types'
 import type { ReadwiseSettings } from 'src/readwise-integration/background/types/settings'
 import type { LocalExtensionSettings } from './types'
@@ -86,6 +90,7 @@ import { AnalyticsCoreInterface } from '@worldbrain/memex-common/ts/analytics/ty
 import { ImageSupportBackground } from 'src/image-support/background'
 import { ImageSupportBackend } from '@worldbrain/memex-common/ts/image-support/types'
 import { PdfUploadService } from '@worldbrain/memex-common/ts/pdf/uploads/service'
+import type { PdfUploadServiceInterface } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import { dataUrlToBlob } from '@worldbrain/memex-common/ts/utils/blob-to-data-url'
 import type { PdfUploadTokenService } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import { FOLLOWED_LIST_SYNC_ALARM_NAME } from 'src/page-activity-indicator/constants'
@@ -156,7 +161,10 @@ export function createBackgroundModules(options: {
     backendEnv: 'staging' | 'production'
     localStorageChangesManager: StorageChangesManager
     pdfUploadTokenService: PdfUploadTokenService
+    pdfUploads?: PdfUploadServiceInterface
     personalCloudBackend?: PersonalCloudBackend
+    /** For a backend which names devices its own way */
+    createDeviceId?: DeviceIdCreator
     personalCloudMediaBackend?: PersonalCloudMediaBackend
     contentSharingBackend?: ContentSharingBackendInterface
     fetchPageData: (fullPageUrl: string) => Promise<PageDataResult>
@@ -284,11 +292,13 @@ export function createBackgroundModules(options: {
 
     const reader = new ReaderBackground({ storageManager })
 
-    const pdfUploads = new PdfUploadService({
-        tokenService: options.pdfUploadTokenService,
-        dataUrlToBlob,
-        env: options.backendEnv,
-    })
+    const pdfUploads =
+        options.pdfUploads ??
+        new PdfUploadService({
+            tokenService: options.pdfUploadTokenService,
+            dataUrlToBlob,
+            env: options.backendEnv,
+        })
     const pdfBg = new PDFBackground({
         manifestVersion: options.manifestVersion,
         runtimeAPI: options.browserAPIs.runtime,
@@ -519,15 +529,17 @@ export function createBackgroundModules(options: {
     })
 
     const uaParser = new UAParser(options.userAgentString)
-    const createDeviceId = deviceIdCreatorFactory({
-        serverStorage: options.serverStorage.modules,
-        personalDeviceInfo: {
-            type: PersonalDeviceType.DesktopBrowser,
-            product: PersonalDeviceProduct.Extension,
-            browser: kebabCase(uaParser.getBrowser().name),
-            os: kebabCase(uaParser.getOS().name),
-        },
-    })
+    const createDeviceId =
+        options.createDeviceId ??
+        deviceIdCreatorFactory({
+            serverStorage: options.serverStorage.modules,
+            personalDeviceInfo: {
+                type: PersonalDeviceType.DesktopBrowser,
+                product: PersonalDeviceProduct.Extension,
+                browser: kebabCase(uaParser.getBrowser().name),
+                os: kebabCase(uaParser.getOS().name),
+            },
+        })
 
     const authChangesGenerator = authChangesGeneratorFactory({
         createDeviceId,
@@ -543,6 +555,7 @@ export function createBackgroundModules(options: {
         serverStorageManager: options.serverStorage.manager,
         webExtAPIs: options.browserAPIs,
         persistentStorageManager: options.persistentStorageManager,
+        onPageDeleted: (url) => pages.persistentStorage.deletePageContent(url),
         mediaBackend:
             options.personalCloudMediaBackend ??
             new NullPersonalCloudMediaBackend(),
@@ -731,8 +744,13 @@ export async function setupBackgroundModules(
             alarmDefinition: {
                 periodInMinutes: 20,
             } as unknown as typeof chrome.alarms,
+            // TODO(backend): followed spaces need the new backend and a memex.social
+            // replacement. Then point this check at it and turn it back on; they are
+            // not uploaded either (see NOT_UPLOADED in memex-common/ts/sync-server/records.ts)
             job: () =>
-                backgroundModules.pageActivityIndicator.syncFollowedListEntriesWithNewActivity(),
+                MEMEX_SERVERS_AVAILABLE
+                    ? backgroundModules.pageActivityIndicator.syncFollowedListEntriesWithNewActivity()
+                    : Promise.resolve(),
         },
         [AUTOMATED_BACKUP_ALARM_NAME]: {
             alarmDefinition: null, // Dynamically scheduled in the backups module

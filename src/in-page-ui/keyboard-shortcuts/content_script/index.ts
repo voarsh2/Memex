@@ -139,12 +139,16 @@ function getShortcutHandlers({
             inPageUI.hideTooltip()
         },
         createAnnotation: async () => {
+            // Taken now: the tooltip can take a while to load
+            const selection = cloneSelectionAsPseudoObject(
+                window.getSelection(),
+            )
             const isToolTipEnabled = inPageUI.componentsShown.tooltip
 
             if (!isToolTipEnabled) {
                 await inPageUI.toggleTooltip()
             }
-            if (userSelectedText()) {
+            if (selection.toString().length) {
                 let executed = false
                 while (!executed) {
                     try {
@@ -152,9 +156,7 @@ function getShortcutHandlers({
                             'tooltipAction',
                             {
                                 annotationCacheId: null,
-                                selection: cloneSelectionAsPseudoObject(
-                                    window.getSelection(),
-                                ),
+                                selection,
                                 openForSpaces: false,
                             },
                             (success) => {
@@ -171,6 +173,10 @@ function getShortcutHandlers({
         },
         addToCollection: async () => {
             if (userSelectedText()) {
+                // Taken now: the tooltip can take a while to load
+                const selection = cloneSelectionAsPseudoObject(
+                    window.getSelection(),
+                )
                 const isToolTipEnabled = inPageUI.componentsShown.tooltip
                 if (!isToolTipEnabled) {
                     await inPageUI.toggleTooltip()
@@ -182,9 +188,7 @@ function getShortcutHandlers({
                             'tooltipAction',
                             {
                                 annotationCacheId: null,
-                                selection: cloneSelectionAsPseudoObject(
-                                    window.getSelection(),
-                                ),
+                                selection,
                                 openForSpaces: true,
                             },
                             (success) => {

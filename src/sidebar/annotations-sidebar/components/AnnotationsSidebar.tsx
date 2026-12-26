@@ -1,3 +1,4 @@
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import { MEMEX_IS_FREE } from '@worldbrain/memex-common/ts/subscriptions/constants'
 import * as React from 'react'
 
@@ -264,6 +265,7 @@ export interface AnnotationsSidebarProps extends SidebarContainerState {
         sharedListReference: SharedListReference,
     ) => RepliesProps['getReplyEditProps']
     imageSupport: ImageSupportInterface<'caller'>
+    pageVersions?: PageVersionsRemoteInterface
     bgScriptBG: RemoteBGScriptInterface<'caller'>
     fetchLocalHTML: boolean
     changeFetchLocalHTML: (value) => void
@@ -1018,6 +1020,8 @@ export class AnnotationsSidebar extends React.Component<
                         order={i}
                     >
                         <AnnotationEditable
+                            pageVersions={this.props.pageVersions}
+                            pageVersionId={annotation.pageVersionId}
                             imageSupport={this.props.imageSupport}
                             creatorId={annotation.creator?.id}
                             currentUserId={this.props.currentUser?.id}
@@ -2510,6 +2514,7 @@ export class AnnotationsSidebar extends React.Component<
                                 'highlightCard',
                             )}
                             onGoToAnnotation={footerDeps.onGoToAnnotation}
+                            pageVersionId={annot.pageVersionId}
                             annotationEditDependencies={this.props.bindAnnotationEditProps(
                                 annot,
                                 'annotations-tab',

@@ -42,6 +42,7 @@ import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-shar
 import checkBrowser from 'src/util/check-browser'
 import { ensureDataLossFlagSet } from './db-data-loss-check'
 import { checkForUpdates } from './memex-update-check'
+import { MEMEX_SERVERS_AVAILABLE } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 
 interface Dependencies {
     localExtSettingStore: BrowserSettingsStore<LocalExtensionSettings>
@@ -102,14 +103,12 @@ class BackgroundScript {
             : 'https://us-central1-worldbrain-staging.cloudfunctions.net/uninstall'
     }
 
-    // TODO(backend): outside Firefox and development builds this opens
-    // memex.social/auth. Point it at the new backend's sign-in once it exists.
     private async runOnboarding() {
         const browserName = checkBrowser()
         const isFirefox = browserName === 'firefox'
         const isStaging = process.env.NODE_ENV === 'development'
 
-        if (isFirefox || isStaging) {
+        if (isFirefox || isStaging || !MEMEX_SERVERS_AVAILABLE) {
             await this.deps.tabsAPI.create({
                 url: `${OVERVIEW_URL}?${ONBOARDING_QUERY_PARAMS.NEW_USER}`,
             })
@@ -329,6 +328,9 @@ class BackgroundScript {
      * https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/runtime/setUninstallURL
      */
     private setupUninstallURL() {
+        if (!MEMEX_SERVERS_AVAILABLE) {
+            return
+        }
         this.deps.runtimeAPI.setUninstallURL(this.defaultUninstallURL)
         setTimeout(async () => {
             const userId = await generateUserId({

@@ -149,6 +149,7 @@ export default class RibbonContainer extends StatefulUIElement<
     render() {
         return (
             <Ribbon
+                pageVersions={this.props.pageVersions}
                 currentUser={this.state.currentUser}
                 getRootElement={this.props.getRootElement}
                 setWriteError={() =>
@@ -163,6 +164,7 @@ export default class RibbonContainer extends StatefulUIElement<
                 contentSharingBG={this.props.contentSharing}
                 analyticsBG={this.props.analyticsBG}
                 annotationsCache={this.props.annotationsCache}
+                normalizedPageUrl={this.normalizedPageUrl}
                 bgScriptBG={this.props.bgScriptBG}
                 spacesBG={this.props.customLists}
                 authBG={this.props.authBG}

@@ -1,4 +1,7 @@
+import { pageVersions } from 'src/util/remote-functions-background'
+import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import React, { PureComponent, createRef } from 'react'
+import ResultSavedCopyButton from 'src/page-versions/ResultSavedCopyButton'
 import styled, { css } from 'styled-components'
 import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
 import ItemBoxBottom, {
@@ -904,6 +907,20 @@ export default class PageResultView extends PureComponent<Props> {
         )
     }
 
+    private renderSavedCopyButton() {
+        // PDFs are not copied: the file itself is kept
+        if (isMemexPageAPdf({ url: this.fullUrl })) {
+            return null
+        }
+        return (
+            <ResultSavedCopyButton
+                url={this.fullUrl}
+                pageVersions={pageVersions}
+                getRootElement={this.props.getRootElement}
+            />
+        )
+    }
+
     private renderEditButton() {
         return (
             <TooltipBox
@@ -1016,6 +1033,7 @@ export default class PageResultView extends PureComponent<Props> {
                             <PageActionBox inPageMode={this.props.inPageMode}>
                                 {this.props.hoverState != null && (
                                     <ExtraButtonsActionBar>
+                                        {this.renderSavedCopyButton()}
                                         {this.renderEditButton()}
                                         {this.renderVideoResizeButton()}
                                         {this.renderDeleteButton()}

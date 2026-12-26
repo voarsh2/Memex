@@ -1,3 +1,4 @@
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import type { HighlightRendererInterface } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/types'
 import type { BookmarksInterface } from 'src/bookmarks/background/types'
 import type { RemoteCollectionsInterface } from 'src/custom-lists/background/types'
@@ -44,6 +45,7 @@ export interface RibbonContainerDependencies {
     >
     currentUser?: UserReference
     getRootElement: () => HTMLElement
+    pageVersions?: PageVersionsRemoteInterface
     openPDFinViewer: (url: string) => Promise<boolean>
     events: AnnotationsSidebarInPageEventEmitter
     browserAPIs: typeof chrome

@@ -44,6 +44,8 @@ export interface Annotation {
     isSocialPost?: boolean
     isBulkShareProtected?: boolean
     userId?: string
+    /** The stored copy of the page this was made on */
+    pageVersionId?: string
 }
 
 export interface NewAnnotationOptions {

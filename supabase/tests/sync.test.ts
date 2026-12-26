@@ -17,6 +17,8 @@ let admin: Client
 async function connect(): Promise<Client> {
     const client = new Client({ connectionString: url })
     await client.connect()
+    // A forwarded port may not pass the close on, leaving the server to hold it
+    await client.query("set idle_session_timeout = '2min'")
     clients.push(client)
     return client
 }
@@ -255,5 +257,94 @@ describe('push and pull', () => {
         await first.db.query('commit')
         await pending
         expect((await first.pull()).map((r) => r.key)).toEqual(['a', 'b'])
+    })
+})
+
+describe('page text', () => {
+    const texts = (db: Client, list: object[]) =>
+        db.query('select sync_push_texts($1)', [JSON.stringify(list)])
+    const stored = async (db: Client) =>
+        (await db.query('select page_url, text from page_texts')).rows
+
+    it('is kept per person, and never replaced with nothing', async () => {
+        const alice = await setup()
+        const bob = await setup()
+        await texts(alice.db, [{ url: 'a', text: 'first' }])
+        await texts(alice.db, [{ url: 'a', text: 'second' }])
+        await texts(alice.db, [{ url: 'a', text: '' }, { url: 'a' }])
+
+        expect(await stored(alice.db)).toEqual([
+            { page_url: 'a', text: 'second' },
+        ])
+        expect(await stored(bob.db)).toEqual([])
+        await expect(alice.db.query('delete from page_texts')).rejects.toThrow(
+            'permission denied',
+        )
+        const anon = await signIn(null)
+        await expect(texts(anon, [])).rejects.toThrow('permission denied')
+    })
+
+    it('can be downloaded only by its owner', async () => {
+        const alice = await setup()
+        const bob = await setup()
+        await texts(alice.db, [{ url: 'a', text: 'mine' }])
+        const wanted = async (db: Client) =>
+            (
+                await db.query('select * from sync_page_texts($1)', [
+                    JSON.stringify(['a', 'missing']),
+                ])
+            ).rows
+
+        expect(await wanted(alice.db)).toEqual([
+            { page_url: 'a', text: 'mine' },
+        ])
+        expect(await wanted(bob.db)).toEqual([])
+        await expect(wanted(await signIn(null))).rejects.toThrow(
+            'permission denied',
+        )
+    })
+
+    it('goes when its page is deleted', async () => {
+        const { db, push } = await setup()
+        await push([put(1, 'pages', 'a', { url: 'a' })])
+        await texts(db, [
+            { url: 'a', text: 'gone' },
+            { url: 'b', text: 'stays' },
+        ])
+        await push([del(2, 'pages', 'a')])
+        expect(await stored(db)).toEqual([{ page_url: 'b', text: 'stays' }])
+    })
+})
+
+describe('stored files', () => {
+    it('can be used only by their owner', async () => {
+        const alice = await setup()
+        const bob = await setup()
+        const mine = (await alice.db.query('select auth.uid()::text as id'))
+            .rows[0].id
+        const add = (db: Client, name: string) =>
+            db.query(
+                "insert into storage.objects (bucket_id, name) values ('media', $1)",
+                [name],
+            )
+        const visible = async (db: Client) =>
+            (
+                await db.query(
+                    "select name from storage.objects where bucket_id = 'media'",
+                )
+            ).rows.map((row) => row.name)
+
+        // Undone afterwards, as files cannot be deleted through SQL
+        await alice.db.query('begin')
+        try {
+            await add(alice.db, `${mine}/htmlBody/a`)
+            expect(await visible(alice.db)).toEqual([`${mine}/htmlBody/a`])
+        } finally {
+            await alice.db.query('rollback')
+        }
+        await expect(add(bob.db, `${mine}/htmlBody/b`)).rejects.toThrow(
+            'row-level security',
+        )
+        expect(await visible(bob.db)).toEqual([])
     })
 })

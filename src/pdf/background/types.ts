@@ -7,4 +7,5 @@ export interface PDFRemoteInterface {
         | { status: 'available'; url: string }
         | { status: 'unavailable'; capability: 'pdf-storage' }
     >
+    getStoredCopyUrl(fileUrl: string): Promise<string | null>
 }

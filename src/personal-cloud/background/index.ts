@@ -19,6 +19,7 @@ import {
     PersonalCloudDeviceId,
     PersonalCloudMediaBackend,
     PersonalCloudListTreeMoveUpdate,
+    PersonalCloudUpdatePush,
     PersonalCloudListTreeDeleteUpdate,
 } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
 import { COLLECTION_NAMES as LIST_COLL_NAMES } from '@worldbrain/memex-common/ts/storage/modules/lists/constants'
@@ -29,6 +30,7 @@ import {
     LocalPersonalCloudSettings,
     PersonalCloudRemoteInterface,
     PersonalCloudStats,
+    RecordsOnlyBackend,
 } from './types'
 import {
     PERSONAL_CLOUD_ACTION_RETRY_INTERVAL,
@@ -47,6 +49,8 @@ import type { RemoteEventEmitter } from '../../util/webextensionRPC'
 import type { LocalExtensionSettings } from 'src/background-script/types'
 import type { SyncSettingsStore } from 'src/sync-settings/util'
 import { CLOUD_SYNC_RETRY_UL_ALARM_NAME } from './constants'
+import { primaryKey } from '@worldbrain/memex-common/ts/sync-server/records'
+import { queueExistingData } from '../storage/migration-preparation'
 import type { AuthChange } from '@worldbrain/memex-common/ts/authentication/types'
 import { LIST_TREE_OPERATION_ALIASES } from '@worldbrain/memex-common/ts/content-sharing/storage/list-tree-middleware'
 import { keepWorkerAlive } from 'src/util/service-worker-utils'
@@ -59,6 +63,7 @@ export interface PersonalCloudBackgroundOptions {
     storageManager: StorageManager
     syncSettingsStore: SyncSettingsStore<'dashboard'>
     persistentStorageManager: StorageManager
+    onPageDeleted?: (normalizedUrl: string) => Promise<void>
     remoteEventEmitter: RemoteEventEmitter<'personalCloud'>
     getUserId(): Promise<string | number | null>
     authChanges(): AsyncIterableIterator<AuthChange>
@@ -73,10 +78,17 @@ export interface PersonalCloudBackgroundOptions {
     serverStorageManager: StorageManager
 }
 
+/** Which field of a collection holds the ID of its space, if not `listId` */
+const LIST_ID_FIELDS: { [collection: string]: string } = {
+    customLists: 'id',
+    sharedListMetadata: 'localId',
+}
+
 export class PersonalCloudBackground {
     currentSchemaVersion?: Date
     actionQueue: ActionQueue<PersonalCloudAction>
     pendingActionsExecuting: Promise<void>
+    firstUpload?: Promise<void>
     authChangesObserved: Promise<void>
     changesIntegrating: Promise<void>
     pushMutex = new AsyncMutex()
@@ -146,12 +158,10 @@ export class PersonalCloudBackground {
             })
             await this.options.settingStore.set('lastSyncUpload', Date.now())
         })
-        // this.options.backend.events.on('incomingChangesPending', (event) => {
-        //     this._modifyStats({
-        //         pendingDownloads:
-        //             this.stats.pendingDownloads + event.changeCountDelta,
-        //     })
-        // })
+        this.options.backend.events.on('incomingChangesPending', () => {
+            // Asked rather than added up, so it can't drift or count twice
+            this.countPendingSyncDownloads().catch(console.error)
+        })
         this.options.backend.events.on('incomingChangesProcessed', (event) => {
             const pendingDownloads = this.stats.pendingDownloads - event.count
             this._modifyStats({
@@ -167,14 +177,15 @@ export class PersonalCloudBackground {
             const pendingDownloads =
                 await this.options.backend.countPendingUpdates({})
 
-            this.stats.pendingDownloads = pendingDownloads ?? 0
-
-            const pendingStats = pendingDownloads
-            return pendingStats
+            this._modifyStats({ pendingDownloads: pendingDownloads ?? 0 })
+            return pendingDownloads
         }
 
     invokeSyncDownload = async () => {
         this.options.backend.triggerSyncContinuation()
+        // The sync menu blanks its counts when asking, and would otherwise
+        // spin until something happened to change them
+        this._modifyStats({})
     }
 
     async setup() {
@@ -236,6 +247,28 @@ export class PersonalCloudBackground {
         }
         if (!this.changesIntegrating) {
             this.changesIntegrating = this.integrateContinuously()
+        }
+        // Not awaited, as it talks to the server
+        if (userId != null) {
+            this.firstUpload ??= this.uploadExistingIfNeeded().finally(
+                () => (this.firstUpload = undefined),
+            )
+        }
+    }
+
+    /**
+     * A user's own server starts empty, or may have been reset: it is then sent
+     * everything. Runs again at the next start if interrupted.
+     */
+    private async uploadExistingIfNeeded() {
+        const backend = this.recordsOnlyBackend
+        try {
+            if (await backend?.needsFirstUpload()) {
+                await this.uploadExistingData()
+                await backend.markFirstUploadQueued()
+            }
+        } catch (err) {
+            console.error('Could not queue the first upload', err)
         }
     }
 
@@ -351,10 +384,13 @@ export class PersonalCloudBackground {
     async integrateUpdates(updates: PersonalCloudUpdateBatch) {
         this.options.remoteEventEmitter.emit('downloadStarted')
         const { releaseMutex } = await this.pullMutex.lock()
-        for (const update of updates) {
-            await this.integrateUpdate(update)
+        try {
+            for (const update of updates) {
+                await this.integrateUpdate(update)
+            }
+        } finally {
+            releaseMutex()
         }
-        releaseMutex()
         this.options.remoteEventEmitter.emit('downloadStopped')
     }
 
@@ -405,6 +441,10 @@ export class PersonalCloudBackground {
                 update.collection,
                 update.where,
             )
+            // Deleted on another device
+            if (update.collection === 'pages' && update.where.url) {
+                await this.options.onPageDeleted?.(update.where.url as string)
+            }
         } else if (update.type === PersonalCloudUpdateType.ListTreeMove) {
             // Skip op if lists don't exist (most likely been deleted)
             if (
@@ -482,6 +522,101 @@ export class PersonalCloudBackground {
         this._debugLog('waitForSync done')
     }
 
+    private get recordsOnlyBackend(): RecordsOnlyBackend | null {
+        const backend = this.options.backend as Partial<RecordsOnlyBackend>
+        return backend.storesRecordsOnly
+            ? (backend as RecordsOnlyBackend)
+            : null
+    }
+
+    /**
+     * Space tree moves and deletions write past the storage middleware and are
+     * sent as tree operations. A backend which only stores records asks for the
+     * changed records too, found by comparing them before and after.
+     */
+    async captureListTreeWrite(params: {
+        listIds: number[]
+        collections: string[]
+        write: () => Promise<void>
+    }) {
+        if (this.deviceId == null || !this.recordsOnlyBackend) {
+            return params.write()
+        }
+        const { storageManager } = this.options
+        const find = async () => {
+            const found = new Map<string, { collection: string; where: any }>()
+            for (const collection of params.collections) {
+                const field = LIST_ID_FIELDS[collection] ?? 'listId'
+                const { fields } = primaryKey(
+                    storageManager.registry,
+                    collection,
+                )
+                const objects = await storageManager
+                    .collection(collection)
+                    .findObjects<any>({ [field]: { $in: params.listIds } })
+                for (const object of objects) {
+                    const where = Object.fromEntries(
+                        fields.map((pk) => [pk, object[pk]]),
+                    )
+                    found.set(collection + JSON.stringify(where), {
+                        collection,
+                        where,
+                    })
+                }
+            }
+            return found
+        }
+
+        const before = await find()
+        await params.write()
+        const after = await find()
+
+        const updates: PersonalCloudUpdatePush[] = []
+        for (const [id, { collection, where }] of before) {
+            if (!after.has(id)) {
+                updates.push(this.deleteOf(collection, where))
+            }
+        }
+        for (const { collection, where } of after.values()) {
+            const object = await storageManager
+                .collection(collection)
+                .findOneObject<any>(where)
+            updates.push(this.overwriteOf(collection, object))
+        }
+        await this.queuePush(updates)
+    }
+
+    private async queuePush(updates: PersonalCloudUpdatePush[]) {
+        await this.actionQueue.scheduleAction(
+            { type: PersonalCloudActionType.PushObject, updates },
+            { queueInteraction: 'queue-and-return' },
+        )
+    }
+
+    private deleteOf(collection: string, where: any): PersonalCloudUpdatePush {
+        return {
+            type: PersonalCloudUpdateType.Delete,
+            schemaVersion: this.currentSchemaVersion!,
+            deviceId: this.deviceId,
+            collection,
+            where,
+        }
+    }
+
+    /** `object` must be read fresh, as search terms and files are stripped */
+    private overwriteOf(
+        collection: string,
+        object: any,
+    ): PersonalCloudUpdatePush {
+        return {
+            type: PersonalCloudUpdateType.Overwrite,
+            schemaVersion: this.currentSchemaVersion!,
+            deviceId: this.deviceId,
+            collection,
+            object: this.preprocessObjectForPush({ collection, object }),
+        }
+    }
+
     async handleListTreeStorageChange(
         update:
             | PersonalCloudListTreeMoveUpdate
@@ -520,24 +655,7 @@ export class PersonalCloudBackground {
                     // we got the change to look at it, so just ignore the create
                     continue
                 }
-                await this.actionQueue.scheduleAction(
-                    {
-                        type: PersonalCloudActionType.PushObject,
-                        updates: [
-                            {
-                                type: PersonalCloudUpdateType.Overwrite,
-                                schemaVersion: this.currentSchemaVersion!,
-                                deviceId: this.deviceId,
-                                collection,
-                                object: this.preprocessObjectForPush({
-                                    collection,
-                                    object,
-                                }),
-                            },
-                        ],
-                    },
-                    { queueInteraction: 'queue-and-return' },
-                )
+                await this.queuePush([this.overwriteOf(collection, object)])
             } else if (change.type === 'modify') {
                 const objects = await Promise.all(
                     change.pks.map((pk) =>
@@ -548,20 +666,16 @@ export class PersonalCloudBackground {
                         ),
                     ),
                 )
-                await this.actionQueue.scheduleAction(
-                    {
-                        type: PersonalCloudActionType.PushObject,
-                        updates: objects
-                            .filter((object) => !!object)
-                            .map((object) => ({
-                                type: PersonalCloudUpdateType.Overwrite,
-                                schemaVersion: this.currentSchemaVersion!,
-                                deviceId: this.deviceId,
-                                collection,
-                                object,
-                            })),
-                    },
-                    { queueInteraction: 'queue-and-return' },
+                await this.queuePush(
+                    objects
+                        .filter((object) => !!object)
+                        .map((object) => ({
+                            type: PersonalCloudUpdateType.Overwrite,
+                            schemaVersion: this.currentSchemaVersion!,
+                            deviceId: this.deviceId,
+                            collection,
+                            object,
+                        })),
                 )
             } else if (change.type === 'delete') {
                 const wheres = await Promise.all(
@@ -573,23 +687,27 @@ export class PersonalCloudBackground {
                         ),
                     ),
                 )
-                await this.actionQueue.scheduleAction(
-                    {
-                        type: PersonalCloudActionType.PushObject,
-                        updates: wheres.map((where) => ({
-                            type: PersonalCloudUpdateType.Delete,
-                            schemaVersion: this.currentSchemaVersion!,
-                            deviceId: this.deviceId,
-                            collection,
-                            where,
-                        })),
-                    },
-                    { queueInteraction: 'queue-and-return' },
+                await this.queuePush(
+                    wheres.map((where) => this.deleteOf(collection, where)),
                 )
             }
         }
 
         releaseMutex()
+    }
+
+    /** Queues every existing record, for an account which has none of them */
+    async uploadExistingData() {
+        await queueExistingData({
+            db: this.dexie,
+            chunkSize: 100,
+            // Queued deletions must still be sent
+            resetQueue: async () => {},
+            queueObjs: ({ collection, objs }) =>
+                this.queuePush(
+                    objs.map((object) => this.overwriteOf(collection, object)),
+                ),
+        })()
     }
 
     preprocessObjectForPush({

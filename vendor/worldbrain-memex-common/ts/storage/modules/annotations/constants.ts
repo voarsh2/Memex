@@ -9,7 +9,7 @@ export const COLLECTION_NAMES = {
 
 export const COLLECTION_DEFINITIONS: StorageModuleCollections = {
     [COLLECTION_NAMES.annotation]: {
-        version: STORAGE_VERSIONS[33].version,
+        version: STORAGE_VERSIONS[41].version,
         fields: {
             pageTitle: { type: 'text', optional: true },
             pageUrl: { type: 'string' },
@@ -20,6 +20,8 @@ export const COLLECTION_DEFINITIONS: StorageModuleCollections = {
             createdWhen: { type: 'datetime' },
             lastEdited: { type: 'datetime' },
             url: { type: 'string' },
+            // The copy of the page this was made on
+            pageVersionId: { type: 'string', optional: true },
         },
         indices: [
             { field: 'url', pk: true },
@@ -72,6 +74,30 @@ export const COLLECTION_DEFINITIONS: StorageModuleCollections = {
                     { field: 'createdWhen' },
                     { field: 'lastEdited' },
                     { field: 'comment' },
+                ],
+            },
+            {
+                version: STORAGE_VERSIONS[33].version,
+                fields: {
+                    pageTitle: { type: 'text', optional: true },
+                    pageUrl: { type: 'string' },
+                    body: { type: 'text', optional: true },
+                    comment: { type: 'text', optional: true },
+                    selector: { type: 'json', optional: true },
+                    color: { type: 'string', optional: true },
+                    createdWhen: { type: 'datetime' },
+                    lastEdited: { type: 'datetime' },
+                    url: { type: 'string' },
+                },
+                indices: [
+                    { field: 'url', pk: true },
+                    { field: 'pageUrl' },
+                    { field: 'pageTitle' },
+                    { field: 'body' },
+                    { field: 'createdWhen' },
+                    { field: 'lastEdited' },
+                    { field: 'comment' },
+                    { field: 'color' },
                 ],
             },
         ],

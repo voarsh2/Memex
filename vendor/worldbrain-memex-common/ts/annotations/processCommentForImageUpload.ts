@@ -2,7 +2,7 @@
 // inside the note. Turning this on replaces them with their cloud ID.
 // TODO(backend): keep the local copy AND upload, rather than swapping the
 //  picture for a cloud ID that leaves nothing on this machine.
-const IMAGE_UPLOADS_ENABLED: boolean = false
+export const IMAGE_UPLOADS_ENABLED: boolean = false
 
 export function processCommentForImageUpload(
     comment,

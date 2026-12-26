@@ -135,6 +135,14 @@ export default class AnnotationStorage extends StorageModule {
                 collection: AnnotationStorage.ANNOTS_COLL,
                 operation: 'createObject',
             },
+            setAnnotationPageVersion: {
+                collection: AnnotationStorage.ANNOTS_COLL,
+                operation: 'updateObject',
+                args: [
+                    { url: '$url:pk' },
+                    { pageVersionId: '$pageVersionId:string' },
+                ],
+            },
             editAnnotation: {
                 collection: AnnotationStorage.ANNOTS_COLL,
                 operation: 'updateObject',
@@ -607,6 +615,14 @@ export default class AnnotationStorage extends StorageModule {
                 return true
             }
         }
+    }
+
+    /** The copy of the page a note was made on */
+    async setPageVersion(url: string, pageVersionId: string) {
+        return this.operation('setAnnotationPageVersion', {
+            url,
+            pageVersionId,
+        })
     }
 
     async editAnnotation(

@@ -1,5 +1,6 @@
 import * as React from 'react'
 import AccountInfo from 'src/authentication/components/AccountInfo'
+import AccountSwitch from 'src/authentication/components/AccountSwitch'
 import AuthDialog from 'src/authentication/components/AuthDialog'
 import styled from 'styled-components'
 import type { State, Event, Dependencies } from './types'
@@ -92,16 +93,8 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
     }
 
     render() {
-        return (this.state.loadState === 'running' ||
-            this.state.currentUser == null) &&
-            !(this.state.isStagingEnv || this.state.isFirefox) ? (
+        return this.state.loadState === 'running' ? (
             <LoadingContainer>
-                {this.state.currentUser === null && (
-                    <InfoText>
-                        Login via the page that opens or reload this page to get
-                        there again
-                    </InfoText>
-                )}
                 <LoadingIndicator size={50} />
             </LoadingContainer>
         ) : (
@@ -128,16 +121,19 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                             </SettingSection>
                         </div>
                     ) : (
-                        <AccountInfo
-                            setAuthMode={(mode) => {
-                                this.processEvent('setAuthDialogMode', {
-                                    mode: mode,
-                                })
-                            }}
-                            getRootElement={this.props.getRootElement}
-                            bgScriptBG={this.props.bgScriptBG}
-                            browserAPIs={chrome as typeof chrome}
-                        />
+                        <>
+                            <AccountSwitch />
+                            <AccountInfo
+                                setAuthMode={(mode) => {
+                                    this.processEvent('setAuthDialogMode', {
+                                        mode: mode,
+                                    })
+                                }}
+                                getRootElement={this.props.getRootElement}
+                                bgScriptBG={this.props.bgScriptBG}
+                                browserAPIs={chrome as typeof chrome}
+                            />
+                        </>
                     )}
                 </>
             )
@@ -173,10 +169,4 @@ const SectionTitle = styled.div`
     font-size: 24px;
     font-weight: bold;
     margin-bottom: 10px;
-`
-
-const InfoText = styled.div`
-    color: ${(props) => props.theme.colors.greyScale5};
-    font-size: 16px;
-    font-weight: 300;
 `

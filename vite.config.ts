@@ -10,6 +10,9 @@ import packageJson from './package.json'
 
 // Chrome refuses to load an extension script containing Unicode noncharacters
 // such as U+FFFF ("It isn't UTF-8 encoded"), which minifiers write out raw
+/** Set to build elsewhere than the folder a browser may have loaded */
+const OUT_DIR = process.env.EXT_OUT_DIR ?? 'extension'
+
 const esbuild = { charset: 'ascii' as const }
 
 export default defineConfig(async ({ command, mode: viteMode }) => {
@@ -27,6 +30,7 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
         background: './src/background-mv3.ts',
         popup: './src/popup/index.tsx',
         options: './src/options/options.tsx',
+        snapshot: './snapshot.html',
     }
 
     const contentScripts = [
@@ -313,7 +317,7 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
                         esbuild,
                         build: {
                             emptyOutDir: false,
-                            outDir: 'extension',
+                            outDir: OUT_DIR,
                             lib: {
                                 entry: script.entry,
                                 name: script.name,
@@ -339,7 +343,7 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
 
             const outManifestPath = resolve(
                 __dirname,
-                'extension/manifest.json',
+                `${OUT_DIR}/manifest.json`,
             )
             if (fs.existsSync(outManifestPath)) {
                 const outManifest = JSON.parse(
@@ -413,7 +417,7 @@ export default defineConfig(async ({ command, mode: viteMode }) => {
             target: 'es2022',
             sourcemap: true,
             cssCodeSplit: true,
-            outDir: 'extension',
+            outDir: OUT_DIR,
             emptyOutDir: true,
             rollupOptions: {
                 input: inputEntries,

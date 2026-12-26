@@ -132,7 +132,11 @@ export default class BookmarksBackground {
 
     delPageBookmark = async ({ url }: { url: string }) => {
         await this.storage.delBookmark({ url })
-        await this.options.pages.storage.deletePageIfOrphaned(url)
+        if (await this.options.pages.storage.deletePageIfOrphaned(url)) {
+            await this.options.pages.persistentStorage.deletePageContent(
+                normalizeUrl(url),
+            )
+        }
     }
 
     addBookmark = this.addPageBookmark

@@ -1,4 +1,8 @@
 import { EventEmitter } from 'events'
+import {
+    capturePageSnapshot,
+    getPageLoadId,
+} from 'src/page-versions/content_script'
 import type { ContentIdentifier } from '@worldbrain/memex-common/ts/page-indexing/types'
 import {
     injectMemexExtDetectionEl,
@@ -40,6 +44,7 @@ import type { PageIndexingInterface } from 'src/page-indexing/background/types'
 import { copyToClipboard } from 'src/annotations/content_script/utils'
 import { getUnderlyingResourceUrl } from 'src/util/uri-utils'
 import {
+    pageVersions,
     bookmarks,
     copyPaster,
     subscription,
@@ -123,7 +128,6 @@ import {
 } from '@worldbrain/memex-common/ts/subscriptions/constants'
 import type { RemoteSearchInterface } from 'src/search/background/types'
 import * as anchoring from '@worldbrain/memex-common/ts/annotations'
-import type { TaskState } from 'ui-logic-core/ts/types'
 import debounce from 'lodash/debounce'
 import { updateNudgesCounter } from 'src/util/nudges-utils'
 import {
@@ -140,6 +144,8 @@ export async function main(
         loadRemotely?: boolean
         getContentFingerprints?: GetContentFingerprints
         htmlElToCanvasEl?: (el: HTMLElement) => Promise<HTMLCanvasElement>
+        /** For an extension page which talked to the background first */
+        isRpcSetUp?: boolean
     } = {},
 ) {
     const isRunningInFirefox = checkBrowser() === 'firefox'
@@ -148,21 +154,39 @@ export async function main(
     }
     params.loadRemotely = params.loadRemotely ?? true
 
-    setupRpcConnection({
-        browserAPIs: chrome,
-        sideName: 'content-script-global',
-        role: 'content',
-    })
+    // Requests are held until this script's functions are registered below, or
+    // one made while the page is still starting would find none and be dropped
+    const rpcManager = params.isRpcSetUp
+        ? null
+        : setupRpcConnection({
+              browserAPIs: chrome,
+              sideName: 'content-script-global',
+              role: 'content',
+              paused: true,
+          })
     // TODO: potential are for improvement, setup RPC earlier or later
 
     const isPdfViewerRunning = params.getContentFingerprints != null
     if (isPdfViewerRunning) {
         setupPdfViewerListeners({
-            onLoadError: () =>
-                bgScriptBG.openOverviewTab({
+            onLoadError: async () => {
+                const file = new URLSearchParams(location.search).get('file')
+                const stored =
+                    file &&
+                    (await runInBackground<PDFRemoteInterface>()
+                        .getStoredCopyUrl(file)
+                        .catch(() => null))
+                if (stored) {
+                    location.search = `?${new URLSearchParams({
+                        file: stored,
+                    })}`
+                    return
+                }
+                await bgScriptBG.openOverviewTab({
                     openInSameTab: true,
                     missingPdf: true,
-                }),
+                })
+            },
         })
     } else {
         injectMemexExtDetectionEl()
@@ -520,6 +544,14 @@ export async function main(
         (pageInfo.isPdf ? isPdfViewerRunning : true)
 
     // TODO: Type this
+    // Leaving the page is questioned only while a highlight is being written
+    let unsavedHighlights = 0
+    window.addEventListener('beforeunload', (e) => {
+        if (unsavedHighlights > 0) {
+            e.preventDefault()
+        }
+    })
+
     async function saveHighlight(
         shouldShare: boolean,
         shouldCopyShareLink: boolean,
@@ -545,6 +577,8 @@ export async function main(
             })
         }
 
+        unsavedHighlights++
+        const written = () => unsavedHighlights--
         try {
             const result = await highlightRenderer.saveAndRenderHighlight({
                 currentUser,
@@ -577,10 +611,13 @@ export async function main(
                 highlightColorSettings: await getHighlightColorSettings(),
             })
             const annotationId = result.annotationId
-            const createPromise = result.createPromise.catch(handleError)
+            const createPromise = result.createPromise
+                .catch(handleError)
+                .finally(written)
 
             return { annotationId, createPromise }
         } catch (err) {
+            written()
             await handleError(err)
             throw err
         }
@@ -591,15 +628,6 @@ export async function main(
             format: 'jpeg',
             quality: 100,
         })
-
-    let highlightCreateState: TaskState = 'pristine'
-    // Block nav away from current page while highlight being created
-    window.addEventListener('beforeunload', (e) => {
-        let shouldBlockUnload = highlightCreateState === 'running'
-        if (shouldBlockUnload) {
-            e.preventDefault()
-        }
-    })
 
     const annotationsFunctions = {
         // TODO: Simplify and move this logic away from here
@@ -613,7 +641,6 @@ export async function main(
                 color?: HighlightColor['id'],
                 preventHideTooltip?: boolean,
             ) => {
-                highlightCreateState = 'running'
                 let anchor: Anchor
                 let quote: string
 
@@ -628,7 +655,8 @@ export async function main(
                     anchor = { quote, descriptor }
                 }
 
-                if (selection.toString().trim() === '') {
+                // A box drawn on a PDF comes without a selection
+                if (!drawRectangle && selection.toString().trim() === '') {
                     return {
                         annotationId: null,
                         createPromise: Promise.resolve(),
@@ -646,7 +674,6 @@ export async function main(
                     sidebarEvents.emit('showPowerUpModal', {
                         limitReachedNotif: 'Bookmarks',
                     })
-                    highlightCreateState = 'error'
                     return
                 }
 
@@ -659,7 +686,6 @@ export async function main(
                     })
                     return
                 } else if (quote?.length === 0 && !drawRectangle) {
-                    highlightCreateState = 'success'
                     return
                 }
 
@@ -690,7 +716,6 @@ export async function main(
                         screenshotGrabResult == null ||
                         screenshotGrabResult.anchor == null
                     ) {
-                        highlightCreateState = 'success'
                         return
                     }
 
@@ -766,7 +791,6 @@ export async function main(
                     }
                 }
 
-                highlightCreateState = 'success'
                 return annotationId
             },
         // TODO: Simplify and move this logic away from here
@@ -780,10 +804,8 @@ export async function main(
                 commentText?: string,
                 color?: HighlightColor['id'],
             ) => {
-                highlightCreateState = 'running'
                 const selectionEmpty = !selection?.toString().length
                 if (selectionEmpty) {
-                    highlightCreateState = 'success'
                     return
                 }
 
@@ -808,7 +830,6 @@ export async function main(
                     sidebarEvents.emit('showPowerUpModal', {
                         limitReachedNotif: 'Bookmarks',
                     })
-                    highlightCreateState = 'error'
                     return
                 }
 
@@ -836,7 +857,6 @@ export async function main(
                         screenshotGrabResult == null ||
                         screenshotGrabResult.anchor == null
                     ) {
-                        highlightCreateState = 'success'
                         return
                     }
 
@@ -918,7 +938,6 @@ export async function main(
                         )
                     }
                 }
-                highlightCreateState = 'success'
             },
         askAI:
             () =>
@@ -1079,6 +1098,7 @@ export async function main(
                 authBG,
                 bgScriptBG,
                 searchBG: runInBackground(),
+                pageVersions,
                 analyticsBG,
                 pageActivityIndicatorBG,
                 activityIndicatorBG,
@@ -1159,6 +1179,7 @@ export async function main(
                 pageIndexingBG,
                 syncSettingsBG,
                 imageSupportBG,
+                pageVersions,
                 contentSharingBG,
                 contentConversationsBG,
                 contentSharingByTabsBG,
@@ -1321,6 +1342,8 @@ export async function main(
             return extractRawPageContent(doc, url)
         },
         confirmTabScriptLoaded: async () => {},
+        capturePageSnapshot,
+        getPageLoadId,
         showSidebar: inPageUI.showSidebar.bind(inPageUI),
         showRibbon: inPageUI.showRibbon.bind(inPageUI),
         testIfSidebarSetup: inPageUI.testIfSidebarSetup.bind(inPageUI),
@@ -1429,6 +1452,14 @@ export async function main(
                 { skipEventEmission: true },
             )
         },
+        setNotePageVersion: async ({ localId, pageVersionId }) => {
+            const note = Object.values(annotationsCache.annotations.byId).find(
+                (annotation) => annotation.localId === localId,
+            )
+            if (note) {
+                annotationsCache.updateAnnotation({ ...note, pageVersionId })
+            }
+        },
         removeListFromCache: async ({ localListId }) => {
             let list = annotationsCache.getListByLocalId(localListId)
             if (list != null) {
@@ -1441,6 +1472,8 @@ export async function main(
             }
         },
     })
+
+    rpcManager?.unpause()
 
     // 6. Setup other interactions with this page (things that always run)
     // setupScrollReporter()

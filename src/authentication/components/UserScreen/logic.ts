@@ -6,7 +6,6 @@ import {
 } from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 import type { Dependencies, State, Event } from './types'
 import { checkStripePlan } from '@worldbrain/memex-common/ts/subscriptions/storage'
-import checkBrowser from 'src/util/check-browser'
 
 type EventHandler<EventName extends keyof Event> = UIEventHandler<
     State,
@@ -47,8 +46,6 @@ export default class Logic extends UILogic<State, Event> {
         systemSelectMenuState: false,
         generateTokenDisplay: null,
         copyToClipBoardState: 'pristine',
-        isStagingEnv: false,
-        isFirefox: false,
     })
 
     async init() {
@@ -64,40 +61,9 @@ export default class Logic extends UILogic<State, Event> {
                     currentUser: { $set: user },
                 })
             } else {
-                this.emitMutation({
-                    loadState: { $set: 'running' },
-                    mode: { $set: 'signup' },
-                })
-
-                const browserName = checkBrowser()
-                const isFirefox = browserName === 'firefox'
-                const isStaging = process.env.NODE_ENV === 'development'
-
-                if (isStaging) {
-                    this.emitMutation({
-                        isStagingEnv: { $set: true },
-                    })
-                }
-                if (isFirefox) {
-                    this.emitMutation({
-                        isFirefox: { $set: true },
-                        loadState: { $set: 'success' },
-                    })
-                    return
-                }
-
-                if (!(isFirefox || isStaging)) {
-                    const env = process.env.NODE_ENV
-                    let memexSocialUrl: string
-                    if (env === 'production') {
-                        memexSocialUrl = 'https://memex.social/'
-                    } else {
-                        memexSocialUrl = 'https://staging.memex.social/'
-                    }
-                    await chrome.tabs.create({
-                        url: `${memexSocialUrl}auth`,
-                    })
-                }
+                // Accounts are on the user's own server, so there is no web
+                // page to sign in on: the form is shown here
+                this.emitMutation({ mode: { $set: 'signup' } })
             }
         })
     }

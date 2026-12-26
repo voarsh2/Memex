@@ -118,6 +118,14 @@ export class PageIndexingBackground {
             createInboxEntry: (normalizedPageUrl: string) => Promise<void>
             pkmSyncBG: PKMSyncBackgroundModule
             onPagePut?: PagePutHandler
+            /** Keeps the page in a tab as it looks now */
+            keepPageVersion?: (
+                tabId: number,
+                fullUrl: string,
+                highlightedText?: string,
+            ) => Promise<string | undefined>
+            /** The stored copy a tab is showing, if it shows one */
+            getViewedCopy?: (tabId: number) => Promise<string | null>
             getNow: () => number
             fetch: typeof fetch
         },
@@ -242,6 +250,67 @@ export class PageIndexingBackground {
             }
         }
 
+    /** The saved page which an address was seen to be redirected to from */
+    async findMovedPage(
+        normalizedUrl: string,
+    ): Promise<ContentIdentifier | null> {
+        // Saved in its own right: nothing else to stand in for
+        if (await this.storage.pageExists(normalizedUrl)) {
+            return null
+        }
+        const locators =
+            await this.storage.findLocatorsByLocation(normalizedUrl)
+        for (const locator of locators) {
+            const page = await this.storage.getPage(locator.normalizedUrl)
+            if (page) {
+                return {
+                    normalizedUrl: locator.normalizedUrl,
+                    fullUrl: page.fullUrl,
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * The server sent the browser from one address to another. If the first
+     * is a saved page, it has moved: remember the new address as also being it
+     */
+    async recordRedirect(fromUrl: string, toUrl: string) {
+        const to = new URL(toUrl)
+        // Where a site sends people it will not show the page to
+        if (
+            to.pathname === '/' ||
+            /log-?in|log_in|sign-?in|sign_in|signup|auth|sso|consent|session|captcha|404|not-?found/i.test(
+                to.hostname + to.pathname,
+            )
+        ) {
+            return
+        }
+        const from = normalizeUrl(fromUrl)
+        const location = normalizeUrl(toUrl)
+        const saved = (await this.findMovedPage(from))?.normalizedUrl ?? from
+        if (
+            saved === location ||
+            !(await this.storage.pageExists(saved)) ||
+            (await this.storage.pageExists(location)) ||
+            (await this.storage.findLocatorsByLocation(location)).length
+        ) {
+            return
+        }
+        await this.storage.createLocator({
+            normalizedUrl: saved,
+            location,
+            originalLocation: toUrl,
+            locationType: ContentLocatorType.Remote,
+            format: ContentLocatorFormat.HTML,
+            locationScheme: LocationSchemeType.NormalizedUrlV1,
+            primary: false,
+            valid: true,
+            version: this.options.getNow(),
+        })
+    }
+
     async initContentIdentifier(
         params: InitContentIdentifierParams,
     ): Promise<InitContentIdentifierReturns> {
@@ -261,8 +330,11 @@ export class PageIndexingBackground {
 
         if (!params.fingerprints.length) {
             // This is where regular, non-PDF pages leave
+            const identifier =
+                (await this.findMovedPage(regularNormalizedUrl)) ??
+                regularIdentifier
             resolvable?.resolve?.()
-            return regularIdentifier
+            return identifier
         }
 
         const pageContentInfo = await this.getContentInfoForPages()
@@ -474,9 +546,14 @@ export class PageIndexingBackground {
             .findObjects<PipelineRes>(query)
 
         return Promise.all(
-            pages.map((page) =>
-                new Page(this.options.storageManager, page).delete(),
-            ),
+            pages.map(async (page) => {
+                const result = await new Page(
+                    this.options.storageManager,
+                    page,
+                ).delete()
+                await this.persistentStorage.deletePageContent(page.url)
+                return result
+            }),
         ).catch(initErrHandler())
     }
 
@@ -635,12 +712,25 @@ export class PageIndexingBackground {
     indexPage = async (
         props: PageCreationProps,
         opts: PageCreationOpts = {},
-    ): Promise<{ fullUrl: string }> => {
+    ): Promise<{
+        fullUrl: string
+        /** Settles later: saving must not wait for the copy */
+        pageVersion?: Promise<string | undefined>
+    }> => {
         // PDF pages should always have their tab IDs set, so don't fetch them from the tabs API
         //   TODO: have PDF pages pass down their original URLs here, instead of the memex.cloud/ct/ ones,
         //     so we don't have to do this dance
 
         const isPdf = isMemexPageAPdf({ url: props.fullUrl })
+        // What is done on a stored copy belongs to it: nothing is to be read
+        // from that tab, and no new copy taken
+        const viewedCopy =
+            props.tabId != null
+                ? await this.options.getViewedCopy?.(props.tabId)
+                : null
+        if (viewedCopy) {
+            delete props.tabId
+        }
         if (!isPdf && !props.tabId) {
             const foundTabId = await this._findTabId(props.fullUrl)
             if (foundTabId) {
@@ -649,6 +739,17 @@ export class PageIndexingBackground {
                 delete props.tabId
             }
         }
+
+        // Saving or annotating what is on screen keeps a copy of it
+        const pageVersion = viewedCopy
+            ? Promise.resolve(viewedCopy)
+            : !isPdf && props.tabId != null && props.visitTime === '$now'
+              ? this.options.keepPageVersion?.(
+                    props.tabId,
+                    props.fullUrl,
+                    props.highlightedText,
+                )
+              : undefined
 
         let pageData = await (props.tabId != null
             ? this.processPageDataFromTab(props)
@@ -665,7 +766,18 @@ export class PageIndexingBackground {
                     this._getTime(props.visitTime),
                 )
             }
-            return { fullUrl: pageData.fullUrl }
+            // For a PDF whose file has not reached the server yet
+            await this.options.onPagePut?.({
+                identifier: {
+                    normalizedUrl: pageData.url,
+                    fullUrl: pageData.fullUrl,
+                },
+                isPdf: doesUrlPointToPdf(props.fullUrl),
+                isLocalPdf: false,
+                isNew: false,
+                tabId: props.tabId,
+            })
+            return { fullUrl: pageData.fullUrl, pageVersion }
         }
 
         // Override title with in-page CS derived title for telegram pages - TODO: Move this somewhere else
@@ -748,6 +860,7 @@ export class PageIndexingBackground {
         // Note that we're returning URLs as they could have changed in the case of PDFs
         return {
             fullUrl: pageData.fullUrl,
+            pageVersion,
         }
     }
 

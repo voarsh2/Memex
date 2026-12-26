@@ -135,6 +135,7 @@ export interface NoteData {
     lists: string[]
     comment?: string
     highlight?: string
+    pageVersionId?: string
     isEdited?: boolean
     displayTime: number
     createdWhen?: Date

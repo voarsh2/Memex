@@ -799,7 +799,7 @@ export class SidebarContainerLogic extends UILogic<
                 const premiumPlansData =
                     await this.options.storageAPI.local.get(COUNTER_STORAGE_KEY)
                 const premiumPlans =
-                    premiumPlansData[COUNTER_STORAGE_KEY].pU ?? {}
+                    premiumPlansData[COUNTER_STORAGE_KEY]?.pU ?? {}
                 const hasAIpowerup =
                     (premiumPlans.AIpowerup || premiumPlans.AIpowerupOwnKey) ??
                     false

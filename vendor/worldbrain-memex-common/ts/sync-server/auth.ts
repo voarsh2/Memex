@@ -1,0 +1,195 @@
+/**
+ * Accounts on the user's own Supabase, behind the interface the extension
+ * already uses for signing in, so that its sign-in and account screens work.
+ */
+import { EventEmitter } from 'events'
+import type TypedEventEmitter from 'typed-emitter'
+import type {
+    AuthenticatedUser,
+    AuthService,
+    AuthServiceEvents,
+    RegistrationResult,
+} from '../authentication/types'
+import type { ServerStateStore } from './store'
+import { checkServerUrl, ServerError, SupabaseClient } from './client'
+import type { ServerSession } from './client'
+
+export interface ServerAccess {
+    client: SupabaseClient
+    userId: string
+    token: string
+}
+
+const toUser = (session: ServerSession): AuthenticatedUser => ({
+    id: session.userId,
+    email: session.email,
+    displayName: null,
+    emailVerified: true,
+})
+
+export class SupabaseAuthService implements AuthService {
+    events = new EventEmitter() as TypedEventEmitter<AuthServiceEvents>
+    private refreshing: Promise<ServerSession> | null = null
+
+    constructor(
+        private deps: {
+            store: ServerStateStore
+            fetch?: typeof fetch
+            now?: () => number
+        },
+    ) {}
+
+    private now = () => this.deps.now?.() ?? Date.now()
+
+    private async client() {
+        const { server } = await this.deps.store.load()
+        if (!server) {
+            throw new Error('Set your sync server in Settings first')
+        }
+        return new SupabaseClient(server, this.deps.fetch, this.now)
+    }
+
+    /** Changing servers signs out, as accounts belong to one server */
+    async setServer(input: { url: string; key: string }) {
+        const server = {
+            url: checkServerUrl(input.url),
+            key: input.key.trim(),
+        }
+        const before = await this.deps.store.load()
+        const same =
+            before.server?.url === server.url &&
+            before.server?.key === server.key
+        if (same) {
+            return
+        }
+        await this.deps.store.update(() => ({ server }))
+        if (before.session) {
+            this.events.emit('changed', { user: null })
+        }
+    }
+
+    async getCurrentUser() {
+        const { session } = await this.deps.store.load()
+        return session ? toUser(session) : null
+    }
+
+    waitForAuthReady = async () => {}
+
+    /**
+     * Says who is signed in, as Firebase did each time the extension started.
+     * The sync engine and the account screens resume on hearing it
+     */
+    async announce() {
+        this.events.emit('changed', { user: await this.getCurrentUser() })
+    }
+
+    private async startSession(session: ServerSession) {
+        await this.deps.store.update(({ server }) => ({ server, session }))
+        const user = toUser(session)
+        this.events.emit('changed', { user })
+        this.events.emit('loginSuccess', { user })
+    }
+
+    async loginWithEmailAndPassword(email: string, password: string) {
+        const client = await this.client()
+        try {
+            await this.startSession(await client.signIn(email, password))
+        } catch (err) {
+            // The codes the sign-in screen has messages for
+            if (err.code === 'invalid_credentials') {
+                err.code = 'auth/wrong-password'
+            }
+            throw err
+        }
+    }
+
+    async registerWithEmailAndPassword(
+        email: string,
+        password: string,
+    ): Promise<{ result: RegistrationResult }> {
+        try {
+            const client = await this.client()
+            await this.startSession(await client.signUp(email, password))
+            return { result: { status: 'registered-and-authenticated' } }
+        } catch (err) {
+            const reasons = {
+                user_already_exists: 'email-exists' as const,
+                weak_password: 'weak-password' as const,
+                email_address_invalid: 'invalid-email' as const,
+            }
+            return {
+                result: {
+                    status: 'error',
+                    reason: reasons[err.code] ?? 'unknown',
+                    internalReason: err.message,
+                },
+            }
+        }
+    }
+
+    /** What is needed to talk to the server, or null when signed out */
+    async getAccess(): Promise<ServerAccess | null> {
+        const state = await this.deps.store.load()
+        if (!state.session) {
+            return null
+        }
+        const client = await this.client()
+        let session = state.session
+        if (session.expiresAt < this.now() + 60_000) {
+            // The server accepts a refresh token once, so share the request
+            this.refreshing ??= this.refresh(client, session).finally(
+                () => (this.refreshing = null),
+            )
+            session = await this.refreshing
+        }
+        return { client, userId: session.userId, token: session.accessToken }
+    }
+
+    private async refresh(client: SupabaseClient, session: ServerSession) {
+        try {
+            const next = await client.refresh(session)
+            await this.deps.store.update((state) => ({
+                ...state,
+                session: state.session && next,
+            }))
+            return next
+        } catch (err) {
+            // Refused rather than unreachable: the user has to sign in again
+            if (err instanceof ServerError && err.status < 500) {
+                await this.clearSession()
+            }
+            throw err
+        }
+    }
+
+    private async clearSession() {
+        await this.deps.store.update(({ server }) => ({ server }))
+        this.events.emit('changed', { user: null })
+    }
+
+    signOut() {
+        this.clearSession()
+    }
+
+    async resetPassword(email: string) {
+        await (await this.client()).resetPassword(email)
+    }
+
+    async getCurrentToken() {
+        return { token: (await this.getAccess())?.token ?? null }
+    }
+
+    refreshUserInfo = async () => {}
+
+    // Signing in to the memex.social web app: not offered by a sync server
+    generateLoginToken = async () => ({ token: '' })
+    getJWTTokenForFeatureBase = async () => ({ token: '' })
+
+    async loginWithToken(): Promise<void> {
+        throw new Error('Signing in with a token is not supported')
+    }
+
+    async loginWithProvider(): Promise<void> {
+        throw new Error('Signing in with another service is not supported')
+    }
+}

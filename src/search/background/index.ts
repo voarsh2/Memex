@@ -64,6 +64,7 @@ import { PDF_PAGE_URL_PREFIX } from '@worldbrain/memex-common/ts/page-indexing/c
 import { EVENT_PROVIDER_URLS } from '@worldbrain/memex-common/ts/constants'
 import { TWITTER_URLS } from '@worldbrain/memex-common/ts/twitter-integration/constants'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
+import { findWebLocator } from 'src/pdf/util'
 import type { captureException } from 'src/util/raven'
 
 /**
@@ -745,9 +746,7 @@ export default class SearchBackground {
         params.matchNotes = inComment
         params.matchHighlights = inHighlight
         params.phrases = phrases
-        params.terms = matchTermsFuzzyStartsWith
-            ? terms
-            : toIndexedTerms(terms)
+        params.terms = matchTermsFuzzyStartsWith ? terms : toIndexedTerms(terms)
         params.matchTermsFuzzyStartsWith = matchTermsFuzzyStartsWith
         return unifiedTermsSearch({
             ...params,
@@ -932,9 +931,12 @@ export default class SearchBackground {
             normalizeUrl(page.url),
         )
 
-        const mainLocator = pickBestLocator(locators, {
-            priority: ContentLocatorType.Remote,
-        })
+        // The file on the web comes before the copy kept of it
+        const mainLocator =
+            findWebLocator(locators) ??
+            pickBestLocator(locators, {
+                priority: ContentLocatorType.Remote,
+            })
 
         let document = mainLocator
 

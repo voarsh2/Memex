@@ -56,6 +56,8 @@ export interface PageCreationProps {
     allowScreenshot?: boolean
     visitTime?: number | '$now'
     skipUpdatePageCount?: boolean
+    /** The text of the highlight being saved, if that is why */
+    highlightedText?: string
     metaData?: {
         pageTitle?: string
     }

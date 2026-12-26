@@ -113,7 +113,11 @@ export class SharedInPageUIState implements SharedInPageUIInterface {
         eventName: keyof SharedInPageUIEvents,
         listener: (...args: any[]) => void,
     ) => {
-        if (eventName !== 'ribbonAction' && eventName !== 'sidebarAction') {
+        if (
+            eventName !== 'ribbonAction' &&
+            eventName !== 'sidebarAction' &&
+            eventName !== 'tooltipAction'
+        ) {
             return
         }
 
@@ -126,7 +130,8 @@ export class SharedInPageUIState implements SharedInPageUIInterface {
             this._pendingEvents[eventName].emittedWhen >
             Date.now() - 1000 * 5
         ) {
-            listener(this._pendingEvents[eventName] as any)
+            // The second argument acknowledges a tooltip action
+            listener(this._pendingEvents[eventName] as any, () => {})
         }
 
         delete this._pendingEvents[eventName]

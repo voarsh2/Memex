@@ -217,11 +217,22 @@ class TooltipContainer extends React.Component<Props, TooltipContainerState> {
 
                 // timeout is here to wait for showing the tooltip until the position is calculated, removing ugly glitches
 
+                // A click on a highlight leaves no selection to position from,
+                // and without a position the wait below runs to its end
+                const byHighlight =
+                    annotationIdInput &&
+                    this.state.position == null &&
+                    this.positionByHighlight(annotationIdInput)
+                if (byHighlight) {
+                    this.setState({ position: byHighlight })
+                }
+
                 let attempts = 0
                 const maxAttempts = 20 // 10 seconds max (20 * 500ms)
                 let timeout = 10
 
                 while (
+                    !byHighlight &&
                     this.state.position == null &&
                     (this.currentSelection.toString().length === 0 ||
                         selection.toString().length === 0) &&
@@ -501,7 +512,7 @@ class TooltipContainer extends React.Component<Props, TooltipContainerState> {
                 event.stopPropagation()
             }
 
-            if (event.key === 'Enter' && event.metaKey) {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                 event.stopPropagation()
                 await this.props.saveAnnotation(
                     this.state.currentAnnotation?.comment,
@@ -689,6 +700,22 @@ class TooltipContainer extends React.Component<Props, TooltipContainerState> {
         }
     }
 
+    /** Just under the highlight of a saved annotation */
+    private positionByHighlight(annotationId: string) {
+        const highlights = document.querySelectorAll(
+            `.${DEF_HIGHLIGHT_CSS_CLASS}[data-annotation="${annotationId}"]`,
+        )
+        const rect = highlights[highlights.length - 1]?.getBoundingClientRect()
+        if (!rect) {
+            return null
+        }
+        const view = this.props.getWindow()
+        return {
+            x: view.scrollX + Math.max(20, rect.left),
+            y: view.scrollY + rect.bottom + 10,
+        }
+    }
+
     private showTooltip = async (
         forceOpen?: boolean,
         startState:
@@ -731,7 +758,8 @@ class TooltipContainer extends React.Component<Props, TooltipContainerState> {
         }
 
         this.setState({
-            position: this.calculateTooltipPostion(),
+            // Nothing selected leaves it where it is
+            position: this.calculateTooltipPostion() ?? this.state.position,
         })
 
         document.addEventListener('click', this.handleMouseDown)

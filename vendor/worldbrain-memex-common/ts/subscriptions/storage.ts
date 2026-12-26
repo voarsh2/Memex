@@ -14,6 +14,16 @@ import { normalizeUrl } from '../url-utils/normalize'
 import { AImodels } from '../summarization/types'
 
 export async function checkStripePlan(email, browserAPIs: typeof chrome) {
+    // Nothing to look up, and the address must not leave for Memex's servers
+    if (MEMEX_IS_FREE) {
+        return {
+            AIpowerup: true,
+            AIpowerupOwnKey: true,
+            bookmarksPowerUp: true,
+            lifetime: true,
+        }
+    }
+
     const isStaging =
         process.env.REACT_APP_FIREBASE_PROJECT_ID?.includes('staging') ||
         process.env.NODE_ENV === 'development'

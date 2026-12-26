@@ -60,6 +60,7 @@ export interface PageAnnotationsCacheInterface {
             | 'unifiedListIds'
             | 'privacyLevel'
             | 'color'
+            | 'pageVersionId'
         >,
         opts?: {
             updateLastEditedTimestamp?: boolean
@@ -135,6 +136,8 @@ export type UnifiedAnnotation = Pick<
     'body' | 'comment' | 'color'
 > & {
     // Core annotation data
+    /** The stored copy of the page this note was made on */
+    pageVersionId?: string
     unifiedId: string
     localId?: string
     remoteId?: string

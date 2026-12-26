@@ -42,6 +42,8 @@ interface AnnotationCore {
     pageTitle?: string
     lastEdited: Date
     createdWhen: Date
+    /** The stored copy of the page this was made on */
+    pageVersionId?: string
 }
 
 export interface AnnotationPrivacyLevel {

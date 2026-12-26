@@ -7,10 +7,7 @@ export interface PdfUploadServiceInterface {
     >
     getDownloadToken(
         params: Pick<PdfUploadParams, 'uploadId'> & { listId?: string },
-    ): Promise<
-        | { error: null; token: string }
-        | Exclude<RequestPdfDownloadResult, { error: null }>
-    >
+    ): Promise<RequestPdfDownloadResult>
     uploadPdfContent(params: {
         token: string
         content: Blob | Uint8Array
@@ -48,6 +45,7 @@ export interface PdfUploadBackendInterface {
 export type RequestPdfSuccessResult = {
     error: null
     token: string // JWT containing PdfUploadTokenData/PdfDownloadTokenData
+    url?: string // Where to fetch the file, if not from Memex's worker
 }
 
 export type RequestPdfDownloadResult =

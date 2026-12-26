@@ -179,6 +179,7 @@ const annotationToNoteData = (
         url: annotation.url,
         pageUrl: annotation.pageUrl,
         highlight: annotation['body'],
+        pageVersionId: annotation.pageVersionId,
         comment: annotation.comment,
         tags: [],
         lists,

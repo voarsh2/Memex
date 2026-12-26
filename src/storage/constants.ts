@@ -5,6 +5,7 @@ export { STORAGE_VERSIONS } from '@worldbrain/memex-common/ts/browser-extension/
 
 export const PERSISTENT_STORAGE_VERSIONS = {
     0: { version: new Date('2021-06-24') },
+    1: { version: new Date('2026-12-25') }, // page versions
 }
 
 export const WATCHED_COLLECTIONS = [...CLOUD_SYNCED_COLLECTIONS]

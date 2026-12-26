@@ -720,6 +720,7 @@ export class PageAnnotationsCache implements PageAnnotationsCacheInterface {
                 ? (opts?.now ?? Date.now())
                 : previous.lastEdited,
             color: updates.color ?? previous.color,
+            pageVersionId: updates.pageVersionId ?? previous.pageVersionId,
         }
 
         this.updateCachedListAnnotationRefsForAnnotationUpdate(previous, next)

@@ -5,6 +5,7 @@ import {
 } from '@worldbrain/storex-pattern-modules/ts'
 import { PERSISTENT_STORAGE_VERSIONS } from 'src/storage/constants'
 import { StoredContentType } from './types'
+import type { PageVersion } from 'src/page-versions/types'
 
 export default class PersistentPageStorage extends StorageModule {
     getConfig = (): StorageModuleConfig => ({
@@ -18,8 +19,69 @@ export default class PersistentPageStorage extends StorageModule {
                 },
                 indices: [{ field: 'normalizedUrl' }],
             },
+            // A page as it looked when someone saved or annotated it
+            pageVersions: {
+                version: PERSISTENT_STORAGE_VERSIONS[1].version,
+                fields: {
+                    id: { type: 'string' },
+                    normalizedUrl: { type: 'string' },
+                    textHash: { type: 'string' },
+                    capturedAt: { type: 'timestamp' },
+                    title: { type: 'string' },
+                    text: { type: 'text' },
+                    archive: { type: 'blob', optional: true },
+                    pending: { type: 'int' },
+                },
+                indices: [
+                    { field: 'id', pk: true },
+                    { field: 'normalizedUrl' },
+                    { field: 'pending' },
+                ],
+            },
         },
         operations: {
+            createPageVersion: {
+                operation: 'createObject',
+                collection: 'pageVersions',
+            },
+            findPageVersion: {
+                operation: 'findObject',
+                collection: 'pageVersions',
+                args: { id: '$id:string' },
+            },
+            findPageVersionsByUrl: {
+                operation: 'findObjects',
+                collection: 'pageVersions',
+                args: { normalizedUrl: '$normalizedUrl:string' },
+            },
+            findPendingPageVersions: {
+                operation: 'findObjects',
+                collection: 'pageVersions',
+                args: { pending: 1 },
+            },
+            updatePageVersion: {
+                operation: 'updateObjects',
+                collection: 'pageVersions',
+                args: [
+                    { id: '$id:string' },
+                    { pending: '$pending:int', archive: '$archive:blob' },
+                ],
+            },
+            deletePageVersion: {
+                operation: 'deleteObjects',
+                collection: 'pageVersions',
+                args: { id: '$id:string' },
+            },
+            deletePageVersionsByUrl: {
+                operation: 'deleteObjects',
+                collection: 'pageVersions',
+                args: { normalizedUrl: '$normalizedUrl:string' },
+            },
+            deleteDocContentByUrl: {
+                operation: 'deleteObjects',
+                collection: 'docContent',
+                args: { normalizedUrl: '$normalizedUrl:string' },
+            },
             createDocContent: {
                 operation: 'createObject',
                 collection: 'docContent',
@@ -36,11 +98,68 @@ export default class PersistentPageStorage extends StorageModule {
                 collection: 'docContent',
                 args: [
                     { normalizedUrl: '$normalizedUrl:string' },
-                    { htmlBody: '$htmlBody:string' },
+                    {
+                        content: '$content:json',
+                        storedContentType: '$storedContentType:string',
+                    },
                 ],
             },
         },
     })
+
+    async getPageVersion(id: string): Promise<PageVersion | null> {
+        return this.operation('findPageVersion', { id })
+    }
+
+    /** Newest first */
+    async getPageVersions(normalizedUrl: string): Promise<PageVersion[]> {
+        const found: PageVersion[] = await this.operation(
+            'findPageVersionsByUrl',
+            { normalizedUrl },
+        )
+        return found.sort((a, b) => +b.capturedAt - +a.capturedAt)
+    }
+
+    async getLatestPageVersion(
+        normalizedUrl: string,
+    ): Promise<PageVersion | null> {
+        return (await this.getPageVersions(normalizedUrl))[0] ?? null
+    }
+
+    /** A version never changes, apart from where its archive is */
+    async putPageVersion(version: PageVersion) {
+        if (await this.getPageVersion(version.id)) {
+            await this.setPageVersionArchive(version)
+        } else {
+            await this.operation('createPageVersion', { ...version })
+        }
+    }
+
+    async setPageVersionArchive(params: {
+        id: string
+        pending: 0 | 1
+        archive: Blob | null
+    }) {
+        await this.operation('updatePageVersion', {
+            id: params.id,
+            pending: params.pending,
+            archive: params.archive,
+        })
+    }
+
+    async deletePageVersion(id: string) {
+        await this.operation('deletePageVersion', { id })
+    }
+
+    /** For a deleted page: what it showed must not stay behind */
+    async deletePageContent(normalizedUrl: string) {
+        await this.operation('deletePageVersionsByUrl', { normalizedUrl })
+        await this.operation('deleteDocContentByUrl', { normalizedUrl })
+    }
+
+    async getPendingPageVersions(): Promise<PageVersion[]> {
+        return this.operation('findPendingPageVersions', {})
+    }
 
     async createOrUpdatePage(params: {
         normalizedUrl: string

@@ -38,6 +38,8 @@ export function createLocalBackendComposition(options: {
     ) => Promise<Pick<ExtractedPDFData, 'title' | 'pdfMetadata'>>
     getCurrentUserId: () => Promise<string | number | null>
     captureException: (error: Error) => any
+    personalCloudBackend?: PersonalCloudBackend
+    personalCloudMediaBackend?: PersonalCloudMediaBackend
 }): LocalBackendComposition {
     const userDirectory: ContentSharingUserDirectory = {
         resolveUserEmails: async () => ({}),
@@ -63,8 +65,11 @@ export function createLocalBackendComposition(options: {
 
     return {
         contentSharingBackend,
-        personalCloudBackend: new NullPersonalCloudBackend(),
-        personalCloudMediaBackend: new NullPersonalCloudMediaBackend(),
+        personalCloudBackend:
+            options.personalCloudBackend ?? new NullPersonalCloudBackend(),
+        personalCloudMediaBackend:
+            options.personalCloudMediaBackend ??
+            new NullPersonalCloudMediaBackend(),
         pdfUploadTokenService: {
             requestUpload: async () => ({ error: 'unavailable' as const }),
             requestDownload: async () => ({ error: 'unavailable' as const }),

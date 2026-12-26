@@ -11,64 +11,33 @@ import { makeRemotelyCallableType } from 'src/util/webextensionRPC'
 import { extractDataFromPDFDocument } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/extract-pdf-content'
 import { getPDFTitle } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/get-title'
 
-// NEW: Dynamic import for pdfjs to avoid bundling
-let pdfjsLib: any = null
-const loadPdfjs = async () => {
-    if (!pdfjsLib) {
-        pdfjsLib = await import('pdfjs-dist')
-    }
-    return pdfjsLib
-}
-
-const waitForDocument = async () => {
+/** The document the viewer has loaded, once it has */
+const waitForDocument = async (): Promise<PDFDocumentProxy> => {
     while (true) {
-        const pdfApplication = (globalThis as any)['PDFViewerApplication']
-        const pdfViewer = pdfApplication?.pdfViewer
-        const pdfDocument: {
-            fingerprint?: string
-            fingerprints?: string[]
-            getData(): Promise<Uint8Array>
-        } = pdfViewer?.pdfDocument
+        const pdfViewer = (globalThis as any)['PDFViewerApplication']?.pdfViewer
+        const pdfDocument: PDFDocumentProxy = pdfViewer?.pdfDocument
         if (pdfDocument) {
-            const searchParams = new URLSearchParams(location.search)
-            const filePath = searchParams.get('file')
-
-            if (!filePath?.length) {
-                return null
-            }
-
-            const pdfjs = await loadPdfjs()
-            const pdf = await pdfjs.getDocument(filePath).promise as PDFDocumentProxy
-
-            const title = await getPDFTitle(pdf)
-
-            document.title = title
-
+            document.title = await getPDFTitle(pdfDocument)
             globalThis['__setDarkMode'] = (isDark: boolean) =>
                 (pdfViewer.viewer.style.filter = `invert(${
                     isDark ? 1 : 0
                 }) contrast(75%)`)
-
-            return { pdfDocument, pdfApplication }
+            return pdfDocument
         }
         await new Promise((resolve) => setTimeout(resolve, 200))
     }
 }
 
-const getContentFingerprints: GetContentFingerprints = async (url, document) => {
-    const { pdfDocument } = await waitForDocument()
-    if (!pdfDocument) {
-        return null
-    }
-
-    const contentFingerprints: ContentFingerprint[] = []
-
-    // Use dynamic pdfjs if needed for types, but since pdfDocument is already from pdfjs, it's fine
-    // Existing logic...
-    const pdfjs = await loadPdfjs()
-    // Add any additional pdfjs usage here if needed
-
-    return contentFingerprints
+const getContentFingerprints: GetContentFingerprints = async () => {
+    const pdfDocument: any = await waitForDocument()
+    return (pdfDocument.fingerprints ?? [pdfDocument.fingerprint])
+        .filter((fingerprint) => fingerprint != null)
+        .map(
+            (fingerprint): ContentFingerprint => ({
+                fingerprintScheme: FingerprintSchemeType.PdfV1,
+                fingerprint,
+            }),
+        )
 }
 
 Global.main({
@@ -93,21 +62,10 @@ Global.main({
 
     makeRemotelyCallableType<InPDFPageUIContentScriptRemoteInterface>({
         extractPDFContents: async () => {
-            const searchParams = new URLSearchParams(location.search)
-            const filePath = searchParams.get('file')
-
-            if (!filePath?.length) {
-                return null
-            }
-
-            const pdf: PDFDocumentProxy = await (globalThis as any)[
-                'pdfjsLib'
-            ].getDocument(filePath).promise
-            return extractDataFromPDFDocument(pdf)
+            return extractDataFromPDFDocument(await waitForDocument())
         },
         getObjectUrlForPdf: async () => {
-            const { pdfDocument } = await waitForDocument()
-            const content = await pdfDocument.getData()
+            const content = await (await waitForDocument()).getData()
             const blob = new Blob([content])
             return { objectUrl: URL.createObjectURL(blob) }
         },

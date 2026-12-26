@@ -267,6 +267,29 @@ export default class DirectLinkingBackground {
         return annotResults
     }
 
+    /** Linked to the copy of the page once that has been taken */
+    private async linkPageVersion(
+        localId: string,
+        pageVersion: Promise<string | undefined> | undefined,
+        tabId: number | undefined,
+    ) {
+        try {
+            const pageVersionId = await pageVersion
+            if (!pageVersionId) {
+                return
+            }
+            await this.annotationStorage.setPageVersion(localId, pageVersionId)
+            // For the open page to offer the copy without reloading
+            if (tabId != null) {
+                await runInTab<InPageUIContentScriptRemoteInterface>(
+                    tabId,
+                ).setNotePageVersion({ localId, pageVersionId })
+            }
+        } catch (err) {
+            console.error('Could not link a note to its page copy', err)
+        }
+    }
+
     async createAnnotation(
         { tab }: { tab: Pick<Tabs.Tab, 'id' | 'url' | 'title'> },
         toCreate: CreateAnnotationParams,
@@ -293,16 +316,22 @@ export default class DirectLinkingBackground {
         const pageTitle =
             toCreate.title == null ? activeTabTitle : toCreate.title
 
+        let pageVersion: Promise<string | undefined> | undefined
         if (!skipPageIndexing) {
-            await this.options.pages.indexPage(
+            const indexed = await this.options.pages.indexPage(
                 {
                     fullUrl: fullPageUrl,
                     visitTime: '$now',
                     tabId: tab?.id,
                     metaData: { pageTitle: pageTitle ?? null },
+                    highlightedText:
+                        toCreate.selector?.descriptor?.content?.find(
+                            (part) => part.type === 'TextQuoteSelector',
+                        )?.exact,
                 },
                 { addInboxEntryOnCreate: true },
             )
+            pageVersion = indexed?.pageVersion
         }
 
         const annotationUrl =
@@ -330,6 +359,12 @@ export default class DirectLinkingBackground {
             createdWhen: new Date(toCreate.createdWhen ?? Date.now()),
             userId: userId,
         })
+
+        void this.linkPageVersion(
+            annotationUrl.toString(),
+            pageVersion,
+            tab?.id,
+        )
 
         try {
             if (toCreate.comment && !toCreate.body) {

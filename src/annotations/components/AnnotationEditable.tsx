@@ -1,3 +1,5 @@
+import { runInBackground } from 'src/util/webextensionRPC'
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import * as React from 'react'
 import styled, { ThemeProvider, css, keyframes } from 'styled-components'
 import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
@@ -47,7 +49,11 @@ import { SpaceSearchSuggestion } from '@worldbrain/memex-common/ts/editor'
 import ListsSegment from '@worldbrain/memex-common/ts/common-ui/components/result-item-spaces-segment'
 import HighlightColorPicker from './highlightColorPicker'
 import { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
+import MissingFromPage from 'src/page-versions/MissingFromPage'
+import ViewSavedCopyButton from 'src/page-versions/ViewSavedCopyButton'
 import { DEFAULT_HIGHLIGHT_COLOR } from '@worldbrain/memex-common/ts/annotations/constants'
+
+const pageVersions = runInBackground<PageVersionsRemoteInterface>()
 
 export interface HighlightProps extends AnnotationProps {
     body: string
@@ -105,6 +111,8 @@ export interface AnnotationProps {
     onListClick?: (unifiedListId: number) => void
     onHighlightClick?: React.MouseEventHandler
     onGoToAnnotation?: React.MouseEventHandler
+    /** The stored copy of the page this note was made on */
+    pageVersionId?: string
     onSpacePickerToggle?: (showState: ListPickerShowState) => void
     onCopyPasterToggle?: () => void
     onShareMenuToggle?: () => void
@@ -133,6 +141,8 @@ export interface AnnotationProps {
     highlightColorSettings: HighlightColor[]
     color?: HighlightColor
     getRootElement: () => HTMLElement
+    /** Handed down where this runs in a page, not on one of our own pages */
+    pageVersions?: PageVersionsRemoteInterface
     toggleAutoAdd: () => void
     isAutoAddEnabled?: boolean
     bulkSelectAnnotation?: () => void
@@ -1335,6 +1345,22 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                                 />
                             </TooltipBox>
                         )}
+                        {this.props.pageVersionId && (
+                            <ViewSavedCopyButton
+                                borderColor="transparent"
+                                hoverOff
+                                getRootElement={this.props.getRootElement}
+                                onClick={() =>
+                                    (
+                                        this.props.pageVersions ?? pageVersions
+                                    ).openPageVersion({
+                                        id: this.props.pageVersionId,
+                                        url: this.props.pageUrl,
+                                        quote: this.props.body,
+                                    })
+                                }
+                            />
+                        )}
                         {onGoToAnnotation && (
                             <TooltipBox
                                 tooltipText="Open in Page"
@@ -1422,6 +1448,16 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                                 }
                             >
                                 {this.renderHighlightBody()}
+                                <MissingFromPage
+                                    selector={
+                                        (this.props as HighlightProps).selector
+                                    }
+                                    pageUrl={this.props.pageUrl}
+                                    quote={this.props.body}
+                                    pageVersions={
+                                        this.props.pageVersions ?? pageVersions
+                                    }
+                                />
                                 {this.renderNote()}
                             </ContentContainer>
                             {(this.creationInfo?.createdWhen &&

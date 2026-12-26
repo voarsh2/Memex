@@ -2,8 +2,8 @@ import React from 'react'
 
 import Checkbox from 'src/common-ui/components/Checkbox'
 import * as utils from '../../../sidebar-overlay/utils'
-import styled from 'styled-components'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
+import CheckBoxRow from './CheckBoxRow'
 
 class Ribbon extends React.Component {
     state = {
@@ -44,21 +44,5 @@ class Ribbon extends React.Component {
         )
     }
 }
-
-const CheckBoxRow = styled.div`
-    height: 50px;
-    margin-left: -10px;
-    padding: 10px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: fill-available;
-    cursor: pointer;
-
-    &:hover {
-        outline: 1px solid ${(props) => props.theme.colors.greyScale3};
-    }
-`
 
 export default Ribbon

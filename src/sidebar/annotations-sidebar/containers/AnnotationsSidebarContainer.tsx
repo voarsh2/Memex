@@ -1,3 +1,4 @@
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import * as React from 'react'
 import styled, { ThemeProvider, css } from 'styled-components'
 import { createGlobalStyle } from 'styled-components'
@@ -75,6 +76,7 @@ export interface Props extends SidebarContainerOptions {
     youtubeService?: YoutubeService
     getYoutubePlayer?(): YoutubePlayer
     imageSupport?: ImageSupportInterface<'caller'>
+    pageVersions?: PageVersionsRemoteInterface
     saveHighlightColor?: (noteId, color: RGBAColor | string, unifiedId) => void
     getHighlightColorSettings?: () => void
     highlightColorSettings?: HighlightColor[]
@@ -1035,6 +1037,7 @@ export class AnnotationsSidebarContainer<
                     >
                         <AnnotationsSidebar
                             {...this.state}
+                            pageVersions={this.props.pageVersions}
                             imageSupport={this.props.imageSupport}
                             getVideoChapters={() => {
                                 this.processEvent('getVideoChapters', null)

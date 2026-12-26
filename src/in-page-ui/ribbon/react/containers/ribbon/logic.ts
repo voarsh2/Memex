@@ -1,3 +1,4 @@
+import { getUnderlyingResourceUrl } from 'src/util/uri-utils'
 import { UILogic, UIEvent, UIEventHandler, UIMutation } from 'ui-logic-core/ts'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import type { RibbonContainerDependencies } from './types'
@@ -401,7 +402,7 @@ export class RibbonContainerLogic extends UILogic<
         event,
         previousState,
     }) => {
-        const fullURL = window.location.href
+        const fullURL = getUnderlyingResourceUrl(window.location.href)
         await this.dependencies.searchBG.delPages([normalizeUrl(fullURL)])
 
         this.emitMutation({

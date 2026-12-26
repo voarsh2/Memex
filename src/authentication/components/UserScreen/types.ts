@@ -38,8 +38,6 @@ export interface State {
     generateTokenDisplay: string
     systemSelectMenuState: boolean
     copyToClipBoardState: UITaskState
-    isStagingEnv: boolean
-    isFirefox: boolean
 }
 
 export type Event = UIEvent<{

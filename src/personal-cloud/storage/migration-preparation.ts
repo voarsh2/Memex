@@ -33,59 +33,74 @@ async function findAllObjectsChunked<T = any>(args: {
     } while (objs.length === args.chunkSize)
 }
 
+const ADDED_COLLECTIONS = [
+    'pageMetadata',
+    'pageEntities',
+    'locators',
+    'annotListEntries',
+    'customListDescriptions',
+    'customListTrees',
+]
+
 // NOTE: the order of steps in this function matters a lot!
-const _prepareDataMigration = ({
-    db,
-    queueObjs,
-    resetQueue,
-    chunkSize = 500,
-}: Dependencies) => async (): Promise<void> => {
-    await resetQueue()
+/**
+ * Queues every record. Run outside a transaction, so that saving is not blocked
+ * while a large library is queued; an interrupted run is simply repeated.
+ */
+export const queueExistingData =
+    ({ db, queueObjs, resetQueue, chunkSize = 500 }: Dependencies) =>
+    async (): Promise<void> => {
+        await resetQueue()
 
-    const queueAllObjects = async (collection: string) =>
-        findAllObjectsChunked({
-            db,
-            chunkSize,
-            collection: collection,
-            cb: async (objs) => queueObjs({ collection, objs }),
-        })
+        const queueAllObjects = async (collection: string) =>
+            findAllObjectsChunked({
+                db,
+                chunkSize,
+                collection: collection,
+                cb: async (objs) => queueObjs({ collection, objs }),
+            })
 
-    // Step 1.1: pages
-    await queueAllObjects('pages')
+        // Step 1.1: pages
+        await queueAllObjects('pages')
 
-    // Step 1.2: visits
-    await queueAllObjects('visits')
+        // Step 1.2: visits
+        await queueAllObjects('visits')
 
-    // Step 1.3: bookmarks
-    await queueAllObjects('bookmarks')
+        // Step 1.3: bookmarks
+        await queueAllObjects('bookmarks')
 
-    // Step 2.1: annotations
-    await queueAllObjects('annotations')
+        // Step 2.1: annotations
+        await queueAllObjects('annotations')
 
-    // Step 2.2: annotation privacy levels
-    await queueAllObjects('annotationPrivacyLevels')
+        // Step 2.2: annotation privacy levels
+        await queueAllObjects('annotationPrivacyLevels')
 
-    // Step 2.3: annotation share metadata
-    await queueAllObjects('sharedAnnotationMetadata')
+        // Step 2.3: annotation share metadata
+        await queueAllObjects('sharedAnnotationMetadata')
 
-    // Step 3.1: lists
-    await queueAllObjects('customLists')
+        // Step 3.1: lists
+        await queueAllObjects('customLists')
 
-    // Step 3.2: list entries
-    await queueAllObjects('pageListEntries')
+        // Step 3.2: list entries
+        await queueAllObjects('pageListEntries')
 
-    // Step 3.3: list share metadata
-    await queueAllObjects('sharedListMetadata')
+        // Step 3.3: list share metadata
+        await queueAllObjects('sharedListMetadata')
 
-    // Step 4.1: tags
-    await queueAllObjects('tags')
+        // Step 4.1: tags
+        await queueAllObjects('tags')
 
-    // Step 4.2: settings
-    await queueAllObjects('settings')
+        // Step 4.2: settings
+        await queueAllObjects('settings')
 
-    // Step 4.3: copy-paster templates
-    await queueAllObjects('templates')
-}
+        // Step 4.3: copy-paster templates
+        await queueAllObjects('templates')
+
+        // Step 5: collections added since this was first written
+        for (const collection of ADDED_COLLECTIONS) {
+            await queueAllObjects(collection)
+        }
+    }
 
 export const prepareDataMigration = (deps: Dependencies) =>
     deps.db.transaction(
@@ -103,7 +118,8 @@ export const prepareDataMigration = (deps: Dependencies) =>
             'tags',
             'settings',
             'templates',
+            ...ADDED_COLLECTIONS,
             'personalCloudAction',
         ],
-        _prepareDataMigration(deps),
+        queueExistingData(deps),
     )

@@ -13,10 +13,7 @@ export function setStorageMiddleware(
     storageManager: StorageManager,
     bgModules: Pick<
         BackgroundModules,
-        | 'personalCloud'
-        | 'backupModule'
-        | 'contentSharing'
-        | 'customLists'
+        'personalCloud' | 'backupModule' | 'contentSharing' | 'customLists'
     >,
     options?: {
         modifyMiddleware?: (
@@ -46,13 +43,45 @@ export function setStorageMiddleware(
         await Promise.all(promises)
     }
 
+    // The space itself, and every space nested in it
+    const listIdsInTree = async (localListId: number) => {
+        try {
+            const nodes =
+                await bgModules.customLists.storage.getAllNodesInTreeByList({
+                    rootLocalListId: localListId,
+                })
+            return nodes
+                .map((node) => node.listId)
+                .filter((listId) => listId != null)
+        } catch (err) {
+            return [localListId] // A space which has no tree yet
+        }
+    }
+
     const listTreeMiddleware = new ListTreeMiddleware({
-        moveTree: (args) =>
-            bgModules.customLists.storage.updateListTreeParent(args),
-        deleteTree: (args) =>
-            bgModules.contentSharing.performDeleteListAndAllAssociatedData(
-                args,
-            ),
+        moveTree: async (args) =>
+            bgModules.personalCloud.captureListTreeWrite({
+                listIds: await listIdsInTree(args.localListId),
+                collections: ['customListTrees'],
+                write: () =>
+                    bgModules.customLists.storage.updateListTreeParent(args),
+            }),
+        deleteTree: async (args) =>
+            bgModules.personalCloud.captureListTreeWrite({
+                listIds: await listIdsInTree(args.localListId),
+                collections: [
+                    'annotListEntries',
+                    'pageListEntries',
+                    'customListTrees',
+                    'customListDescriptions',
+                    'customLists',
+                    'sharedListMetadata',
+                ],
+                write: () =>
+                    bgModules.contentSharing.performDeleteListAndAllAssociatedData(
+                        args,
+                    ),
+            }),
     })
 
     const changeWatchMiddleware = new ChangeWatchMiddleware({

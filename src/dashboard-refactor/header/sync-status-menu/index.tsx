@@ -13,6 +13,7 @@ import {
     formatTimestamp,
 } from '@worldbrain/memex-common/ts/utils/date-time'
 import checkBrowser from 'src/util/check-browser'
+import AccountSwitch from 'src/authentication/components/AccountSwitch'
 
 export const timeSinceNowToString = (date: Date | null): string => {
     if (date === null) {
@@ -227,7 +228,12 @@ class SyncStatusMenu extends PureComponent<SyncStatusMenuProps> {
         }
         return (
             <Container>
-                {this.renderStatus()}
+                {this.props.isLoggedIn ? (
+                    // Sync waiting on a choice looks like sync which is stuck
+                    <AccountSwitch fallback={this.renderStatus()} />
+                ) : (
+                    this.renderStatus()
+                )}
                 <Separator />
                 <RowContainer>
                     <Row>

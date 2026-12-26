@@ -60,6 +60,9 @@ export const reshapeAnnotationForCache = (
         body: annot.body,
         comment: annot.comment,
         selector: annot.selector,
+        ...(annot.pageVersionId
+            ? { pageVersionId: annot.pageVersionId }
+            : {}),
         creator: opts.extraData?.creator,
         localListIds: opts.excludeLocalLists ? undefined : annot.lists,
         normalizedPageUrl: annot.pageUrl,

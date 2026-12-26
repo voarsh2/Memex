@@ -18,6 +18,7 @@ import {
 } from 'src/sync-settings/util'
 import type { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/setting-section'
+import CheckBoxRow from './CheckBoxRow'
 import KeyboardShortcuts from '@worldbrain/memex-common/ts/common-ui/components/keyboard-shortcuts'
 
 async function writeShortcutState(state: State) {
@@ -265,20 +266,6 @@ const CheckBoxContainer = styled.div`
                 : props.theme.colors.greyScale7};
     padding-top: 10px;
     cursor: pointer;
-`
-
-const CheckBoxRow = styled.div<{}>`
-    height: 50px;
-    margin-left: -10px;
-    padding: 10px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-
-    &:hover {
-        outline: 1px solid ${(props) => props.theme.colors.greyScale3};
-    }
 `
 
 const KeyboardInput = styled.input`

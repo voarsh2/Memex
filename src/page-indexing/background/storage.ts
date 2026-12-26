@@ -225,6 +225,13 @@ export default class PageStorage extends StorageModule {
                     normalizedUrl: '$normalizedUrl:string',
                 },
             },
+            findLocatorsByLocation: {
+                operation: 'findObjects',
+                collection: 'locators',
+                args: {
+                    location: '$location:string',
+                },
+            },
             findLocatorsByFingerprint: {
                 operation: 'findObjects',
                 collection: 'locators',
@@ -546,6 +553,7 @@ export default class PageStorage extends StorageModule {
         await this.operation('deletePage', {
             url: normalizedUrl,
         })
+        return true
     }
 
     async getFirstVisitOrBookmarkTime(
@@ -616,6 +624,15 @@ export default class PageStorage extends StorageModule {
                 fullUrl: page.fullUrl,
             },
         }
+    }
+
+    /** Which pages are also found at an address */
+    async findLocatorsByLocation(location: string): Promise<ContentLocator[]> {
+        return this.operation('findLocatorsByLocation', { location })
+    }
+
+    async createLocator(locator: ContentLocator) {
+        await this.operation('createLocator', locator)
     }
 
     async findLocatorsByNormalizedUrl(

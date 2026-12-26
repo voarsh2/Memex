@@ -528,6 +528,10 @@ async function setup(options?: {
     }
 }
 
+// Each test sets up whole devices and a server. The first also warms up the
+// runtime: over 5 s for it on a busy machine, under 1 s on an idle one
+jest.setTimeout(30000)
+
 describe('Personal cloud translation layer', () => {
     describe(`from local schema version 26`, () => {
         it('should not download updates uploaded from the same device', async () => {

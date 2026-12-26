@@ -1,3 +1,4 @@
+import type { PageSnapshotContentScriptInterface } from 'src/page-versions/types'
 import type { RawPageContent } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/types'
 import type {
     InPageUIRibbonAction,
@@ -9,7 +10,8 @@ import type {
     UnifiedList,
 } from 'src/annotations/cache/types'
 
-export interface InPageUIContentScriptRemoteInterface {
+export interface InPageUIContentScriptRemoteInterface
+    extends PageSnapshotContentScriptInterface {
     showSidebar(options?: SidebarActionOptions): Promise<void>
 
     // Ribbon
@@ -49,6 +51,11 @@ export interface InPageUIContentScriptRemoteInterface {
         list: UnifiedList<'user-list' | 'page-link'>
     }): Promise<void>
     removeListFromCache(params: { localListId: number }): Promise<void>
+    /** A note's page copy is taken after the note is saved */
+    setNotePageVersion(params: {
+        localId: string
+        pageVersionId: string
+    }): Promise<void>
 
     /**
      * Acts as a way for the BG script to check if the content script is

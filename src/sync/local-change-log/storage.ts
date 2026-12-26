@@ -8,9 +8,9 @@ export const CHANGE_LOG_TABLE = 'localChangeLog'
 export const CHECKPOINT_TABLE = 'localSyncCheckpoint'
 
 /**
- * Schema for local change tracking. The log is written by the Dexie
- * middleware, inside the same transaction as the data it describes, so these
- * collections have no Storex operations of their own.
+ * Tables added at STORAGE_VERSIONS[40]. The sync server backend keeps its
+ * device ID, record keys and upload marks in the checkpoint table. The log
+ * table is unused: it stays because existing databases already have it.
  */
 export class LocalChangeLogSchema extends StorageModule {
     getConfig(): StorageModuleConfig {

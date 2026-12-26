@@ -72,7 +72,6 @@ import analytics from 'src/analytics'
 import { processCommentForImageUpload } from '@worldbrain/memex-common/ts/annotations/processCommentForImageUpload'
 import type { UnifiedSearchResult } from 'src/search/background/types'
 import type { BulkEditCollection } from 'src/bulk-edit/types'
-import checkBrowser from 'src/util/check-browser'
 import { getVisibleTreeNodesInOrder } from 'src/custom-lists/ui/list-trees/util'
 import type { State as ListTreesState } from 'src/custom-lists/ui/list-trees/types'
 import type { ListTrees } from 'src/custom-lists/ui/list-trees'
@@ -169,26 +168,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                 })
             }
         })
-
-        this.personalCloudEvents.on('downloadStarted', () => {
-            // this.emitMutation({
-            //     syncMenu: { pendingRemoteChangeCount: { $set: 1 } },
-            // })
-            this.toggleSyncDownloadActive()
-        })
-        // this.personalCloudEvents.on('downloadStopped', () => {
-        //     this.emitMutation({
-        //         syncMenu: { pendingRemoteChangeCount: { $set: 0 } },
-        //     })
-        // })
-        // this.personalCloudEvents.on(
-        //     'downloadStarted',
-        //     this.toggleSyncDownloadActive,
-        // )
-        // this.personalCloudEvents.on(
-        //     'downloadStopped',
-        //     this.toggleSyncDownloadActive,
-        // )
     }
 
     getInitialState(): State {
@@ -489,8 +468,6 @@ export class DashboardLogic extends UILogic<State, Events> {
     //  many docs were queued up.
     //  A rough test got me delays of 1-8s between docs created at roughly the same time, which is why the 8s wait was chosen.
 
-    private downloadStoppedTimeout: any | null = null
-
     getDownloadStats = async () => {
         const pendingDownloads =
             await this.options.personalCloudBG.countPendingSyncDownloads()
@@ -509,24 +486,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                 },
             })
         }
-    }
-
-    private toggleSyncDownloadActive = () => {
-        // Clear any existing timeout to reset the debounce timer
-        if (this.downloadStoppedTimeout) {
-            clearTimeout(this.downloadStoppedTimeout)
-        }
-
-        // Set a new timeout to wait for 8 seconds before emitting downloadStopped
-        this.downloadStoppedTimeout = setTimeout(() => {
-            this.emitMutation({
-                syncMenu: {
-                    pendingRemoteChangeCount: {
-                        $set: 0,
-                    },
-                },
-            })
-        }, 8000) // 8000 milliseconds = 8 seconds
     }
 
     private getURLSearchParams(): URLSearchParams {
@@ -1507,28 +1466,15 @@ export class DashboardLogic extends UILogic<State, Events> {
     setShowLoginModal: EventHandler<'setShowLoginModal'> = async ({
         event,
     }) => {
-        const isNotFirefox = checkBrowser() !== 'firefox'
-
-        if (isNotFirefox) {
-            const isStaging = process.env.NODE_ENV === 'development'
-
-            let url = ''
-
-            if (isStaging) {
-                url = 'https://staging.memex.social/auth'
-            } else {
-                url = 'https://memex.social/auth'
-            }
-
-            window.open(url, '_blank')
-        } else {
-            this.emitMutation({
-                modals: {
-                    showLogin: { $set: event.isShown },
-                },
-            })
-        }
+        // TODO(web): once Memex Social is part of this project (web/), sign-in
+        // can move there again. Until then accounts are made in the extension
+        this.emitMutation({
+            modals: {
+                showLogin: { $set: event.isShown },
+            },
+        })
     }
+
     syncNow: EventHandler<'syncNow'> = async ({ event }) => {
         this.emitMutation({
             syncMenu: {

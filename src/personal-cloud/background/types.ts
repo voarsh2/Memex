@@ -48,3 +48,11 @@ export interface PersonalCloudStats {
     pendingDownloads?: number
     pendingUploads?: number
 }
+
+/** A user's own server, as opposed to the Memex cloud */
+export interface RecordsOnlyBackend {
+    /** So the engine sends the records changed by space tree operations */
+    readonly storesRecordsOnly: true
+    needsFirstUpload(): Promise<boolean>
+    markFirstUploadQueued(): Promise<void>
+}

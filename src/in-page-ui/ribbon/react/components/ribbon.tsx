@@ -1,5 +1,7 @@
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import React, { Component, createRef, KeyboardEventHandler } from 'react'
 import styled, { createGlobalStyle, css, keyframes } from 'styled-components'
+import PageCopyButtons from 'src/page-versions/PageCopyButtons'
 
 import moment from 'moment'
 import {
@@ -54,6 +56,7 @@ export interface Props extends RibbonSubcomponentProps {
     currentUser: AuthenticatedUser
     setRef?: (el: HTMLElement) => void
     ribbonRef: React.RefObject<Ribbon>
+    normalizedPageUrl: string | null
     isExpanded: boolean
     theme: MemexThemeVariant
     isRibbonEnabled: boolean
@@ -84,6 +87,7 @@ export interface Props extends RibbonSubcomponentProps {
     signupDate?: number
     toggleTheme: () => void
     getRootElement: () => HTMLElement
+    pageVersions?: PageVersionsRemoteInterface
     bgScriptBG: RemoteBGScriptInterface<'caller'>
     setWriteError: (error: string) => void
     browserAPIs: typeof chrome
@@ -1416,14 +1420,8 @@ export default class Ribbon extends Component<Props, State> {
                                     : 'commentAdd'
                             }
                         />
-                        {this.props.annotationsCache.annotations.allIds.length >
-                            0 && (
-                            <SpacesCounter>
-                                {
-                                    this.props.annotationsCache.annotations
-                                        .allIds.length
-                                }
-                            </SpacesCounter>
+                        {this.pageNotesCount > 0 && (
+                            <SpacesCounter>{this.pageNotesCount}</SpacesCounter>
                         )}
                     </IconBox>
                 ) : (
@@ -1448,20 +1446,25 @@ export default class Ribbon extends Component<Props, State> {
                             }
                             containerRef={this.sidebarButtonRef}
                         />
-                        {this.props.annotationsCache.annotations.allIds.length >
-                            0 && (
-                            <SpacesCounter>
-                                {
-                                    this.props.annotationsCache.annotations
-                                        .allIds.length
-                                }
-                            </SpacesCounter>
+                        {this.pageNotesCount > 0 && (
+                            <SpacesCounter>{this.pageNotesCount}</SpacesCounter>
                         )}
                     </IconBox>
                 )}
             </TooltipBox>
         )
     }
+    /**
+     * The cache keeps the notes of pages visited earlier in this tab, for the
+     * sidebar, so only those of the current page are counted
+     */
+    private get pageNotesCount(): number {
+        const { byId } = this.props.annotationsCache.annotations
+        return Object.values(byId).filter(
+            (note) => note.normalizedPageUrl === this.props.normalizedPageUrl,
+        ).length
+    }
+
     renderSharePageButton() {
         const topRight = this.props.ribbonPosition === 'topRight'
         const bottomRight = this.props.ribbonPosition === 'bottomRight'
@@ -2301,6 +2304,10 @@ export default class Ribbon extends Component<Props, State> {
                                     )}
 
                                     {this.renderBookmarkButton()}
+                                    <PageCopyButtons
+                                        pageVersions={this.props.pageVersions}
+                                        getRootElement={this.props.getRootElement}
+                                    />
                                     {this.renderSpacesButton()}
                                     {!this.props.sidebar.isSidebarOpen &&
                                         this.renderSidebarToggle()}

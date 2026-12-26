@@ -1,4 +1,5 @@
 import type StorageManager from '@worldbrain/storex/ts'
+import { IMAGE_UPLOADS_ENABLED } from '@worldbrain/memex-common/ts/annotations/processCommentForImageUpload'
 import type CustomListBackground from 'src/custom-lists/background'
 import type { PageActivityIndicatorBackground } from 'src/page-activity-indicator/background'
 import { PersonalCloudClientStorageType } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
@@ -45,7 +46,8 @@ export const handleIncomingData =
                 ? deps.persistentStorageManager
                 : deps.storageManager
 
-        if (collection === 'annotations') {
+        // Without somewhere to put them, pictures stay inside the note
+        if (collection === 'annotations' && IMAGE_UPLOADS_ENABLED) {
             // TODO: do something with these promises, but don't hold up sync
             const uploadPromises = maybeReplaceAnnotCommentImages(
                 updates as Annotation,
