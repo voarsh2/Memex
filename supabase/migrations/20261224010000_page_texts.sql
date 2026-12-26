@@ -35,6 +35,8 @@ begin
             using errcode = '22023';
     end if;
 
+    -- TODO(sync/texts): resolve duplicate URLs deterministically. DISTINCT ON
+    -- without ORDER BY can choose any text when one push contains duplicates.
     insert into public.page_texts (user_id, url_hash, page_url, text)
     select distinct on (value ->> 'url')
         v_user,

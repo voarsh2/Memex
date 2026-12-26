@@ -1,5 +1,8 @@
 /**
  * Between the sync engine's changes to local records and the server's rows.
+ *
+ * TODO(types/sync): remove the remaining Storex/Dexie `any` boundary once the
+ * shared storage interfaces expose typed collections and tables.
  */
 import type Dexie from 'dexie'
 import type StorageManager from '@worldbrain/storex/ts'

@@ -11,6 +11,9 @@ export class SupabasePageVersions implements PageVersionRemote {
             auth: SupabaseAuthService
             /** Another account's data is not sent until the user says so */
             isHeld?: () => Promise<boolean>
+            // TODO(sync/account-transfer): define whether local page versions
+            // migrate, remain local, or are discarded after an account switch.
+            // Holding uploads alone does not resolve that ownership decision.
         },
     ) {}
 
@@ -69,6 +72,9 @@ export class SupabasePageVersions implements PageVersionRemote {
             return false
         }
         const { client, token } = access
+        // TODO(sync/archives): make row/file deletion durable and retryable;
+        // the row is removed before its Storage object, so a failed file
+        // deletion can leave an orphan until reconciliation exists.
         const paths = await client.removePageVersion(token, id)
         if (paths.length) {
             await client.removeFiles(token, paths)

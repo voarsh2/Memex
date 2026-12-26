@@ -25,6 +25,8 @@ export function createServerSync(deps: {
         onPushed: deps.onPushed,
         getStorageManager: deps.getStorageManager,
         getPersistentStorageManager: deps.getPersistentStorageManager,
+        getPendingActions: () =>
+            deps.getPersonalCloud().actionQueue.pendingActionCount,
         listen: listenForChanges,
         getDeviceId: () =>
             deps.getPersonalCloud().options.settingStore.get('deviceId'),
@@ -57,7 +59,7 @@ export function createServerSync(deps: {
         auth,
         backend,
         mediaBackend: new SupabaseMediaBackend({ auth, backend }),
-        pdfUploads: new SupabasePdfUploads({ auth }),
+        pdfUploads: new SupabasePdfUploads({ auth, backend }),
         remoteFunctions: createServerSyncRemoteFunctions({
             auth,
             store,
@@ -65,6 +67,7 @@ export function createServerSync(deps: {
             getPersonalCloud: deps.getPersonalCloud,
             getOtherAccount: () => backend.otherAccount(),
             addDataToAccount: () => backend.addDataToAccount(),
+            invalidatePushes: () => backend.invalidatePushes(),
         }),
     }
 }

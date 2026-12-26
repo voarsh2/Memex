@@ -29,6 +29,7 @@ export function createServerSyncRemoteFunctions(deps: {
     getPersonalCloud: () => PersonalCloudBackground
     getOtherAccount: () => Promise<{ email?: string } | null>
     addDataToAccount: () => Promise<void>
+    invalidatePushes: () => void
     /** Empties the device, to be filled from the account. Restarts */
     replaceDeviceData: () => Promise<void>
 }): ServerSyncInterface {
@@ -51,6 +52,7 @@ export function createServerSyncRemoteFunctions(deps: {
             if (!(await deps.getOtherAccount())) {
                 return
             }
+            deps.invalidatePushes()
             if (choice === 'replace') {
                 await deps.replaceDeviceData()
                 return
