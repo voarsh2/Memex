@@ -18,11 +18,7 @@ const email = `smoke-${randomUUID()}@memex.test`
 const password = randomUUID()
 
 const db = new pg.Client({ connectionString: dbUrl })
-await db.connect()
-// A forwarded port may not pass the close on, leaving the server to hold it
-await db.query("set idle_session_timeout = '5min'")
 const out = 'tmp/sync-smoke'
-fs.mkdirSync(out, { recursive: true })
 
 const png =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWMjgAAAAABJRU5ErkJggg=='
@@ -37,11 +33,10 @@ const server = http.createServer((req, res) => {
     res.end(`<!doctype html><title>Smoke page</title><article><h1>Smoke page</h1>
 <p id="p">The quick brown fox jumps over the lazy dog, repeatedly and with enthusiasm.</p></article>`)
 })
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-const pageUrl = `http://127.0.0.1:${server.address().port}/article`
 
 const build = process.argv[2] ?? 'extension'
-let ext = await launchExtension(build)
+let pageUrl
+let ext
 let second
 
 // Looks every half second until there is an answer, or time is up
@@ -75,6 +70,14 @@ const text = (name) =>
     `(() => { const r = ${shadow(name)}; return r ? [...r.children].filter(c => c.tagName !== 'STYLE').map(c => c.innerText).join('\\n').trim() : '' })()`
 
 try {
+    await db.connect()
+    // A forwarded port may not pass the close on, leaving the server to hold it
+    await db.query("set idle_session_timeout = '5min'")
+    fs.mkdirSync(out, { recursive: true })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    pageUrl = `http://127.0.0.1:${server.address().port}/article`
+    ext = await launchExtension(build)
+
     // Fails here if startup broke
     await start(ext)
     const page = await ext.open(pageUrl, 'page')
@@ -385,25 +388,37 @@ try {
     )
     console.log('ok restart')
 } finally {
-    await db.query('delete from auth.users where email = $1', [email])
-    await db.end()
-    console.log(
-        ext.errors
-            .filter((e) => !String(e.text).startsWith('{'))
-            .map(
-                (e) =>
-                    `ERR ${e.where} ${e.kind} ${String(e.text).slice(0, 400)}`,
-            )
-            .slice(0, 6)
-            .join('\n'),
+    await db
+        .query('delete from auth.users where email = $1', [email])
+        .catch(() => {})
+    await db.end().catch(() => {})
+
+    const reportErrors = (extension, prefix, limit, maxLength) => {
+        const errors = extension?.errors
+        if (!errors?.length) {
+            return
+        }
+        console.log(
+            errors
+                .map(
+                    (e) =>
+                        `${prefix}${e.where} ${e.kind} ${String(e.text).slice(0, maxLength)}`,
+                )
+                .slice(0, limit)
+                .join('\n'),
+        )
+    }
+    reportErrors(ext, 'ERR ', 6, 400)
+    reportErrors(second, 'SECOND ', 8, 1200)
+
+    await Promise.all(
+        [ext, second].map(async (extension) => {
+            try {
+                await extension?.close()
+            } catch {}
+        }),
     )
-    console.log(
-        second?.errors
-            .map((e) => `SECOND ${e.where} ${String(e.text).slice(0, 1200)}`)
-            .slice(0, 8)
-            .join('\n') ?? '',
-    )
-    await ext.close()
-    await second?.close()
-    server.close()
+    if (server.listening) {
+        await new Promise((resolve) => server.close(resolve))
+    }
 }

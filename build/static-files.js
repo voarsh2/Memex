@@ -1,4 +1,3 @@
-
 /**
  * Everything in here gets injected into the generated HTML as link/script tags.
  * See: https://github.com/jharris4/html-webpack-include-assets-plugin#example
@@ -7,6 +6,10 @@ export const htmlAssets = [
     'fonts/Satoshi/satoshi.css',
     'lib/browser-polyfill.js',
 ]
+
+// TODO(release/pdfjs): this legacy Webpack copy path can package a different
+// pdfjs-dist version from the checked-in Vite/public assets. Remove it when
+// Vite is the only supported packager, or make both paths consume one source.
 
 /**
  * Set the manifest version to be equal to `package.json` version.
