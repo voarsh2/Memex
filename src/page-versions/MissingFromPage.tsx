@@ -82,13 +82,18 @@ export default function MissingFromPage(props: {
     }, [descriptor, props.pageUrl])
 
     useEffect(() => {
+        let isGone = false
+        setCopy(null)
         if (isMissing && props.quote) {
             props.pageVersions
                 ?.findPageCopy({ url: props.pageUrl, quote: props.quote })
-                .then(setCopy)
-                .catch(() => setCopy(null))
+                .then((found) => !isGone && setCopy(found))
+                .catch(() => !isGone && setCopy(null))
         }
-    }, [isMissing, props.quote, props.pageUrl])
+        return () => {
+            isGone = true
+        }
+    }, [isMissing, props.quote, props.pageUrl, props.pageVersions])
 
     if (!isMissing) {
         return null
@@ -100,6 +105,7 @@ export default function MissingFromPage(props: {
                 : 'Not found in this copy of the page'}
             {copy && (
                 <CopyLink
+                    type="button"
                     onClick={(event) => {
                         event.stopPropagation()
                         props.pageVersions.openPageVersion({
@@ -122,8 +128,19 @@ const Notice = styled.div`
     font-size: 12px;
     padding: 4px 15px;
 `
-const CopyLink = styled.a`
+const CopyLink = styled.button`
+    appearance: none;
+    background: transparent;
+    border: 0;
     color: ${(props) => props.theme.colors.prime1};
     cursor: pointer;
     display: block;
+    font: inherit;
+    padding: 0;
+    text-align: left;
+
+    &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
 `

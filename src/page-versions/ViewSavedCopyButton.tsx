@@ -1,6 +1,7 @@
 import React from 'react'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
+import PageVersionIconButton from './PageVersionIconButton'
 
 /** On a search result or note: show the page as it was saved */
 export default function ViewSavedCopyButton(props: {
@@ -15,13 +16,18 @@ export default function ViewSavedCopyButton(props: {
             placement="bottom"
             getPortalRoot={props.getRootElement}
         >
-            <Icon
+            <PageVersionIconButton
+                type="button"
+                aria-label="View page as saved"
                 onClick={props.onClick}
-                filePath="clock"
-                heightAndWidth="20px"
-                borderColor={props.borderColor}
-                hoverOff={props.hoverOff}
-            />
+            >
+                <Icon
+                    filePath="clock"
+                    heightAndWidth="20px"
+                    borderColor={props.borderColor}
+                    hoverOff={props.hoverOff}
+                />
+            </PageVersionIconButton>
         </TooltipBox>
     )
 }

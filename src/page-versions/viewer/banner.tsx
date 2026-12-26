@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import styled, { StyleSheetManager, ThemeProvider } from 'styled-components'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
@@ -9,6 +9,9 @@ import {
 } from 'src/common-ui/components/design-library/theme'
 import type { PageVersionsRemoteInterface, PageVersionSummary } from '../types'
 import { dismissOnNextClick } from './dismiss'
+import {
+    invalidatePageVersionAvailability,
+} from '../usePageVersionAvailability'
 
 interface Props {
     archive: PageArchive
@@ -23,7 +26,11 @@ const POPUP = 'Remove a popup'
 function Banner({ archive, copies, shownId, background }: Props) {
     const [popupLabel, setPopupLabel] = useState(POPUP)
     const [isConfirming, setConfirming] = useState(false)
+    const [isDeleting, setDeleting] = useState(false)
     const [error, setError] = useState<string>(null)
+    const dismissCleanup = React.useRef<(() => void) | undefined>()
+
+    useEffect(() => () => dismissCleanup.current?.(), [])
 
     const reloadAt = (params: Record<string, string>) => {
         location.hash = new URLSearchParams(params).toString()
@@ -31,19 +38,27 @@ function Banner({ archive, copies, shownId, background }: Props) {
     }
     const dismiss = () => {
         setPopupLabel('Now click the popup')
-        dismissOnNextClick((wasHidden) =>
-            setPopupLabel(wasHidden ? POPUP : 'That is part of the page'),
-        )
+        const cleanup = dismissOnNextClick((wasHidden) => {
+            setPopupLabel(wasHidden ? POPUP : 'That is part of the page')
+            dismissCleanup.current = undefined
+        })
+        dismissCleanup.current = cleanup
     }
     const remove = async () => {
+        if (isDeleting) {
+            return
+        }
         if (!isConfirming) {
             setConfirming(true)
             return
         }
+        setDeleting(true)
         try {
             await background.deletePageVersion(shownId)
+            invalidatePageVersionAvailability(background, archive.url)
         } catch (err) {
             setError(`The copy could not be deleted: ${err.message}`)
+            setDeleting(false)
             return
         }
         reloadAt({ url: archive.url })
@@ -88,6 +103,7 @@ function Banner({ archive, copies, shownId, background }: Props) {
                             ? 'Yes, delete this copy'
                             : 'Delete this copy'
                     }
+                    disabled={isDeleting}
                     onClick={remove}
                 />
             </span>

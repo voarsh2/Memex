@@ -356,7 +356,7 @@ export class PageVersionsBackground {
         void this.uploadPending()
     }
 
-    /** Sends what the server lacks; what fails is tried again next time */
+    /** Sends what the server lacks; failed uploads remain pending */
     uploadPending(): Promise<void> {
         const { remote, storage } = this.deps
         if (!remote) {
