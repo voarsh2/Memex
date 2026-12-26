@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import styled, { css, keyframes } from 'styled-components'
+import styled, { css } from 'styled-components'
 import type { ColorThemeKeys, IconKeys, IconKeysMobile } from '../styles/types'
 import Icon from './icon'
 import tinycolor from 'tinycolor2'
@@ -15,7 +15,7 @@ type ActionType =
     | 'naked'
 type ActionSize = 'small' | 'medium' | 'large'
 
-const StyledPrimaryAction = styled.div<{
+const StyledPrimaryAction = styled.button<{
     backgroundColor?: ColorThemeKeys | string
     iconPosition?: 'left' | 'right' | string
     width?: string
@@ -23,7 +23,7 @@ const StyledPrimaryAction = styled.div<{
     disabled?: boolean
     autoFocus?: boolean
     fontColor?: ColorThemeKeys
-    type?: ActionType
+    $actionType?: ActionType
     size?: ActionSize
     hasIcon?: 'right' | 'left' | undefined
     contentAlign?: string
@@ -48,6 +48,9 @@ const StyledPrimaryAction = styled.div<{
     height: ${(props) => props.height};
     box-sizing: border-box;
     border-radius: 5px;
+    border: none;
+    background: none;
+    font: inherit;
     cursor: pointer;
     flex-direction: column;
     grid-gap: 0.2rem;
@@ -56,12 +59,17 @@ const StyledPrimaryAction = styled.div<{
         cursor: pointer;
     }
 
-    :focus {
-        outline: unset;
+    &:focus {
+        outline: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid ${(props) => props.theme.colors.prime1};
+        outline-offset: 2px;
     }
 
     ${(props) =>
-        props.type === 'primary' &&
+        props.$actionType === 'primary' &&
         css<ButtonProps>`
             background-position: right;
             background: linear-gradient(35deg, #6ae394 100%, #fafafa 180.34%);
@@ -85,7 +93,7 @@ const StyledPrimaryAction = styled.div<{
                 `}
         `};
     ${(props) =>
-        props.type === 'secondary' &&
+        props.$actionType === 'secondary' &&
         css`
             background: ${(props) => props.theme.colors.white};
             border: 1px solid ${(props) => props.theme.colors.white};
@@ -101,9 +109,9 @@ const StyledPrimaryAction = styled.div<{
         `};
 
     ${(props) =>
-        props.type === 'tertiary' &&
+        props.$actionType === 'tertiary' &&
         css`
-            background: 'transparent';
+            background: transparent;
             border: 1px solid transparent;
 
             &:hover {
@@ -111,7 +119,7 @@ const StyledPrimaryAction = styled.div<{
             }
         `};
     ${(props) =>
-        props.type === 'forth' &&
+        props.$actionType === 'forth' &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<any>`
             background: ${(props) => props.theme.colors.greyScale2};
@@ -121,7 +129,7 @@ const StyledPrimaryAction = styled.div<{
             }
         `};
     ${(props) =>
-        props.type === 'glass' &&
+        props.$actionType === 'glass' &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<any>`
             background: ${(props) => props.theme.colors.black}70;
@@ -133,7 +141,7 @@ const StyledPrimaryAction = styled.div<{
             }
         `};
     ${(props) =>
-        props.type === 'menuBar' &&
+        props.$actionType === 'menuBar' &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<any>`
             flex: 1;
@@ -149,7 +157,7 @@ const StyledPrimaryAction = styled.div<{
             }
         `};
     ${(props) =>
-        props.type === 'naked' &&
+        props.$actionType === 'naked' &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<any>`
             justify-content: center;
@@ -164,14 +172,14 @@ const StyledPrimaryAction = styled.div<{
 
     ${(props) =>
         props.backgroundColor != null &&
-        props.type == 'menuBar' &&
+        props.$actionType == 'menuBar' &&
         css<any>`
             background: ${(props) => props.theme.colors[props.backgroundColor]};
         `}
 
     ${(props) =>
         props.backgroundColor != null &&
-        props.type !== 'menuBar' &&
+        props.$actionType !== 'menuBar' &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<any>`
             background: ${(props) => props.theme.colors[props.backgroundColor]};
@@ -220,13 +228,13 @@ const StyledPrimaryAction = styled.div<{
         `};
     ${(props) =>
         props.active &&
-        props.type === 'tertiary' &&
+        props.$actionType === 'tertiary' &&
         css`
             background: ${(props) => props.theme.colors.greyScale2};
         `};
     ${(props) =>
         props.active &&
-        props.type === 'menuBar' &&
+        props.$actionType === 'menuBar' &&
         css`
             background: ${(props) =>
                 props.theme.variant === 'dark'
@@ -236,7 +244,7 @@ const StyledPrimaryAction = styled.div<{
 
     ${(props) =>
         props.disabled &&
-        props.type !== 'tertiary' &&
+        props.$actionType !== 'tertiary' &&
         css`
             color: ${(props) => props.theme.colors.greyScale4};
             background: ${(props) => props.theme.colors.greyScale2};
@@ -295,12 +303,12 @@ const StyledPrimaryAction = styled.div<{
         `};
 
     ${(props) =>
-        props.type === 'menuBar' && // TODO: Fix types, css<ButtonProps> suddenly stopped working
+        props.$actionType === 'menuBar' && // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<ButtonProps>`
             color: ${(props) => props.theme.colors.greyScale6};
         `};
     ${(props) =>
-        props.type === 'menuBar' &&
+        props.$actionType === 'menuBar' &&
         props.hoverState &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<ButtonProps>`
@@ -313,7 +321,7 @@ const StyledPrimaryAction = styled.div<{
                     : props.theme.colors.greyScale6 + '35'};
         `}
     ${(props) =>
-        props.type === 'naked' &&
+        props.$actionType === 'naked' &&
         props.hoverState &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<ButtonProps>`
@@ -322,7 +330,7 @@ const StyledPrimaryAction = styled.div<{
         `};
 
     ${(props) =>
-        props.type === 'naked' &&
+        props.$actionType === 'naked' &&
         // TODO: Fix types, css<ButtonProps> suddenly stopped working
         css<ButtonProps>`
             justify-content: center;
@@ -491,8 +499,7 @@ const StyledIcon = styled(Icon)<{
 
 function getIconColor(type?, active?, iconColor?, disabled?, theme?) {
     if (typeof iconColor === 'object') {
-        const color = RGBAobjectToString(iconColor)
-        return
+        return RGBAobjectToString(iconColor)
     }
 
     if (disabled) {
@@ -555,7 +562,7 @@ export type ButtonProps = {
     subLabel?: string | React.ReactNode
     onClick?: React.MouseEventHandler
     disabled?: boolean
-    innerRef?: React.RefObject<HTMLDivElement>
+    innerRef?: React.Ref<HTMLElement>
     fontSize?: string
     backgroundColor?: ColorThemeKeys | string
     fontColor?: ColorThemeKeys
@@ -578,28 +585,29 @@ export type ButtonProps = {
     hoverState?: boolean
     contentAlign?: string
     originalImage?: boolean
-    onMouseUp?: (e: React.MouseEvent<HTMLDivElement>) => void
-    onMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void
-    onMouseOver?: (e: React.MouseEvent<HTMLDivElement>) => void
-    onMouseEnter?: (e: React.MouseEvent<HTMLDivElement>) => void
-    onMouseLeave?: (e: React.MouseEvent<HTMLDivElement>) => void
+    onMouseUp?: (e: React.MouseEvent<HTMLElement>) => void
+    onMouseDown?: (e: React.MouseEvent<HTMLElement>) => void
+    onMouseOver?: (e: React.MouseEvent<HTMLElement>) => void
+    onMouseEnter?: (e: React.MouseEvent<HTMLElement>) => void
+    onMouseLeave?: (e: React.MouseEvent<HTMLElement>) => void
 }
 
 export function PrimaryAction(props: ButtonProps) {
     const [hoverState, setHoverState] = useState(false)
     return (
         <StyledPrimaryAction
-            autoFocus
+            type="button"
+            autoFocus={props.autoFocus}
             tabIndex={props.tabIndex}
             onClick={props.disabled === true ? undefined : props.onClick}
             disabled={props.disabled}
-            ref={props.innerRef}
+            ref={props.innerRef as React.Ref<HTMLButtonElement>}
             backgroundColor={props.backgroundColor}
             fontColor={props.fontColor}
             iconPosition={props.iconPosition}
             width={props.width}
             height={props.height}
-            type={props.type}
+            $actionType={props.type}
             size={props.size}
             active={props.active}
             contentAlign={props.contentAlign}
@@ -611,19 +619,19 @@ export function PrimaryAction(props: ButtonProps) {
             hoverState={hoverState || props.hoverState}
             onMouseUp={props.onMouseUp}
             onMouseDown={props.onMouseDown}
-            onMouseEnter={(event: React.MouseEvent<HTMLDivElement>) => {
+            onMouseEnter={(event: React.MouseEvent<HTMLElement>) => {
                 if (props.onMouseEnter) {
                     props.onMouseEnter(event)
                 }
                 setHoverState(true)
             }}
-            onMouseLeave={(event: React.MouseEvent<HTMLDivElement>) => {
+            onMouseLeave={(event: React.MouseEvent<HTMLElement>) => {
                 if (props.onMouseLeave) {
                     props.onMouseLeave(event)
                 }
                 setHoverState(false)
             }}
-            onMouseOver={(event: React.MouseEvent<HTMLDivElement>) => {
+            onMouseOver={(event: React.MouseEvent<HTMLElement>) => {
                 if (props.onMouseOver) {
                     props.onMouseOver(event)
                 }

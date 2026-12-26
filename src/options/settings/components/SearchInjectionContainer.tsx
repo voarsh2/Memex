@@ -3,7 +3,7 @@ import React from 'react'
 import analytics from 'src/analytics'
 import SearchInjection from './SearchInjection'
 import Checkbox from 'src/common-ui/components/Checkbox'
-import styled from 'styled-components'
+import CheckBoxRow from './CheckBoxRow'
 
 import { SEARCH_INJECTION_DEFAULT } from 'src/search-injection/constants'
 import {
@@ -97,21 +97,5 @@ class SearchInjectionContainer extends React.Component {
         )
     }
 }
-
-const CheckBoxRow = styled.div`
-    height: 50px;
-    margin-left: -10px;
-    padding: 10px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: fill-available;
-    cursor: pointer;
-
-    &:hover {
-        outline: 1px solid ${(props) => props.theme.colors.greyScale3};
-    }
-`
 
 export default SearchInjectionContainer

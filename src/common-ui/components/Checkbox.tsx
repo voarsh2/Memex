@@ -1,9 +1,7 @@
 import * as React from 'react'
-import cx from 'classnames'
-import styled, { ThemeProps, css } from 'styled-components'
+import styled, { css } from 'styled-components'
 
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
-import styles from './Checkbox.module.css'
 import * as icons from 'src/common-ui/components/design-library/icons'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import { ColorThemeKeys } from '@worldbrain/memex-common/ts/common-ui/styles/types'
@@ -37,29 +35,20 @@ export interface Props {
 }
 
 class Checkbox extends React.PureComponent<Props> {
-    private get labelClass() {
-        return cx(styles.label, this.props.labelClass, {
-            [styles.disabledLabel]: !!this.props.isDisabled,
-        })
-    }
-
-    private get iconClass() {
-        return cx(styles.icon, {
-            [styles.checkedIcon]: !!this.props.isChecked,
-            [styles.disabledIcon]: !!this.props.isDisabled,
-        })
-    }
-
     render() {
+        const size = this.props.size ?? 24
         return (
             <LabelContainer
                 width={this.props.width}
                 zIndex={this.props.zIndex}
                 htmlFor={this.props.id}
+                className={this.props.labelClass}
+                $isDisabled={this.props.isDisabled}
             >
                 <LabelText
                     textPosition={this.props.textPosition}
                     fontSize={this.props.fontSize}
+                    isDisabled={this.props.isDisabled}
                 >
                     <InputContainer
                         type="checkbox"
@@ -69,18 +58,19 @@ class Checkbox extends React.PureComponent<Props> {
                         disabled={this.props.isDisabled}
                         name={this.props.name}
                     />
-                    <CheckBoxContainer size={this.props.size + 4}>
+                    <CheckBoxContainer size={size + 4}>
                         {this.props.isLoading ? (
                             <LoadingIndicatorBox
                                 textPosition={this.props.textPosition}
                             >
-                                <LoadingIndicator size={this.props.size - 2} />
+                                <LoadingIndicator size={size - 2} />
                             </LoadingIndicatorBox>
                         ) : (
                             <LabelCheck
-                                size={this.props.size}
+                                size={size}
                                 mode={this.props.mode}
                                 isChecked={this.props.isChecked}
+                                isDisabled={this.props.isDisabled}
                                 checkBoxColor={this.props.checkBoxColor}
                                 borderColor={this.props.borderColor}
                             >
@@ -116,10 +106,6 @@ class Checkbox extends React.PureComponent<Props> {
         )
     }
 }
-
-const Container = styled.div`
-    cursor: pointer;
-`
 
 const LabelContentBox = styled.div`
     display: flex;
@@ -157,27 +143,41 @@ const ChildrenBox = styled.span<{ mode }>`
     }
 `
 
-const LabelContainer = styled.label<{ zIndex?: number; width?: string }>`
+const LabelContainer = styled.label<{
+    zIndex?: number
+    width?: string
+    $isDisabled?: boolean
+}>`
     display: flex;
     align-items: center;
     width: ${(props) => (props.width ? props.width : 'fit-content')};
-    cursor: pointer;
+    cursor: ${(props) => (props.$isDisabled ? 'default' : 'pointer')};
     z-index: ${(props) => props.zIndex};
+    position: relative;
 `
 
 const InputContainer = styled.input`
-    display: none;
-    padding: 2px;
-    border: 2px solid ${(props) => props.theme.colors.black};
-    cursor: pointer;
+    /* Keep the native control in the accessibility tree and tab order. */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
 `
 
-const LabelText = styled.span<{ fontSize; textPosition }>`
+const LabelText = styled.span<{
+    fontSize
+    textPosition
+    isDisabled?: boolean
+}>`
     font-size: ${(props) => (props.fontSize ? props.fontSize + 'px' : '0.9em')};
     display: flex;
     align-items: center;
-    width: inherit;
-    cursor: pointer;
+    cursor: ${(props) => (props.isDisabled ? 'default' : 'pointer')};
     width: fill-available;
     height: fill-available;
     justify-content: center;
@@ -200,7 +200,6 @@ const LabelText = styled.span<{ fontSize; textPosition }>`
 const CheckBoxContainer = styled.div<{ size: number }>`
     display: flex;
     align-items: center;
-    align-items: center;
     height: fit-content;
     width: fit-content;
     /* width: ${(props) => (props.size ? props.size + 2 + 'px' : '24px')};
@@ -211,6 +210,7 @@ const LabelCheck = styled.span<{
     isChecked
     mode
     size
+    isDisabled?: boolean
     checkBoxColor
     borderColor
 }>`
@@ -230,10 +230,11 @@ const LabelCheck = styled.span<{
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
+    cursor: ${(props) => (props.isDisabled ? 'default' : 'pointer')};
 
     & * {
-        cursor: pointer !important;
+        cursor: ${(props) =>
+            props.isDisabled ? 'default' : 'pointer'} !important;
     }
 
     &:hover {
@@ -242,6 +243,11 @@ const LabelCheck = styled.span<{
 
     &:focus {
         outline: none;
+    }
+
+    ${LabelContainer}:focus-within & {
+        outline: 2px solid ${(props) => props.theme.colors.prime1};
+        outline-offset: 2px;
     }
 
     ${(props) =>
