@@ -558,7 +558,7 @@ export default class ContentSharingBackground {
                 localId,
                 remoteId:
                     remoteIds[localId] ?? this.generateRemoteAnnotationId(),
-                excludeFromLists: !options.shareToParentPageLists ?? true,
+                excludeFromLists: !options.shareToParentPageLists,
             })),
         )
 

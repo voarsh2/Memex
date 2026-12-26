@@ -128,9 +128,9 @@ export async function createAnnotation({
                 shareData = await contentSharingBG.shareAnnotation({
                     annotationUrl,
                     remoteAnnotationId,
-                    excludeFromLists: !shareOpts?.shouldShare ?? true,
+                    excludeFromLists: !shareOpts?.shouldShare,
                     shareToParentPageLists: shareOpts?.shouldShare ?? false,
-                    skipPrivacyLevelUpdate: !!shareOpts?.shouldShare ?? true,
+                    skipPrivacyLevelUpdate: !!shareOpts?.shouldShare,
                 })
 
                 const baseUrl =
