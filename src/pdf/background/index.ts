@@ -106,13 +106,23 @@ export class PDFBackground {
     getStoredCopyUrl: PDFRemoteInterface['getStoredCopyUrl'] = async (
         fileUrl,
     ) => {
-        const [web] = await this.deps.pageStorage.findLocatorsByLocation(
-            normalizeUrl(fileUrl),
+        const candidates = [
+            ...((await this.deps.pageStorage.findLocatorsByLocation(
+                normalizeUrl(fileUrl),
+            )) ?? []),
+            ...((await this.deps.pageStorage.findLocatorsByLocation(fileUrl)) ??
+                []),
+        ]
+        const normalizedUrls = new Set(
+            candidates.map((locator) => locator.normalizedUrl),
         )
-        if (!web) {
-            return null
+        let upload
+        for (const normalizedUrl of normalizedUrls) {
+            upload = await this.findUploadLocator(normalizedUrl)
+            if (upload) {
+                break
+            }
         }
-        const upload = await this.findUploadLocator(web.normalizedUrl)
         if (upload?.status !== 'uploaded') {
             return null
         }
