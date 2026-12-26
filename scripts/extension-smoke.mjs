@@ -446,28 +446,35 @@ try {
       }
     }
 
-    // Exercise the production storage and its durable change log. A unique
+    // Exercise the production storage and its sync queue. A unique
     // settings key keeps this probe isolated; the profile is disposable.
     const initialWorker = uniqueWorkerSessions[0];
     const outboxProbeKey = `@memex-extension-smoke/${runId}`;
     const outboxProbeValue = `persisted/${runId}`;
     const probeExpression = `(async () => {
         const key = ${JSON.stringify(outboxProbeKey)};
-        const { changes } = await globalThis.centralSync.outbox.getChanges('smoke', 1000);
-        const change = changes.find((item) =>
-          item.collection === 'settings' && item.value?.key === key);
+        const actions = await globalThis.storageMan.backend.dexieInstance
+          .table('personalCloudAction').toArray();
+        const queued = actions.find((row) => JSON.stringify(row.action).includes(key));
+        const change = queued ? { sequence: queued.id } : null;
         const record = await globalThis.storageMan
           .collection('settings')
           .findObject({ key });
         return { change: change ?? null, record: record ?? null };
       })()`;
+    // Changes are only queued once an account has been used, which gives the
+    // device an ID. Nobody is signed in, so the queue keeps what it gets
+    await evaluate(
+      initialWorker.sessionId,
+      `globalThis.bgModules.personalCloud.deviceId = 'smoke'; true`,
+    );
     await evaluate(
       initialWorker.sessionId,
       `globalThis.storageMan.collection('settings').createObject(${JSON.stringify({ key: outboxProbeKey, value: outboxProbeValue })}).then(() => true)`,
     );
     const mutationResult = await evaluate(initialWorker.sessionId, probeExpression);
     if (!mutationResult?.change) {
-      throw new Error('A watched write did not reach the change log');
+      throw new Error('A watched write did not reach the sync queue');
     }
 
     await evaluate(
@@ -491,6 +498,7 @@ try {
     );
     const restartDeadline = Date.now() + 20000;
     let restartedWorker;
+    let restartedBootState;
     while (Date.now() < restartDeadline) {
       restartedWorker = [...sessions.entries()]
         .map(([sessionId, { targetId }]) => ({
@@ -506,16 +514,16 @@ try {
             sessionId,
         );
       if (restartedWorker) {
-        const restartedBootState = await waitForBoot(
-          restartedWorker.sessionId,
-          1000,
-        );
+        restartedBootState = await waitForBoot(restartedWorker.sessionId, 1000)
         if (restartedBootState.complete) break;
       }
       await delay(200);
     }
     if (!restartedWorker) {
       throw new Error('Extension service worker did not restart after chrome.runtime.reload()');
+    }
+    if (!restartedBootState?.complete) {
+      throw new Error(`The restarted worker did not finish starting: ${JSON.stringify(restartedBootState)}`);
     }
 
     const recoveredOutbox = await evaluate(restartedWorker.sessionId, probeExpression);
@@ -534,7 +542,7 @@ try {
     if (!outboxPersistence.passed) {
       addError('outbox-persistence-failed', {
         target: restartedWorker.target,
-        message: 'The record or its change-log entry was not recovered after the worker restarted.',
+        message: 'The record or its queued change was not recovered after the worker restarted.',
         outboxPersistence,
       });
     }

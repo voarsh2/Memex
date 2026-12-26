@@ -11,7 +11,7 @@ import WebSocket from 'ws'
 
 export { delay }
 
-export async function launchExtension(extensionDir) {
+export async function launchExtension(extensionDir, options = {}) {
     const edge = [
         process.env.EDGE_PATH,
         'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -26,7 +26,10 @@ export async function launchExtension(extensionDir) {
             server.close(() => resolve(port))
         })
     })
-    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'memex-ui-smoke-'))
+    // Pass the profile of a closed browser to start it again, as it was
+    const profile =
+        options.profile ??
+        fs.mkdtempSync(path.join(os.tmpdir(), 'memex-ui-smoke-'))
     const browser = spawn(edge, [
         `--remote-debugging-port=${port}`,
         `--user-data-dir=${profile}`,
@@ -82,6 +85,12 @@ export async function launchExtension(extensionDir) {
             return
         }
         const where = sessions.get(message.sessionId)
+        // A "leave page?" prompt would hold the test up unseen: say so, and leave
+        if (message.method === 'Page.javascriptDialogOpening') {
+            console.log(`DIALOG ${where} ${message.params.type}`)
+            send('Page.handleJavaScriptDialog', { accept: true }, message.sessionId)
+                .catch(() => {})
+        }
         const record = async (kind, fallback, values) => {
             const entry = { where, kind, text: fallback }
             errors.push(entry)
@@ -122,6 +131,8 @@ export async function launchExtension(extensionDir) {
         })
         sessions.set(sessionId, label)
         await send('Runtime.enable', {}, sessionId)
+        // A service worker has no pages, so no dialogs either
+        await send('Page.enable', {}, sessionId).catch(() => {})
         const evaluate = async (expression) => {
             const result = await send(
                 'Runtime.evaluate',
@@ -186,14 +197,21 @@ export async function launchExtension(extensionDir) {
         throw new Error(`No service worker for ${name}`)
     }
 
-    async function close() {
+    async function close({ keepProfile = false } = {}) {
+        // Asked to close, so that what it has stored is written out
+        if (keepProfile) {
+            await send('Browser.close').catch(() => {})
+            await delay(3000)
+        }
         ws.close()
         await promisify(execFile)('taskkill', ['/PID', String(browser.pid), '/T', '/F']).catch(() => {})
         await delay(750)
-        try {
-            fs.rmSync(profile, { recursive: true, force: true })
-        } catch {}
+        if (!keepProfile) {
+            try {
+                fs.rmSync(profile, { recursive: true, force: true })
+            } catch {}
+        }
     }
 
-    return { extensionId, background, open, errors, close }
+    return { extensionId, background, open, errors, close, profile }
 }

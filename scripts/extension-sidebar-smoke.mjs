@@ -28,7 +28,6 @@ try {
     await ext.background.waitFor('Boolean(globalThis.bgModules)', 30000)
     const page = await ext.open(pageUrl, 'page')
     await page.waitFor("document.readyState === 'complete'")
-    await delay(5000)
     report.injected = await page.evaluate(
         `[...document.querySelectorAll('[id^="memex-"]')].map(e => e.id)`,
     )
@@ -38,7 +37,6 @@ try {
         'globalThis.bgModules.inPageUI.showSidebar(), true',
     )
     report.sidebarText = (await page.waitFor(text('sidebar'), 20000))?.slice(0, 600)
-    await delay(2000)
     await page.screenshot(`${out}/sidebar.png`)
 
     // Real input events, so the editor behaves as it does for a person
