@@ -28,6 +28,7 @@ interface State {
     shouldShow: boolean
     showTooltip: boolean
     openAIKey: string
+    baseUrl: string
     showSaveButton: boolean
     checkKeyValidLoadState: TaskState
     keyChanged: boolean
@@ -44,6 +45,7 @@ export class AIKeyEntry extends React.Component<Props, State> {
         shouldShow: true,
         showTooltip: false,
         openAIKey: '',
+        baseUrl: '',
         showSaveButton: false,
         checkKeyValidLoadState: 'pristine',
         keyChanged: false,
@@ -67,6 +69,9 @@ export class AIKeyEntry extends React.Component<Props, State> {
 
     async componentDidMount() {
         const openAIKey = await this.syncSettings.openAI.get('apiKey')
+        this.setState({
+            baseUrl: (await this.syncSettings.openAI.get('baseUrl')) ?? '',
+        })
 
         if (openAIKey) {
             this.setState({
@@ -163,6 +168,10 @@ export class AIKeyEntry extends React.Component<Props, State> {
                                 />
                             )}
                         </KeyBox>
+                        {this.renderProviderAddress()}
+                        <Hint>
+                            Leave the key empty to use your server's AI.
+                        </Hint>
                         {this.state.checkKeyValidLoadState === 'error' && (
                             <ErrorBox>
                                 <ErrorBoxTitle>Invalid API Key</ErrorBoxTitle>
@@ -176,6 +185,22 @@ export class AIKeyEntry extends React.Component<Props, State> {
                 </InfoTooltipContainer>
             )
         }
+    }
+
+    /** Only used with a key of one's own */
+    private renderProviderAddress() {
+        return (
+            <TextField
+                placeholder="Provider address (default: OpenAI)"
+                value={this.state.baseUrl}
+                onChange={async (e) => {
+                    const value = (e.target as HTMLInputElement).value.trim()
+                    this.setState({ baseUrl: value })
+                    await this.syncSettings.openAI.set('baseUrl', value)
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+            />
+        )
     }
 
     render() {
@@ -206,6 +231,11 @@ export class AIKeyEntry extends React.Component<Props, State> {
         )
     }
 }
+
+const Hint = styled.div`
+    color: ${(props) => props.theme.colors.greyScale5};
+    font-size: 12px;
+`
 
 const Container = styled.div`
     display: flex;

@@ -745,11 +745,9 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
                             const languages = await this.props.transcriptFunctions.fetchAvailableTranscriptLanguages(
                                 videoId,
                             )
-                            const languagesJSON = JSON.parse(
-                                languages.availableLanguages,
-                            )
                             this.setState({
-                                transcriptLanguageOptions: languagesJSON,
+                                transcriptLanguageOptions:
+                                    languages.availableLanguages,
                             })
                         }
                     }}

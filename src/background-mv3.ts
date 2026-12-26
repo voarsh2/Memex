@@ -22,6 +22,7 @@ import {
 import analytics from './analytics'
 import { createServerSync } from './sync/server/setup'
 import { setupPageVersions } from './page-versions/setup'
+import { allowYoutubeCaptionRequests } from './util/allow-youtube-captions'
 import type { PageVersionsBackground } from './page-versions/background'
 import { listenForRedirects } from './page-indexing/background/redirect-listener'
 import { setStorageMiddleware } from './storage/middleware'
@@ -120,6 +121,8 @@ async function main() {
         captureException,
     })
 
+    await allowYoutubeCaptionRequests(chrome).catch(captureException)
+
     const backgroundModules = createBackgroundModules({
         onInstalled: {
             addListener: (listener) => void installEvent.then(listener),
@@ -141,6 +144,18 @@ async function main() {
         fetchPDFData,
         fetch,
         browserAPIs: chrome,
+        getServerAI: async () => {
+            const access = await serverSync.auth.getAccess()
+            return (
+                access && {
+                    url: `${access.client.server.url}/functions/v1/ai`,
+                    headers: {
+                        apikey: access.client.server.key,
+                        Authorization: `Bearer ${access.token}`,
+                    },
+                }
+            )
+        },
         captureException,
         storageManager,
         persistentStorageManager,

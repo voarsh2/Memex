@@ -1027,8 +1027,7 @@ export async function main(
 
     const transcriptFunctions = {
         fetchTranscript: async (videoId: string, language: string) => {
-            return (await fetchYoutubeTranscript(videoId, language, true))
-                ?.transcriptText
+            return fetchYoutubeTranscript(videoId, language)
         },
         fetchAvailableTranscriptLanguages: async (videoId: string) => {
             return await fetchAvailableTranscriptLanguages(videoId)

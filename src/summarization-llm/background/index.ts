@@ -1,24 +1,29 @@
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
-import { SummarizationService } from '@worldbrain/memex-common/ts/summarization/index'
 import {
-    SyncSettingsStore,
-    createSyncSettingsStore,
-} from 'src/sync-settings/util'
+    ChatEndpoint,
+    OPEN_AI_BASE_URL,
+    SummarizationService,
+} from '@worldbrain/memex-common/ts/summarization/index'
+import { checkServerUrl } from '@worldbrain/memex-common/ts/sync-server/client'
+import type { SyncSettingsStore } from 'src/sync-settings/util'
 import { makeRemotelyCallable, RemoteFunction } from 'src/util/webextensionRPC'
 import type { RemoteEventEmitter } from '../../util/webextensionRPC'
 import { trackQueryAI } from '@worldbrain/memex-common/ts/analytics/events'
 import { AnalyticsCoreInterface } from '@worldbrain/memex-common/ts/analytics/types'
 import {
+    AIModelList,
     AImodels,
     PromptData,
 } from '@worldbrain/memex-common/ts/summarization/types'
 import { SidebarTab } from 'src/sidebar/annotations-sidebar/containers/types'
+import { buildChatMessages } from './messages'
+import { fetchYoutubeTranscript } from 'src/util/fetch-youtube-transcript'
+import { extractIdFromUrl } from '@worldbrain/memex-common/ts/utils/youtube-url'
 
-import { COUNTER_STORAGE_KEY } from '@worldbrain/memex-common/ts/subscriptions/constants'
-import {
-    AIActionAllowed,
-    updateTabAISessions,
-} from '@worldbrain/memex-common/ts/subscriptions/storage'
+/** The signed-in user's way to the AI function on their server */
+export interface ServerAI {
+    url: string
+    headers: { [name: string]: string }
+}
 
 export interface SummarizationInterface<Role extends 'provider' | 'caller'> {
     startPageSummaryStream: RemoteFunction<
@@ -27,7 +32,6 @@ export interface SummarizationInterface<Role extends 'provider' | 'caller'> {
             fullPageUrl?: string
             textToProcess?: string
             queryPrompt?: string
-            apiKey?: string
             outputLocation?: 'editor' | 'summaryContainer' | 'chapterSummary'
             chapterSummaryIndex?: number
             AImodel?: AImodels
@@ -42,6 +46,7 @@ export interface SummarizationInterface<Role extends 'provider' | 'caller'> {
         },
         { isValid: boolean }
     >
+    listModels: RemoteFunction<Role, void, AIModelList>
     setActiveSidebarTab: RemoteFunction<
         Role,
         {
@@ -54,22 +59,25 @@ export interface summarizePageBackgroundOptions {
     remoteEventEmitter: RemoteEventEmitter<'pageSummary'>
     browserAPIs: typeof chrome
     analyticsBG?: AnalyticsCoreInterface
+    syncSettings: SyncSettingsStore<'openAI'>
+    /** Null when signed out */
+    getServerAI: () => Promise<ServerAI | null>
+    getPageText: (
+        url: string,
+        tab?: { id?: number; url?: string },
+    ) => Promise<string | null>
 }
 
 export default class SummarizeBackground {
     remoteFunctions: SummarizationInterface<'provider'>
 
-    private summarizationService = new SummarizationService({
-        serviceURL:
-            process.env.NODE_ENV === 'production'
-                ? CLOUDFLARE_WORKER_URLS.production
-                : CLOUDFLARE_WORKER_URLS.staging,
-    })
+    private summarizationService = new SummarizationService()
 
     constructor(public options: summarizePageBackgroundOptions) {
         this.remoteFunctions = {
             startPageSummaryStream: this.startPageSummaryStream.bind(this),
             isApiKeyValid: this.isApiKeyValid.bind(this),
+            listModels: this.listModels.bind(this),
             setActiveSidebarTab: this.setActiveSidebarTab.bind(this),
         }
     }
@@ -78,67 +86,59 @@ export default class SummarizeBackground {
         makeRemotelyCallable(this.remoteFunctions, { insertExtraArg: true })
     }
 
-    async saveActiveTabId(hasKey: boolean, AImodel: AImodels) {
-        this.options.browserAPIs.tabs.onRemoved.removeListener(this.onTabClosed)
-        this.options.browserAPIs.tabs.onRemoved.addListener(this.onTabClosed)
-        const isAlreadySaved = await updateTabAISessions(
-            this.options.browserAPIs,
-        )
-
-        if (isAlreadySaved) {
-            return true
-        } else {
-            return await AIActionAllowed(
-                this.options.browserAPIs,
-                this.options.analyticsBG,
-                hasKey,
-                AImodel,
-            )
+    private async getOwnProvider() {
+        const { openAI } = this.options.syncSettings
+        const key = (await openAI.get('apiKey'))?.trim()
+        const baseUrl = (await openAI.get('baseUrl'))?.trim()
+        return {
+            key,
+            // The key is not sent unencrypted to another machine
+            baseUrl: baseUrl ? checkServerUrl(baseUrl) : OPEN_AI_BASE_URL,
         }
     }
 
-    onTabClosed = (tabId, removeInfo) => {
-        updateTabAISessions(this.options.browserAPIs, tabId)
+    /** With a key of their own, straight to that provider. Else their server */
+    private async chooseRoute(): Promise<{
+        endpoint: ChatEndpoint
+        modelsUrl: string
+    }> {
+        const own = await this.getOwnProvider()
+        if (own.key) {
+            return {
+                endpoint: {
+                    url: `${own.baseUrl}/chat/completions`,
+                    headers: { Authorization: `Bearer ${own.key}` },
+                },
+                modelsUrl: `${own.baseUrl}/models`,
+            }
+        }
+        const server = await this.options.getServerAI()
+        if (!server) {
+            throw new Error(
+                'Sign in to your server, or add an API key of your own',
+            )
+        }
+        // The one address takes questions, and lists the models
+        return { endpoint: server, modelsUrl: server.url }
+    }
+
+    listModels: SummarizationInterface<'provider'>['listModels'] = async () => {
+        try {
+            const { endpoint, modelsUrl } = await this.chooseRoute()
+            return await this.summarizationService.listModels(
+                modelsUrl,
+                endpoint.headers,
+            )
+        } catch (err) {
+            return { models: [], error: err.message }
+        }
     }
 
     startPageSummaryStream: SummarizationInterface<'provider'>['startPageSummaryStream'] =
         async (
             { tab },
-            {
-                fullPageUrl,
-                textToProcess,
-                queryPrompt,
-                apiKey,
-                outputLocation,
-                chapterSummaryIndex,
-                AImodel,
-                promptData,
-            },
+            { outputLocation, chapterSummaryIndex, AImodel, promptData },
         ) => {
-            let isAllowed = await this.saveActiveTabId(
-                apiKey?.length > 0,
-                AImodel,
-            )
-
-            if (!isAllowed) {
-                return
-            }
-
-            // this is here to not scam our users that have the full subscription and add a key only for using GPT-4.
-            let apiKeyToUse = apiKey ?? ''
-            if (apiKeyToUse?.length > 0 && AImodel === 'gpt-3') {
-                const subscriptionStorage =
-                    await this.options.browserAPIs.storage.local.get(
-                        COUNTER_STORAGE_KEY,
-                    )
-                const subscriptionData =
-                    subscriptionStorage[COUNTER_STORAGE_KEY]
-                const subscriptions = subscriptionData?.pU
-                if (subscriptions && subscriptions?.AIpowerup) {
-                    apiKeyToUse = null
-                }
-            }
-
             this.options.remoteEventEmitter.emitToTab(
                 'startSummaryStream',
                 tab.id,
@@ -154,44 +154,57 @@ export default class SummarizeBackground {
                 }
             }
 
-            for await (const result of this.summarizationService.queryAI(
-                fullPageUrl,
-                textToProcess,
-                queryPrompt,
-                apiKey,
-                undefined,
-                AImodel,
-                promptData,
-            )) {
-                const token = result?.t
-                if (token?.length > 0) {
-                    if (outputLocation === 'editor') {
-                        this.options.remoteEventEmitter.emitToTab(
-                            'newSummaryTokenEditor',
-                            tab.id,
-                            {
-                                token: token,
-                            },
-                        )
-                    } else if (outputLocation === 'chapterSummary') {
-                        this.options.remoteEventEmitter.emitToTab(
-                            'newChapterSummaryToken',
-                            tab.id,
-                            {
-                                token: token,
-                                chapterSummaryIndex: chapterSummaryIndex,
-                            },
-                        )
-                    } else {
-                        this.options.remoteEventEmitter.emitToTab(
-                            'newSummaryToken',
-                            tab.id,
-                            {
-                                token: token,
-                            },
-                        )
-                    }
+            const emit = (token: string) => {
+                if (outputLocation === 'editor') {
+                    this.options.remoteEventEmitter.emitToTab(
+                        'newSummaryTokenEditor',
+                        tab.id,
+                        { token },
+                    )
+                } else if (outputLocation === 'chapterSummary') {
+                    this.options.remoteEventEmitter.emitToTab(
+                        'newChapterSummaryToken',
+                        tab.id,
+                        { token, chapterSummaryIndex },
+                    )
+                } else {
+                    this.options.remoteEventEmitter.emitToTab(
+                        'newSummaryToken',
+                        tab.id,
+                        { token },
+                    )
                 }
+            }
+
+            try {
+                const { endpoint, modelsUrl } = await this.chooseRoute()
+                let model = AImodel || promptData.model
+                if (!model && modelsUrl !== endpoint.url) {
+                    // A provider needs a name, where the server has a default
+                    model = (
+                        await this.summarizationService.listModels(
+                            modelsUrl,
+                            endpoint.headers,
+                        )
+                    ).defaultModel
+                }
+                const messages = await buildChatMessages(
+                    promptData,
+                    (url) => this.options.getPageText(url, tab),
+                    async (url) => {
+                        const videoId = extractIdFromUrl(url)
+                        return videoId && fetchYoutubeTranscript(videoId)
+                    },
+                )
+                for await (const { t } of this.summarizationService.queryAI(
+                    endpoint,
+                    model,
+                    messages,
+                )) {
+                    emit(t)
+                }
+            } catch (err) {
+                emit(err.message)
             }
         }
 
@@ -199,7 +212,11 @@ export default class SummarizeBackground {
         { tab },
         { apiKey },
     ) => {
-        const isValid = await this.summarizationService.isApiKeyValid(apiKey)
+        const { baseUrl } = await this.getOwnProvider()
+        const isValid = await this.summarizationService.isApiKeyValid(
+            apiKey,
+            baseUrl,
+        )
 
         return { isValid }
     }

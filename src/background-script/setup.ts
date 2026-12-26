@@ -80,6 +80,9 @@ import type { ReadwiseSettings } from 'src/readwise-integration/background/types
 import type { LocalExtensionSettings } from './types'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { createSyncSettingsStore } from 'src/sync-settings/util'
+import type { ServerAI } from 'src/summarization-llm/background'
+import { createPageTextGetter } from 'src/summarization-llm/background/page-text'
+import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import DeprecatedStorageModules from './deprecated-storage-modules'
 import { PageActivityIndicatorBackground } from 'src/page-activity-indicator/background'
 import { StorexHubBackground } from 'src/storex-hub/background'
@@ -168,6 +171,7 @@ export function createBackgroundModules(options: {
     personalCloudMediaBackend?: PersonalCloudMediaBackend
     contentSharingBackend?: ContentSharingBackendInterface
     fetchPageData: (fullPageUrl: string) => Promise<PageDataResult>
+    getServerAI?: () => Promise<ServerAI | null>
     fetchPDFData: (fullPageUrl: string) => Promise<ExtractedPDFData>
     auth?: AuthBackground
     analyticsManager: Analytics
@@ -526,6 +530,19 @@ export function createBackgroundModules(options: {
         remoteEventEmitter: createRemoteEventEmitter('pageSummary'),
         browserAPIs: options.browserAPIs,
         analyticsBG,
+        syncSettings: syncSettingsStore,
+        getServerAI: options.getServerAI ?? (async () => null),
+        getPageText: createPageTextGetter({
+            browserAPIs: options.browserAPIs,
+            getStoredText: async (url) =>
+                (await pages.storage.getPage(url))?.text,
+            fetchText: async (url) => {
+                const response = await options.fetch(url)
+                return response.ok
+                    ? transformPageHTML({ html: await response.text() }).text
+                    : null
+            },
+        }),
     })
 
     const uaParser = new UAParser(options.userAgentString)

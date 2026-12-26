@@ -10,19 +10,15 @@ export interface SummarizeURLRequest {
     promptData?: PromptData
 }
 
-export type AImodels =
-    | 'gpt-3'
-    | 'gpt-4o'
-    | 'gpt-4o-mini'
-    | 'claude-3-haiku'
-    | 'claude-3-sonnet'
-export type AImodelCodeNames =
-    | 'gpt-3.5-turbo'
-    | 'gpt-4-turbo'
-    | 'gpt-4o'
-    | 'gpt-4o-mini'
-    | 'claude-3-haiku-20240307'
-    | 'claude-3-sonnet-20240229'
+/** Whatever the gateway or provider calls its models */
+export type AImodels = string
+
+export interface AIModelList {
+    models: Array<{ id: string; name: string }>
+    /** Used when none, or one no longer offered, is chosen */
+    defaultModel?: string
+    error?: string
+}
 
 export interface SummarizeTextRequest {
     textSnippet: string

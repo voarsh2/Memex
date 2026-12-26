@@ -108,6 +108,7 @@ import analytics from 'src/analytics'
 import MarkdownIt from 'markdown-it'
 import { replaceImgSrcWithRemoteIdBrowser } from '@worldbrain/memex-common/ts/annotations/replaceImgSrcWithCloudAddressBrowser'
 import { PromptData } from '@worldbrain/memex-common/ts/summarization/types'
+import { fetchYoutubeTranscript } from 'src/util/fetch-youtube-transcript'
 import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import { DEF_HIGHLIGHT_CSS_CLASS } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/constants'
 import type { HighlightColor } from '@worldbrain/memex-common/ts/common-ui/components/highlightColorPicker/types'
@@ -814,7 +815,8 @@ export class SidebarContainerLogic extends UILogic<
             // add trigger for signing up if the current user is not available
 
             const openAIKey = await this.syncSettings.openAI?.get('apiKey')
-            const hasAPIKey = openAIKey && openAIKey?.trim().startsWith('sk-')
+            // Other providers' keys do not start with "sk-"
+            const hasAPIKey = !!openAIKey?.trim()
 
             const selectedModel =
                 await this.syncSettings.openAI.get('selectedModel')
@@ -1243,57 +1245,6 @@ export class SidebarContainerLogic extends UILogic<
 
         return responseContent
     }
-    private async getTranscriptSection(
-        transcriptJSON,
-        startTimeSecs,
-        endTimeSecs,
-    ) {
-        const relevantTranscriptItems = transcriptJSON.filter((item) => {
-            const flooredStart = Math.floor(item.start)
-            const flooredEnd = Math.floor(item.end)
-
-            return (
-                (flooredStart >= startTimeSecs &&
-                    flooredStart <= endTimeSecs) ||
-                (flooredEnd >= startTimeSecs && flooredEnd <= endTimeSecs)
-            )
-        })
-
-        return relevantTranscriptItems
-    }
-    private async getYoutubeTranscript(url) {
-        const videoId = new URL(url).searchParams.get('v')
-        const isStaging =
-            process.env.REACT_APP_FIREBASE_PROJECT_ID?.includes('staging') ||
-            process.env.NODE_ENV === 'development'
-
-        const baseUrl = isStaging
-            ? CLOUDFLARE_WORKER_URLS.staging
-            : CLOUDFLARE_WORKER_URLS.production
-
-        const normalisedYoutubeURL =
-            'https://www.youtube.com/watch?v=' + videoId
-
-        const response = await fetch(baseUrl + '/youtube-transcripts', {
-            method: 'POST',
-            body: JSON.stringify({
-                originalUrl: normalisedYoutubeURL,
-                getRawTranscript: true,
-            }),
-            headers: { 'Content-Type': 'application/json' },
-        })
-
-        let responseContent = await response.text()
-
-        const transcriptJSON = JSON.parse(responseContent).transcriptText
-
-        if (transcriptJSON === null) {
-            return null
-        }
-
-        return transcriptJSON
-    }
-
     sortAnnotations: EventHandler<'sortAnnotations'> = ({
         event: { sortingFn },
     }) => this.options.annotationsCache.sortAnnotations(sortingFn)
@@ -3203,7 +3154,6 @@ export class SidebarContainerLogic extends UILogic<
         // resetting the buffers
         this.isPageSummaryEmpty = true
         this.tokenBuffer = ''
-        const openAIKey = (await this.syncSettings.openAI.get('apiKey'))?.trim()
         const chatId: string = event.promptData.chatId
         let promptData = event.promptData
         let outputLocation = event.outputLocation ?? null
@@ -3238,7 +3188,6 @@ export class SidebarContainerLogic extends UILogic<
             const response =
                 await this.options.summarizeBG.startPageSummaryStream({
                     promptData: event.promptData,
-                    apiKey: openAIKey ? openAIKey : undefined,
                     outputLocation: event.outputLocation ?? null,
                     AImodel: previousState.AImodel,
                 })
@@ -4714,8 +4663,10 @@ export class SidebarContainerLogic extends UILogic<
         })
         let transcript = null
         if (previousState.youtubeTranscriptJSON == null) {
-            transcript = await this.getYoutubeTranscript(
-                this.options.windowAPI.location.href,
+            transcript = await fetchYoutubeTranscript(
+                new URL(
+                    this.options.windowAPI.location.href,
+                ).searchParams.get('v'),
             )
             this.emitMutation({
                 youtubeTranscriptJSON: { $set: transcript },

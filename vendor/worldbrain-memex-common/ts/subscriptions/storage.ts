@@ -155,7 +155,7 @@ export async function AIActionAllowed(
     //     return false
     // }
 
-    if (AImodel === 'gpt-4o' && !hasKey) {
+    if (!MEMEX_IS_FREE && AImodel === 'gpt-4o' && !hasKey) {
         return false
     }
     const allowed = await checkStatus('AIpowerup', browserAPIs, AImodel, hasKey)

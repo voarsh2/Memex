@@ -1,3 +1,4 @@
+import ModelPicker from './model-picker'
 import React from 'react'
 import Logic from './logic'
 import { AIChatEvent, AIChatDependencies, AIChatState } from './types'
@@ -27,14 +28,6 @@ export default class AIChatComponent extends UIElement<
     modelSelectorButtonRef: React.RefObject<HTMLDivElement>
     showAddContextModalButtonRef: React.RefObject<HTMLDivElement>
     aiChatContainerRef: React.RefObject<HTMLDivElement>
-    models: {
-        title: string
-        subTitle: JSX.Element
-        power: number
-        id: AImodels
-        onClick: () => void
-        rightSideComponent?: JSX.Element
-    }[]
 
     private sidebarEvents: any
     private messageEditor: MemexAIqueryInstance[]
@@ -57,10 +50,6 @@ export default class AIChatComponent extends UIElement<
         // Add this line
         this.processEvent('checkSubscriptionStatus', null)
         //
-
-        const models = this.getModelsConfig(this.props)
-
-        this.models = models
 
         this.sidebarEvents = this.props.sidebarEvents
         if (this.sidebarEvents) {
@@ -363,117 +352,28 @@ export default class AIChatComponent extends UIElement<
 
     //// Model Selection Modal
 
-    getModelsConfig = (props) => [
-        {
-            title: 'GPT-4o Mini',
-            subTitle: (
-                <AImodelSubTitle>
-                    300 pages, text & images, <br />
-                    34x cheaper than GPT-4 and almost as good'
-                </AImodelSubTitle>
-            ),
-            power: 2,
-            id: 'gpt-4o-mini' as AImodels,
-            onClick: () => {
-                props.setAIModel('gpt-4o-mini')
+    renderModelSelectionModal = (modelSelectorButtonRef) => (
+        <PopoutBox
+            getPortalRoot={this.props.getRootElement}
+            closeComponent={() => {
                 this.processEvent('toggleModelSelector', null)
-            },
-        },
-        {
-            title: 'Claude 3 Haiku',
-            subTitle: (
-                <AImodelSubTitle>
-                    500 pages, text & images, <br />
-                    10x cheaper than GPT-4o'
-                </AImodelSubTitle>
-            ),
-            power: 1,
-            id: 'claude-3-haiku' as AImodels,
-            rightSideComponent: <></>,
-            onClick: () => {
-                props.setAIModel('claude-3-haiku')
-                this.processEvent('toggleModelSelector', null)
-            },
-        },
-        {
-            title: 'GPT-4o',
-            subTitle: (
-                <AImodelSubTitle>
-                    Most powerful. 300 pages, text & images
-                    <br />
-                    Needs own key & subscription.
-                </AImodelSubTitle>
-            ),
-            power: 3,
-            id: 'gpt-4o' as AImodels,
-            onClick: () => this.processEvent('selectGPT4', null),
-        },
-    ]
-
-    renderModelSelectionModal = (modelSelectorButtonRef) => {
-        const models = this.getModelsConfig(this.props)
-
-        return (
-            <PopoutBox
-                getPortalRoot={this.props.getRootElement}
-                closeComponent={() => {
+            }}
+            targetElementRef={this.modelSelectorButtonRef.current}
+            placement="bottom-start"
+            offsetX={10}
+            width={'fit-content'}
+        >
+            <ModelPicker
+                listModels={this.props.listAIModels}
+                selected={this.state.selectedModel}
+                onSelect={(model) => {
+                    this.props.setAIModel(model)
                     this.processEvent('toggleModelSelector', null)
                 }}
-                targetElementRef={this.modelSelectorButtonRef.current}
-                placement="bottom-start"
-                offsetX={10}
-                width={'fit-content'}
-            >
-                <ModelSelectionContainer>
-                    {this.state.promptAddingKey ? (
-                        <AddKeyNotifContainer>
-                            Add your API key to use this model
-                        </AddKeyNotifContainer>
-                    ) : (
-                        <>
-                            {models.map((model) => (
-                                <ModelContainer
-                                    key={model.id}
-                                    onClick={() => {
-                                        model.onClick()
-                                    }}
-                                    selected={
-                                        this.state.selectedModel === model.id
-                                    }
-                                >
-                                    <ModelLeftSide>
-                                        <ModelSelectionTitleBox>
-                                            <ModelTitle>
-                                                {model.title}
-                                            </ModelTitle>
-                                            <ModelPowerBox>
-                                                {Array.from(
-                                                    { length: model.power },
-                                                    (_, i) => (
-                                                        <Icon
-                                                            key={i}
-                                                            filePath="feed"
-                                                            heightAndWidth="14px"
-                                                            color="prime1"
-                                                            hoverOff
-                                                        />
-                                                    ),
-                                                )}
-                                            </ModelPowerBox>
-                                        </ModelSelectionTitleBox>
-                                        <ModelSubTitle>
-                                            {model.subTitle}
-                                        </ModelSubTitle>
-                                    </ModelLeftSide>
-                                </ModelContainer>
-                            ))}
-                        </>
-                    )}
-                </ModelSelectionContainer>
-                <AIKeyContainer>{this.props.renderAIKeyEntry()}</AIKeyContainer>
-            </PopoutBox>
-        )
-    }
+            />
+            <AIKeyContainer>{this.props.renderAIKeyEntry()}</AIKeyContainer>
+        </PopoutBox>
+    )
 
     daysUntilNextMonth() {
         const currentDate: any = new Date()
@@ -985,14 +885,8 @@ export default class AIChatComponent extends UIElement<
                                     type="naked"
                                     label={
                                         <span>
-                                            {
-                                                this.models?.find((model) => {
-                                                    return (
-                                                        model.id ===
-                                                        this.state.selectedModel
-                                                    )
-                                                })?.title
-                                            }
+                                            {this.state.selectedModel ||
+                                                'Default model'}
                                         </span>
                                     }
                                     innerRef={this.modelSelectorButtonRef}

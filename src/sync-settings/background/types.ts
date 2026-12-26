@@ -86,6 +86,8 @@ export interface SyncSettingsByFeature {
     }
     openAI: {
         apiKey: string
+        /** Where their own key is used */
+        baseUrl: string
         promptSuggestions: PromptTemplate[]
         videoPromptSetting: string
         selectedModel: AImodels

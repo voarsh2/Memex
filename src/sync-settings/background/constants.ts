@@ -70,6 +70,7 @@ export const SETTING_NAMES: SyncSettingNames = {
     },
     openAI: {
         apiKey: FEATURE_PREFIX.OPENAI + 'apiKey',
+        baseUrl: FEATURE_PREFIX.OPENAI + 'baseUrl',
         promptSuggestions: FEATURE_PREFIX.OPENAI + 'promptSuggestions',
         videoPromptSetting: FEATURE_PREFIX.OPENAI + 'videoPromptSetting',
         selectedModel: FEATURE_PREFIX.OPENAI + 'selectedModel',

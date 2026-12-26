@@ -77,11 +77,13 @@ const analysePage: PageAnalyzer = async (options) => {
     }
 
     if (videoId) {
-        let transcriptJSON = await fetchYoutubeTranscript(videoId, 'en')
+        const transcript = await fetchYoutubeTranscript(videoId)
 
-        if (transcriptJSON != null) {
-            content.fullText =
-                content.fullText + JSON.parse(transcriptJSON).transcriptText
+        if (transcript) {
+            content.fullText = [
+                content.fullText,
+                ...transcript.map((line) => line.text),
+            ].join(' ')
         }
     }
     const favIconURI =

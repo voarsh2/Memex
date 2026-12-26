@@ -1061,6 +1061,9 @@ export class AnnotationsSidebarContainer<
                             analyticsBG={this.props.analyticsBG}
                             copyToClipboard={this.props.copyToClipboard}
                             loadState={this.state.loadState}
+                            listAIModels={() =>
+                                this.props.summarizeBG.listModels()
+                            }
                             setAIModel={(AImodel) => {
                                 this.processEvent('setAIModel', AImodel)
                             }}

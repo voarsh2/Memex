@@ -1,163 +1,124 @@
-import type { AImodels, PromptData, SummarizeChunk } from './types'
+import type { AIModelList, SummarizeChunk } from './types'
+
+export interface ChatMessage {
+    role: 'system' | 'user' | 'assistant'
+    content: string
+}
+
+/** Somewhere which speaks the OpenAI chat format */
+export interface ChatEndpoint {
+    url: string
+    headers: { [name: string]: string }
+}
+
+export const OPEN_AI_BASE_URL = 'https://api.openai.com/v1'
+
+const NOT_FOR_CHAT =
+    /embed|whisper|tts|transcribe|dall-e|image|moderation|realtime|audio|sora/i
 
 export class SummarizationService {
-    private runningStreamsCount = 0
-    private shouldInterruptStream = false
+    private current: AbortController | null = null
 
-    constructor(private opts: { serviceURL: string }) {}
-
+    /** The reply, as it arrives. Asking again stops the one before */
     async *queryAI(
-        originalUrl?: string,
-        textToProcess?: string,
-        queryPrompt?,
-        apiKey?: string,
-        preventInterruption?: boolean,
-        AImodel?: AImodels,
-        promptData?: PromptData,
+        endpoint: ChatEndpoint,
+        model: string,
+        messages: ChatMessage[],
     ): AsyncIterable<SummarizeChunk> {
+        this.current?.abort()
+        const controller = (this.current = new AbortController())
         try {
-            // Only allow one stream to be running at any time
-            if (this.runningStreamsCount > 0 && !preventInterruption) {
-                this.shouldInterruptStream = true
-            }
-            this.runningStreamsCount++
-            const url = `${this.opts.serviceURL}/summarize`
-
-            const response = await fetch(url, {
+            const response = await fetch(endpoint.url, {
                 method: 'POST',
-                body: JSON.stringify({
-                    originalUrl,
-                    textToProcess,
-                    queryPrompt,
-                    apiKey,
-                    AImodel,
-                    promptData,
-                }),
-                headers: { 'Content-Type': 'application/json' },
-            })
-
-            if (!response.ok) {
-                this.runningStreamsCount--
-                this.shouldInterruptStream = false
-                return
-            }
-            const reader = response.body?.getReader()
-
-            if (!reader) {
-                this.runningStreamsCount--
-                this.shouldInterruptStream = false
-                return
-            }
-
-            const textDecoder = new TextDecoder()
-            while (true) {
-                const { done, value } = await reader.read()
-                if (done) {
-                    break
-                }
-
-                // Cancel any running stream if the interrupt flag is set
-                if (this.shouldInterruptStream) {
-                    this.shouldInterruptStream = false
-                    await reader.cancel()
-                    break
-                }
-                const decodedValueStep1 = textDecoder.decode(value).trim()
-                const decodedValue = decodedValueStep1.replace(
-                    /(?!\\n|\\")\\/g,
-                    '',
-                )
-                try {
-                    // const [_, serializedData] = decodedValue.split('data: ') // There's a leading 'data: ' string on all the chunks
-                    const processedChunk = this.processChunk(decodedValue)
-
-                    for (let chunk of processedChunk) {
-                        const deserializedData = chunk as SummarizeChunk
-
-                        this.shouldInterruptStream = false
-
-                        yield deserializedData
-                    }
-                } catch (e) {
-                    console.error(
-                        'Error deserializing page summary value:',
-                        decodedValue,
-                    )
-                    this.shouldInterruptStream = false
-                    this.runningStreamsCount--
-                    console.error(e)
-                }
-            }
-
-            this.shouldInterruptStream = false
-            this.runningStreamsCount--
-        } catch (e) {
-            this.shouldInterruptStream = false
-            this.runningStreamsCount--
-        }
-    }
-
-    processChunk(chunk) {
-        var regex = /{[\s\S]*?}/g
-
-        var matches = chunk.match(regex)
-
-        var concatenatedString = ''
-        let processedChunks = []
-        if (matches && matches.length > 0) {
-            for (let match of matches) {
-                let escapedMatch = match.replace(/\n/g, '\\n')
-
-                const matchJSON = JSON.parse(escapedMatch)
-                let value = matchJSON['t']
-                value = value.replace(/\\n/g, '\n')
-                const updatedToken = { t: value }
-                processedChunks.push(updatedToken)
-            }
-        }
-        return processedChunks
-    }
-
-    async summarizeText(text: string, prompt: string) {
-        const url = `${this.opts.serviceURL}/summarizeText`
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                textSnippet: text,
-                prompt: prompt,
-            }),
-        })
-        return (await response.json()) as
-            | { status: 'success'; choices: Array<{ text: string }> }
-            | { status: 'prompt-too-long' }
-            | { status: 'unknown-error' }
-    }
-
-    async isApiKeyValid(apiKey: string): Promise<boolean> {
-        const testUrl = `https://api.openai.com/v1/engines`
-        try {
-            const response = await fetch(testUrl, {
-                method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
-                    Authorization: `Bearer ${apiKey}`,
+                    ...endpoint.headers,
                 },
+                body: JSON.stringify({ model, messages, stream: true }),
+                signal: controller.signal,
             })
-            if (response.ok) {
-                return true
-            } else {
-                console.error(
-                    'API key validation failed with status:',
-                    response.status,
-                )
-                return false
+            if (!response.ok) {
+                yield { t: await describeFailure(response) }
+                return
             }
+            for await (const text of readChatStream(response.body)) {
+                yield { t: text }
+            }
+        } catch (err) {
+            if (!controller.signal.aborted) {
+                yield { t: `The AI request failed: ${err.message}` }
+            }
+        }
+    }
+
+    /** What a "/models" address offers, in the OpenAI format */
+    async listModels(
+        url: string,
+        headers: ChatEndpoint['headers'],
+    ): Promise<AIModelList> {
+        const response = await fetch(url, { headers })
+        if (!response.ok) {
+            return { models: [], error: await describeFailure(response) }
+        }
+        const body = await response.json()
+        // Providers also list models which cannot chat. Newest first, where
+        // they say when each one was made
+        const models = body.data
+            .filter(({ id }) => !NOT_FOR_CHAT.test(id))
+            .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+            .map(({ id, name }) => ({ id, name: name ?? id }))
+        return { models, defaultModel: body.default ?? models[0]?.id }
+    }
+
+    async isApiKeyValid(apiKey: string, baseUrl = OPEN_AI_BASE_URL) {
+        try {
+            const response = await fetch(`${baseUrl}/models`, {
+                headers: { Authorization: `Bearer ${apiKey}` },
+            })
+            return response.ok
         } catch (error) {
             console.error('Error validating API key:', error)
             return false
+        }
+    }
+}
+
+async function describeFailure(response: Response) {
+    let message: string
+    try {
+        const body = await response.json()
+        message = body?.error?.message ?? body?.message
+    } catch {}
+    return `The AI request failed (${response.status})${
+        message ? `: ${message}` : ''
+    }`
+}
+
+/** The text in a stream of chat completion events */
+export async function* readChatStream(
+    body: ReadableStream<Uint8Array>,
+): AsyncIterable<string> {
+    const reader = body.getReader()
+    const decoder = new TextDecoder()
+    let unread = ''
+    while (true) {
+        const { done, value } = await reader.read()
+        unread += decoder.decode(value, { stream: !done })
+        const lines = unread.split('\n')
+        // An event can be split between two chunks
+        unread = done ? '' : lines.pop()
+        for (const line of lines) {
+            const data = line.startsWith('data:') && line.slice(5).trim()
+            if (!data || data === '[DONE]') {
+                continue
+            }
+            const text = JSON.parse(data).choices?.[0]?.delta?.content
+            if (text) {
+                yield text
+            }
+        }
+        if (done) {
+            return
         }
     }
 }

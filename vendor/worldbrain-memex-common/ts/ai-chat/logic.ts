@@ -16,7 +16,11 @@ import { UIEventHandler, UILogic } from 'ui-logic-core/ts'
 
 import { PremiumPlans } from '../subscriptions/availablePowerups'
 import { sleepPromise } from '../common-ui/utils/promises'
-import { COUNTER_STORAGE_KEY } from '../subscriptions/constants'
+import {
+    COUNTER_STORAGE_KEY,
+    DEFAULT_COUNTER_STORAGE_VALUE,
+    MEMEX_IS_FREE,
+} from '../subscriptions/constants'
 import { convertLinksInAIResponse } from './utils'
 
 type EventHandler<EventName extends keyof AIChatEvent> = UIEventHandler<
@@ -51,8 +55,7 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
         }
 
         const selectedModel =
-            this.dependencies.aiChatStateExternal?.selectedModel ??
-            'gpt-4o-mini'
+            this.dependencies.aiChatStateExternal?.selectedModel ?? ''
 
         return {
             loadState: this.dependencies.aiChatStateExternal.loadState, // this.props.loadState
@@ -95,25 +98,6 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
             showPowerUpOverlay: { $set: !previousState.showPowerUpOverlay },
         })
     }
-    selectGPT4: EventHandler<'selectGPT4'> = async ({ previousState }) => {
-        const hasKey = previousState.hasKey ?? this.dependencies.hasKey
-        if (!hasKey) {
-            this.emitMutation({
-                promptAddingKey: { $set: true },
-            })
-            await sleepPromise(3000)
-            this.emitMutation({
-                promptAddingKey: { $set: false },
-            })
-        } else {
-            this.dependencies.setAIModel('gpt-4o')
-            this.emitMutation({
-                promptAddingKey: { $set: false },
-                modelSelectorOpen: { $set: false },
-            })
-        }
-    }
-
     processCheckoutOpen: EventHandler<'processCheckoutOpen'> = async ({
         event,
         previousState,
@@ -134,7 +118,9 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
                 COUNTER_STORAGE_KEY,
             )
 
-        const resultValues = result[COUNTER_STORAGE_KEY]
+        // Not there until something has been counted
+        const resultValues =
+            result[COUNTER_STORAGE_KEY] ?? DEFAULT_COUNTER_STORAGE_VALUE
 
         const isInTrial = this.dependencies.isTrial
 
@@ -144,6 +130,7 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
         }
 
         if (
+            MEMEX_IS_FREE ||
             resultValues.pU.AIpowerup ||
             resultValues.pU.AIpowerupOwnKey ||
             resultValues.pU.lifetime ||
@@ -515,7 +502,7 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
                 selectedText: highlights ?? null,
             },
             userPrompt: userPrompt ?? null,
-            model: previousState.selectedModel ?? 'gpt-4o-mini',
+            model: previousState.selectedModel ?? '',
         }
 
         this.emitMutation({

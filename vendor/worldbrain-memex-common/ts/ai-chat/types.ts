@@ -1,7 +1,12 @@
 import { UIEvent, UISignal } from '../main-ui/classes/logic'
 import { UITaskState } from '../main-ui/types'
 import { ImageSupportInterface } from '../image-support/types'
-import { AImodels, ChatHistoryItem, PromptData } from '../summarization/types'
+import {
+    AIModelList,
+    AImodels,
+    ChatHistoryItem,
+    PromptData,
+} from '../summarization/types'
 import { YoutubePlayer } from '../services/youtube/types'
 
 import {
@@ -40,6 +45,7 @@ export interface AIChatDependencies {
     ) => void
     openImageInPreview: (imageSource: string) => Promise<void>
     renderAIKeyEntry: () => JSX.Element
+    listAIModels: () => Promise<AIModelList>
 }
 
 export interface AIChatState {
@@ -66,7 +72,6 @@ export interface AIChatState {
     showPowerUpOverlay?: boolean
     availablePowerups?: CustomerPowerUps
     selectedText?: string
-    promptAddingKey?: boolean
     powerUpCounter?: number
     showLastActionBar?: boolean
     showExecuteButtonOnMessage?: number
@@ -99,7 +104,6 @@ export type AIChatEvent = UIEvent<{
     checkSubscriptionStatus: null
     openPowerUpOverlay: null
     processCheckoutOpen: 'free' | 'trial' | 'ownKey' | 'pro' | 'needsUpgrade'
-    selectGPT4: null
     showLastActionBar: boolean
 }>
 

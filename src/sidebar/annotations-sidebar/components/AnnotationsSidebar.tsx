@@ -1,4 +1,5 @@
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
+import type { AIModelList } from '@worldbrain/memex-common/ts/summarization/types'
 import { MEMEX_IS_FREE } from '@worldbrain/memex-common/ts/subscriptions/constants'
 import * as React from 'react'
 
@@ -270,6 +271,7 @@ export interface AnnotationsSidebarProps extends SidebarContainerState {
     fetchLocalHTML: boolean
     changeFetchLocalHTML: (value) => void
     setAIModel: (AImodel) => void
+    listAIModels: () => Promise<AIModelList>
     syncSettingsBG: RemoteSyncSettingsInterface
     saveHighlightColor: (
         noteId: UnifiedAnnotation['unifiedId'],
@@ -2026,6 +2028,7 @@ export class AnnotationsSidebar extends React.Component<
                     checkIfKeyValid={this.props.checkIfKeyValid}
                     renderOptionsContainer={() => this.renderOptionsContainer()}
                     setAIModel={this.props.setAIModel}
+                    listAIModels={this.props.listAIModels}
                     createCheckOutLink={this.props.createCheckOutLink}
                     renderPromptTemplates={() => {
                         return (
