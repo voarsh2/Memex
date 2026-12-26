@@ -1,48 +1,31 @@
-# Central sync seam
+# Sync with your own server
 
-The extension now has one narrow boundary for future central synchronization:
+The extension's own sync engine, with Supabase underneath:
 
-```text
-Storex/Dexie data changes
-        ↓
-local change log (src/sync/local-change-log)
-        ↓
-DexieChangeLogOutbox
-        ↓
-CentralSyncTransport (future Supabase/Postgres adapter)
-```
+| Part                                      | Code                            |
+| ----------------------------------------- | ------------------------------- |
+| Capture, queue, retry, applying downloads | `src/personal-cloud/background` |
+| Sign-in                                   | `vendor/worldbrain-memex-common/ts/sync-server/auth.ts`       |
+| Sending to and fetching from the server   | `src/sync/server/backend.ts`    |
+| Files                                     | `src/sync/server/media.ts`      |
+| What is sent, and under which key         | `vendor/worldbrain-memex-common/ts/sync-server/records.ts`    |
+| Local changes to server rows and back     | `src/sync/server/translate.ts`  |
+| Server calls, shared with the web app     | `memex-common/ts/sync-server`   |
+| Database                                  | `supabase/`                     |
 
-The proposed server side is in [backend-design.md](backend-design.md).
+Pages, notes (with their pictures), spaces, page text, saved page content and
+site icons go both ways. PDF files opened from disk are stored, to be fetched by
+link. It is told of changes
+through Supabase Realtime, as the original was by Firestore, and also looks on
+start, hourly and on "sync now". Followed spaces are
+not handled. Changes made while signed out are queued and sent at sign-in, to whichever
+account signs in, and replace that record on the server.
+A file which fails to upload is sent again with the next change you save, unless
+the server refused it as too large or of the wrong type. Deleting an account leaves its files in storage. The design and what comes next: [backend-design.md](backend-design.md).
 
-## What is implemented
+The server address is set in Settings; sign-in uses "Login to Memex".
+`npm run smoke:sync` checks the whole path against a local Supabase.
 
-`src/sync/central-sync.ts` defines:
-
-- the change shape read from the local change log;
-- opaque cursor types;
-- device identity passed to a central service;
-- central transport operations for device registration, push, and pull;
-- explicit runtime capabilities;
-- an outbox that reads and acknowledges the local change log.
-
-The local runtime exposes `durableLocalOutbox: true` and
-`centralTransport: false`. It does not create a fake server, generate HTTP
-routes, or claim that local persistence is cross-device synchronization.
-
-## What is intentionally not implemented
-
-There is no Supabase client, Postgres schema, HTTP endpoint, auth flow, cursor
-policy, conflict policy, or server-side idempotency implementation yet. Those
-belong in the future `CentralSyncTransport` implementation and its server
-contract, not in the Storex/Dexie persistence layer.
-
-The first central implementation should consume this seam and explicitly
-define:
-
-- device/account authorization;
-- durable server-side change identity and idempotency;
-- upload acknowledgement semantics;
-- pull cursor ordering and retention;
-- deletion/tombstone handling;
-- conflict/reconciliation policy;
-- selective versus full-data synchronization.
+To remove an account together with its stored files (deleting only the user
+leaves the files behind), run `scripts/delete-account.mjs`; its first lines say
+how.

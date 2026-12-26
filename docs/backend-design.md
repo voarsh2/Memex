@@ -15,19 +15,23 @@ not built.
 
 ## What exists today
 
-| Piece                             | State                                                                                                           |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Local data                        | IndexedDB, through Dexie and Storex. Stays as it is                                                             |
-| Change log (`localChangeLog`)     | Records which records changed, in the same transaction as the change                                            |
-| Outbox and `CentralSyncTransport` | `src/sync/`. The transport is an interface with no implementation                                               |
-| Old cloud model                   | `personalCloud*` collections and a translation layer in `vendor/worldbrain-memex-common`, written for Firestore |
+| Piece                                      | State                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Local data                                 | IndexedDB, through Dexie and Storex. Stays as it is                                  |
+| Sync engine (`PersonalCloudBackground`)    | Captures changes, queues and retries them, applies downloads, counts what is pending |
+| Backend interface (`PersonalCloudBackend`) | What the engine talks to. Ours is `src/sync/server/backend.ts`                       |
+| Sign-in (`AuthService`)                    | What the sign-in and account screens use. Ours is `vendor/worldbrain-memex-common/ts/sync-server/auth.ts`          |
+| Old cloud model                            | `personalCloud*` collections and a translation layer, written for Firestore          |
 
-Two properties of the change log drive the design:
+**Reuse the engine and add to it only where a plain server needs it.** Two
+things follow from how it works:
 
-1. It keeps **only the latest change per record**, and reads the record's value
-   when it is sent.
-2. So changes do **not arrive in the order things were created**. Editing a page
-   moves it to the back of the queue, behind the notes that belong to it.
+1. A change is queued just **after** it is saved, not in the same transaction. A
+   background worker killed in between loses that change. This is how Memex has
+   always worked.
+2. Space tree moves and deletions write straight to the database and are sent as
+   tree operations. For a server which only stores records, the engine also sends
+   the records they changed.
 
 ## Decision: store records as they are
 
@@ -37,8 +41,8 @@ tables derived from it inside Postgres.
 **Not recommended:** translating uploads into the `personalCloud*` shapes. The
 existing translation layer expects parents to arrive first. When it receives a
 note whose page it has not seen, or a list entry whose list is missing, it
-returns without saving and without an error. With our change log that would
-lose data silently. It also does not hold page text, which was uploaded
+returns without saving and without an error. A first upload, which sends one
+collection after another, could then lose data silently. It also does not hold page text, which was uploaded
 separately as files.
 
 |                                    | Records as they are                       | Translate to `personalCloud*` |
@@ -54,17 +58,18 @@ separately as files.
 Notes should open against the page as it was when they were made. A version is a
 **full archive: the page as it looked**, plus its text for search.
 
-**Today:** one copy of a page's content is kept per URL (`docContent`, on this
-device). There is no history, and a note has no link to any copy. The code that
-should update that copy also writes a field its caller does not pass (the same is
-true on `develop`), so it needs fixing.
+Besides versions, the extension still keeps the latest content of each page
+(`docContent`, on this device), as before.
 
 ### When a version is saved
 
-- When you highlight, add a note, bookmark, or add the page to a space. Not on
-  every visit.
-- At most once per page load. Later notes in that load use the same version, so a
-  page which keeps changing does not create one per note.
+- When you highlight, add a note, bookmark, or add the page to a space.
+- When you visit a saved page which has no copy. If its newest copy is more than a
+  week old, another is taken on a visit. Both can be turned off in Settings.
+- When you ask for one ("save a new copy").
+- A highlight or note reuses a copy whose text already holds the highlighted words
+  (spacing and capitals aside); without a highlight, the newest copy. Banners and
+  tips which differ between visits therefore do not make new copies.
 - A version's text and ID never change. Its archive is filled in once. If that
   capture failed, a later one with the same ID fills it.
 - The ID comes from the page URL and a hash of the **text on the live page** at
@@ -76,7 +81,10 @@ true on `develop`), so it needs fixing.
   away, and the archive is captured and uploaded afterwards. A failed capture
   never blocks saving a note.
 - Memex's own sidebar, ribbon, tooltip and highlight markup are left out.
-- For a PDF, the version is the PDF file.
+- A PDF has no page version: its file is kept instead, uploaded when the page is
+  saved or annotated (and again on a later save if that failed). The address on
+  the web is still the one which opens; the stored file is used when that fails to
+  load. Deleting the page removes the file.
 
 Notes made before this exists have no version and keep matching against the live
 page.
@@ -96,18 +104,12 @@ create table page_versions (
 );
 ```
 
-### Archive format (to be settled by a small test)
+### Archive format
 
-It must show in the web panel, with highlights placed on it. Candidates:
-
-| Option                                          | To check                                                             |
-| ----------------------------------------------- | -------------------------------------------------------------------- |
-| One self-contained HTML file (SingleFile style) | Licence of any library used                                          |
-| `rrweb-snapshot`                                | How faithful the replay is, and highlight placement                  |
-| `chrome.pageCapture` (MHTML)                    | Needs a new permission, and may not display inside a web page at all |
-
-Archived pages are untrusted content: scripts are removed at capture, and the
-panel shows them in a sandboxed frame which cannot run any.
+`rrweb-snapshot`, stored as gzipped JSON. The extension page `snapshot.html`
+rebuilds it and runs the normal highlighting and notes on it. Archived pages are
+untrusted content: the extension's content security policy stops their scripts
+from running there. A web panel must do the same, e.g. with a sandboxed frame.
 
 ## Local storage size
 
@@ -128,7 +130,7 @@ Rules, so trimming cannot destroy data:
    uploaded `pages` records; content lives only in `page_versions`, `page_texts` and
    Storage.
    Otherwise a trimmed page would be uploaded over the full one.
-2. **Trimming is local only.** It bypasses the change log, so it is never sent as
+2. **Trimming is local only.** It bypasses the storage middleware, so it is never sent as
    an edit or a deletion.
 3. **Trim only what the server has confirmed** holding: the text row, plus the
    archive if one was captured. Without a server, nothing is trimmed.
@@ -150,12 +152,16 @@ replace text with nothing. Only this text is then safe to trim locally.
 
 ## Uploading and deleting content
 
-- A logged change to a page also sends its text to `page_texts`, unless the local
-  text is empty. The outbox cursor is acknowledged only after both succeed.
-- Captured archives wait in a local upload queue, which is not change-logged, and
+- A change to a page also sends its text to `page_texts`, unless the local text
+  is empty. The change leaves the queue only after both succeed.
+- Captured archives wait in a local upload queue, apart from the sync queue, and
   are removed from it once the server confirms them.
 - Deleting a page removes its `page_texts` row, its versions and their files.
   Search never returns deleted pages.
+  The extension drops its own copies too, including when the page was deleted
+  on another device.
+- One version can be deleted from the saved copy's banner. Notes are kept; one
+  which pointed at it opens another copy holding its text, else the newest.
 
 ```sql
 create table page_texts (
@@ -247,15 +253,13 @@ one page into two records.
 
 Start from `CLOUD_SYNCED_COLLECTIONS`, with these changes:
 
-- **Add** `pageListEntryDescriptions`: it is text you wrote, and is not on the
-  list today.
 - **Drop** `followedList` and `followedListEntry` until sharing exists.
 - **Filter** `settings` to a named list of keys. It can hold secrets, such as a
   Readwise API key.
 
 Before upload, each record is cleaned: search index fields (`terms`,
 `titleTerms`, `urlTerms`, `_body_terms`, `_comment_terms`) and screenshots are
-removed, as is page text (see above), and dates become strings.
+removed, as is page text (see above), and dates become numbers.
 
 Not synced: site icons, page archives, old social tables, internal queues.
 
@@ -275,6 +279,8 @@ Two database functions, called through Supabase.
 
 **Pull** `(cursor, limit)`: records with `version > cursor`, oldest first.
 
+Each push numbers its changes after the last one the server has from the device.
+
 A device pushes before it pulls. A pulled record is skipped if the device has its
 own unsent change for it.
 
@@ -285,16 +291,14 @@ markers, so other devices learn of them.
 
 ## Work needed in the extension
 
-1. **Do not re-log pulled changes.** The log sits below Storex, so applying a
-   pull would queue it for upload again, for ever.
-2. **Upload what already exists.** Add one log entry for every existing record,
-   once. The normal push then sends them.
-3. **New device ID if the database is recreated**, since sequence numbers start
-   again.
-4. **Rebuild local search terms** for pulled notes, and for pages once their
-   text is fetched.
-5. **Check the existing incoming-data path** before reusing it: it tries to
-   re-upload images in pulled notes.
+1. **Downloads** are done: our backend's `streamUpdates` feeds the existing
+   incoming-data handler, which skips the storage middleware, so downloads are
+   not sent back.
+2. **Files** are done: saved page content, site icons and PDFs go to Supabase
+   Storage through the engine's media backend. Pictures stay inside their note.
+3. **Uploading what already exists** is done: it runs when an account is new to
+   the database, or the server holds less than it once did.
+4. **Check local search** finds pulled pages and notes.
 
 ## Search for the web panel
 
@@ -322,3 +326,45 @@ local copy.
 5. Derived tables and search.
 6. Web panel, including showing archived pages.
 7. Local storage levels and trimming.
+
+## Features which used Memex's servers
+
+These still call them, and fail. None of them is needed for sync.
+
+- **Need a server** (Supabase edge functions would do): AI summaries, YouTube
+  transcripts, tweet previews.
+- **Can likely be done in the extension:** link titles and previews.
+- **Remove or repoint:** upgrade and checkout links, feedback and changelog
+  pages.
+
+## To do: web frontend
+
+Sync and the central store are the first half. The project still needs a website
+outside the extension, in `web/`, to read and search what was synced. The
+original web app (Memex Social) shared much of its code with the extension
+through submodules, so the frontend should reuse the extension's components from
+this repository rather than copy them. Until it exists, sign-in happens in the
+extension. Links to memex.social (feed, sharing) have nothing behind them.
+
+## To do: delete account
+
+Self-service, from the extension's account page and the web frontend: a "Delete
+account" button calling a real server endpoint. The endpoint removes the
+signed-in user's stored files and then the user (records go with the user). It
+needs the service role key, so it runs on the server, e.g. as an Edge Function,
+and only ever deletes the caller. `scripts/delete-account.mjs` does the same
+for an administrator until then.
+
+## Where it will run
+
+The intended deployment is self-hosted Supabase over a Zalando Postgres cluster,
+with files on Ceph (RBD or CephFS), not S3.
+
+- **Files:** the extension only talks to the Storage API, so this is server
+  configuration. Storage's `file` backend writes to a mounted volume (it keeps
+  file details in extended attributes, which the volume must support);
+  `STORAGE_BACKEND=s3` remains an option for others.
+- **Postgres, to check before relying on it:** plain Zalando Postgres lacks what
+  Supabase's image sets up: the `anon`, `authenticated` and `service_role`
+  roles and the schemas its services expect. Live updates also need logical
+  replication and `wal2json`, and Chinese search needs PGroonga or similar.
