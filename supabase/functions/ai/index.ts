@@ -6,6 +6,12 @@
 //   AI_MODEL        optional: the model used when none is chosen
 //
 // POST asks a question. GET lists the models to choose from
+//
+// TODO: before offering this as a hosted service, cap what each account can use:
+// anyone signed in can send as much as they like, at the gateway's cost
+// TODO: let a space set its own model (a table of its own). For now each person
+// uses the model they chose, else AI_MODEL
+// TODO: the extension's "own API key" option, direct to OpenAI, is untested
 
 declare const Deno: any
 
@@ -47,28 +53,45 @@ Deno.serve(async (req: Request) => {
         ? { Authorization: `Bearer ${key}` }
         : {}
 
-    if (req.method === 'GET') {
+    const listModels = async () => {
         const listed = await fetch(`${base}/models`, { headers: auth })
         if (!listed.ok) {
             await listed.body?.cancel()
-            return problem(listed.status, 'The gateway did not list its models')
+            return { status: listed.status, data: null }
         }
         const { data } = await listed.json()
-        return new Response(
-            JSON.stringify({
-                data: data.map(({ id, name }) => ({ id, name })),
-                default: Deno.env.get('AI_MODEL') || data[0]?.id,
-            }),
-            { headers: { 'Content-Type': 'application/json' } },
-        )
+        return {
+            status: listed.status,
+            data: data.map(({ id, name }) => ({ id, name })),
+            default: Deno.env.get('AI_MODEL') || data[0]?.id,
+        }
+    }
+    const notListed = 'The gateway did not list its models'
+
+    if (req.method === 'GET') {
+        const { status, ...models } = await listModels()
+        if (!models.data) {
+            return problem(status, notListed)
+        }
+        return new Response(JSON.stringify(models), {
+            headers: { 'Content-Type': 'application/json' },
+        })
     }
 
     const { model, messages } = await req.json()
+    let chosen = model || Deno.env.get('AI_MODEL')
+    if (!chosen) {
+        const models = await listModels()
+        if (!models.data) {
+            return problem(models.status, notListed)
+        }
+        chosen = models.default
+    }
     const answer = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...auth },
         body: JSON.stringify({
-            model: model || Deno.env.get('AI_MODEL'),
+            model: chosen,
             messages,
             stream: true,
         }),

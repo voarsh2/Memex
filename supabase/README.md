@@ -3,23 +3,39 @@
 Database schema for syncing Memex to a self-hosted Supabase. The design is in
 [docs/backend-design.md](../docs/backend-design.md).
 
-So far: devices, records, note history, and the register, push and pull
-functions. The extension does not use them yet.
+Devices, records, note history, page copies, sharing, and the functions in
+`functions/`. The extension and the web app both use it.
 
-## Running it
+This is for development. Production is the Kubernetes setup in
+[deploy/supabase](../deploy/supabase/README.md).
 
-Docker is needed where Supabase runs. In a Coder workspace, from a folder
-holding this `supabase/` directory:
+## Firing up dev
+
+From the top of the repository:
 
 ```sh
-npm i -D supabase
-npx supabase init    # once, if there is no supabase/config.jsonc
-npx supabase start   # applies the migrations to a new database
-npx supabase db reset   # re-applies them; wipes the data
+npm run dev:up                  # Supabase, then the web app on localhost:3000
+npm run dev:up -- --restart     # also restart Supabase (keeps the data)
+npm run dev:up -- --watch       # also rebuild the web app as files change
 ```
 
-This is a development setup with default passwords. Do not keep real data in it
-or expose its ports.
+Supabase needs Docker. Where that is another machine, such as a Coder
+workspace, name it in `dev-up.local.json` at the top of the repository (ignored
+by Git):
+
+```json
+{ "ssh": "my-workspace-host", "dir": "/home/coder/project/memex-supabase" }
+```
+
+The script copies `supabase/` there, starts it and forwards its ports here. That
+folder needs the Supabase CLI (`npm i -D supabase`).
+
+- Restart after adding a function or changing `config.jsonc`.
+- Only new migrations are applied. After editing one which has run, apply it by
+  hand, or `npx supabase db reset`, which **wipes the data**.
+
+The setup has default passwords: keep no real data in it and do not expose its
+ports.
 
 ## Tests
 

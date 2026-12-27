@@ -53,6 +53,31 @@ leader before forwarding PostgreSQL:
 ./deploy/supabase/test-backend.ps1
 ```
 
+## Edge Functions
+
+`page` fetches web pages for the web app's reader, `ai` passes chat requests to your AI gateway, and `cleanup-files` deletes the
+stored files of accounts which are gone. `values.example.yaml` has Edge Runtime
+pull them from Git: set `AI_GATEWAY_URL`, and `GIT_BRANCH` to a pushed branch.
+
+```sh
+kubectl -n memex rollout status deployment/<project>-edge-runtime
+kubectl -n memex logs deployment/<project>-edge-runtime -c functions-sync
+curl -i https://memex.hosttweb.com/functions/v1/ai   # 401 means it runs
+```
+
+The database asks `cleanup-files` to run when an account is deleted. Check it
+has what that needs, and tell it where the function is (the Envoy service):
+
+```sql
+select extname from pg_extension where extname in ('pg_net', 'supabase_vault');
+select vault.create_secret(
+    'http://<envoy-service>.memex.svc:8000/functions/v1/cleanup-files',
+    'cleanup_files_url'
+);
+```
+
+Without `supabase_vault` the cleanup migration makes deleting accounts fail.
+
 ## Secrets
 
 Never commit database passwords, JWT secrets, service keys, SMTP credentials,

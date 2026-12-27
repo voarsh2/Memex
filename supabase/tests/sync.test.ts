@@ -1,102 +1,23 @@
 /** @jest-environment node */
 import { Client } from 'pg'
-import { randomUUID, randomBytes } from 'crypto'
-
-// Needs a running Supabase. See supabase/README.md
-const url =
-    process.env.SUPABASE_DB_URL ??
-    'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
-if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) {
-    throw new Error('These tests create and delete users: localhost only')
-}
-
-const clients: Client[] = []
-const users: string[] = []
-let admin: Client
-
-async function connect(): Promise<Client> {
-    const client = new Client({ connectionString: url })
-    await client.connect()
-    // A forwarded port may not pass the close on, leaving the server to hold it
-    await client.query("set idle_session_timeout = '2min'")
-    clients.push(client)
-    return client
-}
-
-/** A connection which is subject to row-level security, as the app's are */
-async function signIn(userId: string | null): Promise<Client> {
-    const client = await connect()
-    await client.query(`set role ${userId ? 'authenticated' : 'anon'}`)
-    if (userId) {
-        await client.query(
-            `select set_config('request.jwt.claims', $1, false)`,
-            [JSON.stringify({ sub: userId, role: 'authenticated' })],
-        )
-    }
-    return client
-}
-
-async function createUser() {
-    const id = randomUUID()
-    await admin.query('insert into auth.users (id) values ($1)', [id])
-    users.push(id)
-    return id
-}
-
-async function setup(userId?: string) {
-    userId ??= await createUser()
-    const db = await signIn(userId)
-    const device = randomUUID()
-    await db.query('select register_device($1, $2)', [device, 'test'])
-
-    const push = async (changes: object[], as = db) => {
-        const { rows } = await as.query('select sync_push($1, $2, $3) as seq', [
-            device,
-            '2026-12-24',
-            JSON.stringify(changes),
-        ])
-        return Number(rows[0].seq)
-    }
-    const pull = async (after = 0, limit = 500) => {
-        const { rows } = await db.query('select * from sync_pull($1, $2)', [
-            after,
-            limit,
-        ])
-        return rows
-    }
-    return { userId, db, device, push, pull }
-}
-
-const put = (sequence: number, collection: string, key: any, value: any) => ({
-    sequence,
-    collection,
-    key,
-    operation: 'put',
-    value,
-    changedWhen: 1_797_000_000_000,
-})
-const del = (sequence: number, collection: string, key: any) => ({
-    sequence,
-    collection,
-    key,
-    operation: 'delete',
-})
+import { randomBytes } from 'crypto'
+import {
+    admin,
+    signIn,
+    createUser,
+    setup,
+    put,
+    release,
+    del,
+    start,
+    finish,
+} from './helpers'
 
 const TABLES = ['devices', 'sync_state', 'records', 'record_history']
 
-beforeAll(async () => {
-    admin = await connect()
-})
-
-afterAll(async () => {
-    for (const client of clients) {
-        if (client !== admin) {
-            await client.end()
-        }
-    }
-    await admin?.query('delete from auth.users where id = any($1)', [users])
-    await admin?.end()
-})
+beforeAll(start)
+afterEach(release)
+afterAll(finish)
 
 describe('access', () => {
     it('shows each person only their own rows', async () => {
@@ -346,5 +267,39 @@ describe('stored files', () => {
             'row-level security',
         )
         expect(await visible(bob.db)).toEqual([])
+    })
+})
+
+describe('files of deleted accounts', () => {
+    it('are listed for removal once their owner is gone', async () => {
+        const gone = await createUser()
+        const stays = await createUser()
+        const listed = async () =>
+            (await admin.query('select ownerless_files() as name')).rows
+                .map((row) => row.name)
+                .filter((name) => /\/cleanup-test$/.test(name))
+
+        // Undone afterwards, as files cannot be deleted through SQL
+        await admin.query('begin')
+        try {
+            for (const id of [gone, stays]) {
+                await admin.query(
+                    "insert into storage.objects (bucket_id, name) values ('media', $1)",
+                    [`${id}/htmlBody/cleanup-test`],
+                )
+            }
+            expect(await listed()).toEqual([])
+            await admin.query('delete from auth.users where id = $1', [gone])
+            expect(await listed()).toEqual([`${gone}/htmlBody/cleanup-test`])
+        } finally {
+            await admin.query('rollback')
+        }
+    })
+
+    it('are listed only for the server', async () => {
+        const { db } = await setup()
+        await expect(db.query('select ownerless_files()')).rejects.toThrow(
+            'permission denied',
+        )
     })
 })

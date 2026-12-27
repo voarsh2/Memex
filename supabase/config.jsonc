@@ -460,6 +460,22 @@
   "functions": {
     "ai": {
       "verify_jwt": false
+    },
+    // Also open to those with a link, so checks for itself
+    "page": {
+      "verify_jwt": false
+    },
+    // As is this: the database decides who may have a copy
+    "shared-copy": {
+      "verify_jwt": false
+    },
+    // Checks the caller's session itself
+    "login-token": {
+      "verify_jwt": false
+    },
+    // Called by the database, and takes nothing from the caller
+    "cleanup-files": {
+      "verify_jwt": false
     }
   },
 

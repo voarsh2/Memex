@@ -30,3 +30,5 @@ deploy/supabase/values.yaml
 # Local scratch output
 /tmp/
 /*.log
+# Where this checkout runs Supabase (see supabase/README.md)
+dev-up.local.json
