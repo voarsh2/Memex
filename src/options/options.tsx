@@ -1,4 +1,5 @@
 import { StyleSheetManager } from 'styled-components'
+import { followWebAppAddress } from 'src/sync/server/web-url'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
@@ -35,6 +36,7 @@ async function main() {
         role: 'content',
     })
 
+    void followWebAppAddress()
     const store = configureStore({ ReduxDevTools })
 
     ;(window as any).store = store

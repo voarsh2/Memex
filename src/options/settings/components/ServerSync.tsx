@@ -11,6 +11,7 @@ interface State {
     status?: ServerSyncStatus
     url: string
     key: string
+    webUrl: string
     saving: boolean
     loading: boolean
 }
@@ -19,6 +20,7 @@ export default class ServerSync extends React.Component<{}, State> {
     state: State = {
         url: 'http://localhost:54321',
         key: '',
+        webUrl: '',
         saving: false,
         loading: true,
     }
@@ -58,6 +60,7 @@ export default class ServerSync extends React.Component<{}, State> {
             status,
             url: status.server?.url ?? state.url,
             key: status.server?.key ?? state.key,
+            webUrl: status.server?.webUrl ?? state.webUrl,
         }))
     }
 
@@ -65,10 +68,10 @@ export default class ServerSync extends React.Component<{}, State> {
         if (!this.isMounted || this.state.saving) {
             return
         }
-        const { url, key } = this.state
+        const { url, key, webUrl } = this.state
         this.setState({ saving: true })
         try {
-            this.show(await serverSync.setSyncServer({ url, key }))
+            this.show(await serverSync.setSyncServer({ url, key, webUrl }))
         } catch (error) {
             if (this.isMounted) {
                 this.setState({
@@ -88,13 +91,16 @@ export default class ServerSync extends React.Component<{}, State> {
         }
     }
 
-    private renderField(field: 'url' | 'key', label: string) {
+    private renderField(field: 'url' | 'key' | 'webUrl', label: string) {
         return (
             <Field>
                 {label}
                 <TextField
-                    id={`server-sync-${field}`}
+                    id={`server-sync-${field.toLowerCase()}`}
                     value={this.state[field]}
+                    // What is saved is still on its way, and would replace
+                    // anything typed before it arrives
+                    disabled={this.state.loading}
                     onChange={(e) =>
                         this.setState({ [field]: e.target.value } as any)
                     }
@@ -137,6 +143,10 @@ export default class ServerSync extends React.Component<{}, State> {
                     <Form>
                         {this.renderField('url', 'Server address')}
                         {this.renderField('key', 'Publishable (anon) key')}
+                        {this.renderField(
+                            'webUrl',
+                            'Web app address, for share links (optional)',
+                        )}
                         <div id="server-sync-save">
                             <PrimaryAction
                                 type="forth"

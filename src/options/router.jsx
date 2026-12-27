@@ -31,9 +31,9 @@ class MemexRouter extends React.Component {
                     <Route
                         key={route.pathname}
                         path={path}
-                        element={
-                            <route.component routeData={this.props.routeData} />
-                        }
+                        // Pages read what the route data holds, such as
+                        // `services`, as props of their own
+                        element={<route.component {...this.props.routeData} />}
                     />
                 )
             })
