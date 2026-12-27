@@ -1,7 +1,11 @@
 import type { ContentScriptsInterface } from './types'
 import { makeRemotelyCallable, runInTab } from 'src/util/webextensionRPC'
 import type { InPageUIContentScriptRemoteInterface } from 'src/in-page-ui/content_script/types'
-import delay from 'src/util/delay'
+import {
+    announceTabClosed,
+    announceTabReady,
+    whenTabReady,
+} from './tab-ready'
 import { openPDFInViewer } from 'src/pdf/util'
 import { doesUrlPointToPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import { sleepPromise } from 'src/util/promises'
@@ -25,7 +29,9 @@ export class ContentScriptsBackground {
             >
         },
     ) {
+        options.browserAPIs.tabs.onRemoved.addListener(announceTabClosed)
         this.remoteFunctions = {
+            contentScriptReady: async ({ tab }) => announceTabReady(tab.id),
             goToAnnotationFromDashboardSidebar:
                 this.goToAnnotationFromDashboardSidebar,
             openPageWithSidebarInSelectedListMode:
@@ -133,10 +139,7 @@ export class ContentScriptsBackground {
 
     private async doSomethingInNewTab(
         fullPageUrl: string,
-        openIsolatedView: (tabId: number) => Promise<true>,
-        checkIfSidebarWorks: (tabId: number) => Promise<boolean>,
-        retryDelay = 150,
-        delayBeforeExecution = 1000,
+        something: (tabId: number) => Promise<void>,
     ) {
         let activeTab: chrome.tabs.Tab
         if (doesUrlPointToPdf(fullPageUrl)) {
@@ -156,47 +159,8 @@ export class ContentScriptsBackground {
             })
         }
 
-        const listener = async (
-            tabId: number,
-            changeInfo: chrome.tabs.OnUpdatedInfo,
-        ) => {
-            if (tabId === activeTab?.id && changeInfo?.status === 'complete') {
-                await delay(delayBeforeExecution)
-                try {
-                    // Continues to retry `something` every `retryDelay` ms until it resolves
-                    // NOTE: it does this as the content script loads are async and we currently don't
-                    //      have any way of knowing when they're ready. When not ready, the RPC Promise hangs.
-
-                    let itWorked = false
-                    let i = 0
-                    while (!itWorked) {
-                        const done = await Promise.race([
-                            delay(retryDelay),
-                            checkIfSidebarWorks(tabId),
-                        ])
-
-                        if (done) {
-                            await delay(250)
-                            openIsolatedView(tabId)
-                            itWorked = true
-                        }
-                    }
-                    // TODO: This wait is a hack to mitigate trying to use the remote function `showSidebar` before it's ready
-                    // it should be registered in the tab setup, but is not available immediately on this tab onUpdate handler
-                    // since it is fired on the page complete, not on our content script setup complete.
-                    // await delay(delayBeforeExecution)
-                    // await something(tabId)
-                } catch (err) {
-                    throw err
-                } finally {
-                    this.options.browserAPIs.tabs.onUpdated.removeListener(
-                        listener,
-                    )
-                }
-            }
-        }
-
-        this.options.browserAPIs.tabs.onUpdated.addListener(listener)
+        await whenTabReady(activeTab.id)
+        await something(activeTab.id)
     }
 
     reloadTab: ContentScriptsInterface<'provider'>['reloadTab'] = async (
@@ -243,25 +207,15 @@ export class ContentScriptsBackground {
                 active: true,
             })
 
-            await this.doSomethingInNewTab(
-                fullPageUrl,
-                async (tabId) => {
-                    await runInTab<InPageUIContentScriptRemoteInterface>(
-                        tabId,
-                    ).showSidebar({
-                        action: 'selected_list_mode_from_web_ui',
-                        sharedListId,
-                        manuallyPullLocalListData,
-                    })
-                    return true
-                },
-                async (tabId) => {
-                    await runInTab<InPageUIContentScriptRemoteInterface>(
-                        tabId,
-                    ).testIfSidebarSetup()
-                    return true
-                },
-            )
+            await this.doSomethingInNewTab(fullPageUrl, async (tabId) => {
+                await runInTab<InPageUIContentScriptRemoteInterface>(
+                    tabId,
+                ).showSidebar({
+                    action: 'selected_list_mode_from_web_ui',
+                    sharedListId,
+                    manuallyPullLocalListData,
+                })
+            })
             await Promise.all(
                 allTabs.map((tab) => {
                     if (
@@ -278,30 +232,17 @@ export class ContentScriptsBackground {
 
     goToAnnotationFromDashboardSidebar: ContentScriptsInterface<'provider'>['goToAnnotationFromDashboardSidebar'] =
         async ({ tab }, { fullPageUrl, annotationCacheId }) => {
-            await this.doSomethingInNewTab(
-                fullPageUrl,
-                async (tabId) => {
-                    await runInTab<InPageUIContentScriptRemoteInterface>(
-                        tabId,
-                    ).showSidebar({
-                        annotationCacheId,
-                        action: 'show_annotation',
-                    })
+            await this.doSomethingInNewTab(fullPageUrl, async (tabId) => {
+                await runInTab<InPageUIContentScriptRemoteInterface>(
+                    tabId,
+                ).showSidebar({
+                    annotationCacheId,
+                    action: 'show_annotation',
+                })
 
-                    await runInTab<InPageUIContentScriptRemoteInterface>(
-                        tabId,
-                    ).goToHighlight(annotationCacheId)
-                    return true
-                },
-                async (tabId) => {
-                    await runInTab<InPageUIContentScriptRemoteInterface>(
-                        tabId,
-                    ).showSidebar({
-                        annotationCacheId,
-                        action: 'show_annotation',
-                    })
-                    return true
-                },
-            )
+                await runInTab<InPageUIContentScriptRemoteInterface>(
+                    tabId,
+                ).goToHighlight(annotationCacheId)
+            })
         }
 }

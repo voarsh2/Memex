@@ -1,5 +1,6 @@
 import { MEMEX_SERVERS_AVAILABLE } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import kebabCase from 'lodash/kebabCase'
+import { isUrlPDFViewerUrl } from 'src/pdf/util'
 import { UAParser } from 'ua-parser-js'
 import StorageManager from '@worldbrain/storex/ts'
 import NotificationBackground from 'src/notifications/background'
@@ -202,7 +203,11 @@ export function createBackgroundModules(options: {
     const fetch = options.fetch
     const generateServerId =
         options.generateServerId ??
-        ((collectionName) => `${collectionName}-${crypto.randomUUID()}`)
+        ((collectionName) =>
+            // A list entry's ID is a uuid column on the server
+            collectionName === 'sharedListEntry'
+                ? crypto.randomUUID()
+                : `${collectionName}-${crypto.randomUUID()}`)
 
     const { storageManager } = options
 
@@ -684,6 +689,19 @@ export function createBackgroundModules(options: {
             },
         }),
         inPageUI: new InPageUIBackground({
+            ensureContentScripts: async (tabId) => {
+                const tab = await options.browserAPIs.tabs.get(tabId)
+                // The PDF viewer loads its own script, so is only waited for
+                const runtimeAPI = options.browserAPIs.runtime
+                if (isUrlPDFViewerUrl(tab.url ?? '', { runtimeAPI })) {
+                    return
+                }
+                // Such a page would be waited for without end
+                if (!tabManagement.canTabRunContentScripts(tab)) {
+                    throw new Error('Memex cannot work on this page')
+                }
+                await tabManagement.injectContentScriptsIfNeeded(tabId)
+            },
             tabsAPI: options.browserAPIs.tabs,
             contextMenuAPI: options.browserAPIs.contextMenus,
             browserAPIs: options.browserAPIs,
@@ -761,9 +779,8 @@ export async function setupBackgroundModules(
             alarmDefinition: {
                 periodInMinutes: 20,
             } as unknown as typeof chrome.alarms,
-            // TODO(backend): followed spaces need the new backend and a memex.social
-            // replacement. Then point this check at it and turn it back on; they are
-            // not uploaded either (see NOT_UPLOADED in memex-common/ts/sync-server/records.ts)
+            // Unused: the server tells the device when followed spaces change
+            // (see onFeedChange in background-mv3.ts)
             job: () =>
                 MEMEX_SERVERS_AVAILABLE
                     ? backgroundModules.pageActivityIndicator.syncFollowedListEntriesWithNewActivity()

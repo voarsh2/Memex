@@ -1,4 +1,5 @@
 import type Storex from '@worldbrain/storex/ts'
+import { getWebAppUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import type { URLNormalizer } from '@worldbrain/memex-common/ts/url-utils/normalize/types'
 
 import * as utils from './utils'
@@ -113,15 +114,8 @@ class BackgroundScript {
                 url: `${OVERVIEW_URL}?${ONBOARDING_QUERY_PARAMS.NEW_USER}`,
             })
         } else {
-            const env = process.env.NODE_ENV
-            let memexSocialUrl: string
-            if (env === 'production') {
-                memexSocialUrl = 'https://memex.social/'
-            } else {
-                memexSocialUrl = 'https://staging.memex.social/'
-            }
             await this.deps.tabsAPI.create({
-                url: `${memexSocialUrl}auth`,
+                url: `${getWebAppUrl()}/auth`,
             })
         }
     }

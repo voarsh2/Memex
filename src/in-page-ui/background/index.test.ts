@@ -63,6 +63,7 @@ describe('InPageUIBackground context-menu registration', () => {
             contextMenuAPI: contextMenus as any,
             browserAPIs,
             fetch: globalThis.fetch,
+            ensureContentScripts: async () => {},
         })
 
         await Promise.all([

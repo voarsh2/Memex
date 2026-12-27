@@ -2,6 +2,7 @@ import { bindMethod } from 'src/util/functions'
 import { makeRemotelyCallable, runInTab } from 'src/util/webextensionRPC'
 import { InPageUIInterface } from './types'
 import { InPageUIContentScriptRemoteInterface } from '../content_script/types'
+import { whenTabReady } from 'src/content-scripts/background/tab-ready'
 // import { getKeyboardShortcutsState } from 'src/in-page-ui/keyboard-shortcuts/content_script/detection'
 import { OVERVIEW_URL } from 'src/constants'
 import { checkStripePlan } from '@worldbrain/memex-common/ts/subscriptions/storage'
@@ -20,6 +21,8 @@ export interface Props {
     contextMenuAPI: typeof chrome.contextMenus
     browserAPIs: typeof chrome
     fetch: typeof fetch
+    /** Adds the content scripts to a tab which was open before we were */
+    ensureContentScripts: (tabId: number) => Promise<void>
 }
 
 export class InPageUIBackground {
@@ -38,7 +41,6 @@ export class InPageUIBackground {
                 'updateContextMenuEntries',
             ),
         }
-
     }
 
     setupRemoteFunctions() {
@@ -69,8 +71,8 @@ export class InPageUIBackground {
         // entries survive. Serialize setup and update existing entries before
         // creating only the entries that are actually missing.
         if (!this.contextMenuSetupPromise) {
-            this.contextMenuSetupPromise = this.registerContextMenuEntries()
-                .catch((error) => {
+            this.contextMenuSetupPromise =
+                this.registerContextMenuEntries().catch((error) => {
                     // Permit a later startup/retry to recover from a transient
                     // browser API failure rather than retaining a rejected
                     // promise forever.
@@ -201,24 +203,36 @@ export class InPageUIBackground {
                 currentWindow: true,
             })
         )[0]
-        runInTab<InPageUIContentScriptRemoteInterface>(
+        await this.readyTab(currentTab.id)
+        await runInTab<InPageUIContentScriptRemoteInterface>(
             currentTab.id,
         ).showSidebar()
     }
 
-    private createHighlightInTab = (tabId: number) =>
-        runInTab<InPageUIContentScriptRemoteInterface>(tabId).createHighlight(
-            false,
-            null,
-        )
+    /** Waits until a tab's content script can take requests */
+    private async readyTab(tabId: number) {
+        await this.options.ensureContentScripts(tabId)
+        await whenTabReady(tabId)
+    }
 
-    private saveImageAsNewNote = (tabId: number, imageData: string) =>
-        runInTab<InPageUIContentScriptRemoteInterface>(
+    private createHighlightInTab = async (tabId: number) => {
+        await this.readyTab(tabId)
+        return runInTab<InPageUIContentScriptRemoteInterface>(
+            tabId,
+        ).createHighlight(false, null)
+    }
+
+    private saveImageAsNewNote = async (tabId: number, imageData: string) => {
+        await this.readyTab(tabId)
+        return runInTab<InPageUIContentScriptRemoteInterface>(
             tabId,
         ).saveImageAsNewNote(imageData)
+    }
 
-    private analyseImageAsWithAI = (tabId: number, imageData: string) =>
-        runInTab<InPageUIContentScriptRemoteInterface>(
+    private analyseImageAsWithAI = async (tabId: number, imageData: string) => {
+        await this.readyTab(tabId)
+        return runInTab<InPageUIContentScriptRemoteInterface>(
             tabId,
         ).analyseImageAsWithAI(imageData)
+    }
 }

@@ -8,6 +8,8 @@ export interface ContentScriptsInterface<Role extends 'provider' | 'caller'> {
         { component: ContentScriptComponent }
     >
     reloadTab: RemoteFunction<Role, chrome.tabs.ReloadProperties>
+    /** Said by a content script once its functions are registered */
+    contentScriptReady: RemoteFunction<Role, void>
     getCurrentTab: RemoteFunction<Role, void, { id: number; url: string }>
     openBetaFeatureSettings: RemoteFunction<
         Role,

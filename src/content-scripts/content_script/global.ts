@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events'
+import { followWebAppAddress } from 'src/sync/server/web-url'
 import {
     capturePageSnapshot,
     getPageLoadId,
@@ -152,6 +153,7 @@ export async function main(
     if (!isRunningInFirefox) {
         initSentry({})
     }
+    void followWebAppAddress()
     params.loadRemotely = params.loadRemotely ?? true
 
     // Requests are held until this script's functions are registered below, or
@@ -1473,6 +1475,8 @@ export async function main(
     })
 
     rpcManager?.unpause()
+    // The background holds requests for this tab until it hears this
+    runInBackground<ContentScriptsInterface<'caller'>>().contentScriptReady()
 
     // 6. Setup other interactions with this page (things that always run)
     // setupScrollReporter()

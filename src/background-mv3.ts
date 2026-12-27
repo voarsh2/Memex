@@ -1,4 +1,17 @@
 import { parseHTML } from 'linkedom/worker'
+import { SharedListRoleID } from '@worldbrain/memex-common/ts/content-sharing/types'
+import { serverListKeyMethods } from '@worldbrain/memex-common/ts/sync-server/invites'
+import {
+    followedSharedLists,
+    serverActivityStreamsService,
+    serverActivityStreamsStorage,
+    serverFollowedListBackend,
+    serverSharedNoteMethods,
+} from '@worldbrain/memex-common/ts/sync-server/follows'
+import { serverConversationMethods } from '@worldbrain/memex-common/ts/sync-server/conversations'
+import { serverUserMethods } from '@worldbrain/memex-common/ts/sync-server/users'
+import { followWebAppAddress } from 'src/sync/server/web-url'
+import { bridgeWebApp } from 'src/sync/server/web-app-bridge'
 import { transformPageHTML } from 'src/page-analysis/transform-page-html'
 import {
     setupRpcConnection,
@@ -34,7 +47,6 @@ import { setupOmnibar } from 'src/omnibar'
 import { fetchPageData } from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data'
 import fetchAndExtractPdfContent from '@worldbrain/memex-common/ts/page-indexing/fetch-page-data/fetch-pdf-data.browser'
 import { CloudflareImageSupportBackend } from '@worldbrain/memex-common/ts/image-support/backend'
-import { SharedListRoleID } from '@worldbrain/memex-common/ts/content-sharing/types'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 
 // This is here so the correct Service Worker `self` context is available. Maybe there's a better way to set this via tsconfig.
@@ -68,6 +80,8 @@ async function main() {
     })
     initSentry({})
 
+    void followWebAppAddress()
+    void bridgeWebApp()
     const storageManager = initStorex()
     // Server-shaped modules reuse collection names such as `customLists`, with
     // different definitions. They need their own database, or they overwrite
@@ -93,11 +107,61 @@ async function main() {
         getPersistentStorageManager: () => persistentStorageManager,
         getPersonalCloud: () => backgroundModules.personalCloud,
         onPushed: () => void pageVersions?.uploadPending(),
+        onFeedChange: () => void copyFollowedLists(),
     })
+    // One at a time, or two would each add what neither found there
+    let copying = Promise.resolve()
+    const copyFollowedLists = () =>
+        (copying = copying.then(async () => {
+            const { pageActivityIndicator } = backgroundModules
+            try {
+                await pageActivityIndicator.syncFollowedLists()
+                await pageActivityIndicator.syncFollowedListEntries()
+                await joinInvitedLists()
+            } catch (err) {
+                captureException(err)
+            }
+        }))
+    // Those which an invitation lets one add to, as lists of one's own
+    const joinInvitedLists = async () => {
+        const access = await serverSync.auth.getAccess()
+        if (!access) {
+            return
+        }
+        for (const list of await followedSharedLists(serverSync.auth)) {
+            if (
+                list.creator !== access.userId &&
+                list.role >= SharedListRoleID.AddOnly
+            ) {
+                await backgroundModules.customLists.joinList({
+                    remoteId: list.id,
+                    name: list.title,
+                })
+            }
+        }
+    }
+    // Replies are on the user's server, for the web app and others to see
+    Object.assign(
+        serverStorage.modules.contentConversations,
+        serverConversationMethods(serverSync.auth),
+    )
+    Object.assign(serverStorage.modules.contentSharing, {
+        ...serverSharedNoteMethods(serverSync.auth),
+        ...serverListKeyMethods(serverSync.auth),
+    })
+    Object.assign(
+        serverStorage.modules.activityStreams,
+        serverActivityStreamsStorage(serverSync.auth),
+    )
+    Object.assign(
+        serverStorage.modules.users,
+        serverUserMethods(() => serverSync.auth.getAccess()),
+    )
     const authServices = createAuthServices({ auth: serverSync.auth })
     const services = createServices({
         serverStorage,
         authService: authServices.auth,
+        activityStreams: serverActivityStreamsService(serverSync.auth),
     })
 
     const fetch = globalThis.fetch.bind(
@@ -120,6 +184,12 @@ async function main() {
             (await authServices.auth.getCurrentUser())?.id ?? null,
         captureException,
     })
+
+    // Followed lists are on the user's server, not among the device's own data
+    Object.assign(
+        localBackend.contentSharingBackend,
+        serverFollowedListBackend(serverSync.auth),
+    )
 
     await allowYoutubeCaptionRequests(chrome).catch(captureException)
 
