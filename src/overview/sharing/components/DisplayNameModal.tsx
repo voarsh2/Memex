@@ -38,7 +38,7 @@ export default class DisplayNameModal extends React.PureComponent<Props> {
 
 const TitleText = styled.div`
     font-family: ${(props) => props.theme.fonts.primary};
-    color: ${(props) => props.theme.colors.primary};
+    color: ${(props) => props.theme.colors.white};
     font-size: 18px;
     font-weight: 600;
     margin-bottom: 10px;
@@ -46,7 +46,7 @@ const TitleText = styled.div`
 
 const SubTitleText = styled.div`
     font-family: ${(props) => props.theme.fonts.primary};
-    color: ${(props) => props.theme.colors.darkgrey};
+    color: ${(props) => props.theme.colors.greyScale6};
     font-size: 16px;
     font-weight: 400;
 `

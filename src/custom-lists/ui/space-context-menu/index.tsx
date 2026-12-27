@@ -1,3 +1,7 @@
+import {
+    hasWebApp,
+    NO_WEB_APP_NOTE,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
 import React from 'react'
 import styled from 'styled-components'
 import Logic, { Dependencies, State, Event } from './logic'
@@ -96,23 +100,33 @@ export default class SpaceContextMenuContainer extends StatefulUIElement<
                             keepSelectedState
                         />
                     )}
-                {this.props.listData.remoteId != null && (
-                    <SectionTitle>Invite Links</SectionTitle>
+                {hasWebApp() ? (
+                    <>
+                        {this.props.listData.remoteId != null && (
+                            <SectionTitle>Invite Links</SectionTitle>
+                        )}
+                        <SpaceLinks
+                            analyticsBG={this.props.analyticsBG}
+                            inviteLinks={this.state.inviteLinks}
+                            loadState={this.state.inviteLinksLoadState}
+                            copyLink={(link) =>
+                                this.processEvent('copyInviteLink', { link })
+                            }
+                            isPageLink={
+                                this.props.listData.type === 'page-link'
+                            }
+                            getRootElement={this.props.getRootElement}
+                        />
+                        <SpaceEmailInvites
+                            pageLinkLoadingState={
+                                this.state.inviteLinksLoadState
+                            }
+                            {...this.props}
+                        />
+                    </>
+                ) : (
+                    <SectionTitle>{NO_WEB_APP_NOTE}</SectionTitle>
                 )}
-                <SpaceLinks
-                    analyticsBG={this.props.analyticsBG}
-                    inviteLinks={this.state.inviteLinks}
-                    loadState={this.state.inviteLinksLoadState}
-                    copyLink={(link) =>
-                        this.processEvent('copyInviteLink', { link })
-                    }
-                    isPageLink={this.props.listData.type === 'page-link'}
-                    getRootElement={this.props.getRootElement}
-                />
-                <SpaceEmailInvites
-                    pageLinkLoadingState={this.state.inviteLinksLoadState}
-                    {...this.props}
-                />
             </ContextMenuContainer>
         )
     }

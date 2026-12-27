@@ -8,6 +8,8 @@ export interface SharedListEntrySearchRequest {
     sharedListIds: string[]
     creators?: string[]
     domains?: string[]
+    /** Only pages of this kind, such as 'videos' */
+    contentType?: string
     fromTimestamp?: number
     toTimestamp?: number
     page?: number // starts from 1

@@ -1,3 +1,7 @@
+import {
+    hasWebApp,
+    NO_WEB_APP_NOTE,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
 import React, { PureComponent } from 'react'
 import styled from 'styled-components'
 import { TaskState } from 'ui-logic-core/ts/types'
@@ -254,6 +258,9 @@ class ShareAnnotationMenu extends PureComponent<Props, State> {
 
     private renderLinkContent() {
         const { copyState } = this.state
+        if (!hasWebApp()) {
+            return <NoWebApp>{NO_WEB_APP_NOTE}</NoWebApp>
+        }
         return (
             <TooltipBox
                 tooltipText={
@@ -372,4 +379,10 @@ const LinkCopierBox = styled.div`
     margin: 5px 0;
     background-color: ${(props) => props.theme.colors.greyScale1}70;
     border-radius: 5px;
+`
+
+const NoWebApp = styled.div`
+    color: ${(props) => props.theme.colors.greyScale5};
+    font-size: 12px;
+    padding: 8px;
 `

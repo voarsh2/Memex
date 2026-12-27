@@ -11,7 +11,7 @@ export default abstract class ListKeysService
     constructor(private deps: Dependencies) {}
 
     private getKeyStringFromLink(params: { link: string }): string {
-        const matchRes = params.link.match(/\?key=(\w+)/)
+        const matchRes = params.link.match(/\?key=([\w-]+)/)
 
         if (matchRes == null || matchRes.length < 2) {
             throw new Error('Could not find key string in link')
@@ -44,8 +44,13 @@ export default abstract class ListKeysService
             }
         })
 
+        // A reader link with a key in it takes the place of the bare one
         return {
-            links: [readerLink, ...foundLinks],
+            links: foundLinks.some(
+                (link) => link.roleID === SharedListRoleID.Commenter,
+            )
+                ? foundLinks
+                : [readerLink, ...foundLinks],
         }
     }
 

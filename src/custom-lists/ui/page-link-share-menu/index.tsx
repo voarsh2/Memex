@@ -1,3 +1,7 @@
+import {
+    hasWebApp,
+    NO_WEB_APP_NOTE,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
 import React from 'react'
 import styled, { css } from 'styled-components'
 import Logic, { Dependencies, State, Event } from './logic'
@@ -103,6 +107,16 @@ export default class PageLinkShareMenuContainer extends StatefulUIElement<
                             }
                         />
                     </TutorialButtonContainer>
+                </ContextMenuContainer>
+            )
+        }
+
+        if (!hasWebApp()) {
+            return (
+                <ContextMenuContainer>
+                    <BottomSection>
+                        <SectionTitle>{NO_WEB_APP_NOTE}</SectionTitle>
+                    </BottomSection>
                 </ContextMenuContainer>
             )
         }

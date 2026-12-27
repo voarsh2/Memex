@@ -1,4 +1,3 @@
-import { randomUUID } from 'crypto'
 import type {
     BlueskyServiceInterface,
     CreateNewLinkFromMentionParams,
@@ -51,8 +50,8 @@ export class BlueskyService implements BlueskyServiceInterface {
             ? METADATA_PATH_STAGING
             : METADATA_PATH_DEV
 
-        let state = randomUUID()
-        let pkce = generatePKCE()
+        let state = crypto.randomUUID()
+        let pkce = await generatePKCE()
         let now = Date.now()
 
         await this.deps.storageModules.bluesky.createOAuthState({

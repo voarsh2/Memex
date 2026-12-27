@@ -11,7 +11,10 @@ import type {
     FunctionsConfigGetter,
 } from '../firebase-backend/types'
 import type { SharedListTimestampSetRequest } from '../page-activity-indicator/backend/types'
-import { CLOUDFLARE_WORKER_URLS } from './storage/constants'
+import {
+    CLOUDFLARE_WORKER_URLS,
+    MEMEX_SERVERS_AVAILABLE,
+} from './storage/constants'
 import { SHARED_LIST_TIMESTAMP_SET_ROUTE } from '../page-activity-indicator/backend/constants'
 
 export type EnvType = 'production' | 'staging' | 'local'
@@ -63,7 +66,31 @@ function getBaseUrl() {
     return getWebUIBaseUrl(environment)
 }
 
+/**
+ * A self-hosted server is neither production nor staging: its web app is
+ * wherever whoever runs it put it, so is set while running. Kept on the global
+ * object, as the extension's in-page scripts are each bundled with their own
+ * copy of this module, and share only that
+ */
+const WEB_URL_KEY = Symbol.for('memex.selfHostedWebUrl')
+const shared = globalThis as { [WEB_URL_KEY]?: string }
+
+export function setSelfHostedWebUrl(url: string | undefined) {
+    shared[WEB_URL_KEY] = url?.trim().replace(/\/+$/, '') || undefined
+}
+
+export const NO_WEB_APP_NOTE =
+    'To share links, set your web app address in Settings.'
+
+/** Whether there is anywhere for a feed or a shared link to open */
+export const hasWebApp = () =>
+    MEMEX_SERVERS_AVAILABLE || shared[WEB_URL_KEY] != null
+
 export function getWebUIBaseUrl(environment: EnvType) {
+    const selfHostedWebUrl = shared[WEB_URL_KEY]
+    if (selfHostedWebUrl) {
+        return selfHostedWebUrl
+    }
     if (environment === 'production') {
         return `https://memex.social`
     }
@@ -71,6 +98,13 @@ export function getWebUIBaseUrl(environment: EnvType) {
         return `https://staging.memex.social`
     }
     return `http://localhost:3000`
+}
+
+/** The web app: one's own when its address is set, else the hosted one */
+export function getWebAppUrl() {
+    return getWebUIBaseUrl(
+        process.env.NODE_ENV === 'production' ? 'production' : 'staging',
+    )
 }
 
 export function getListShareUrl(options: {
@@ -83,14 +117,12 @@ export function getListShareUrl(options: {
     return `${getBaseUrl()}/c/${options.remoteListId}${keyParam}`
 }
 
-export function extractListShareUrlParts(
-    url: string,
-): {
+export function extractListShareUrlParts(url: string): {
     remoteListId: string
     collaborationKey?: string
 } {
     const [_, remoteListId, __, collaborationKey] =
-        url.match(/^https:\/\/.+\/c\/(\w+)(\?key=(\w+))?$/) ?? []
+        url.match(/^https?:\/\/.+\/c\/([\w-]+)(\?key=([\w-]+))?$/) ?? []
     if (!remoteListId) {
         throw new Error(
             `Could not extract parts from given list share URL: ${url}`,

@@ -1158,6 +1158,19 @@ export default class ContentSharingBackground {
             { invokeCloudSync: true },
         )
 
+        // The link is handed out with this key, so the server has to know it
+        await this.options.serverStorage.contentSharing.createListKey({
+            key: { roleID: SharedListRoleID.ReadWrite },
+            listReference: {
+                type: 'shared-list-reference',
+                id: remoteListId,
+            },
+            listKeyReference: {
+                type: 'shared-list-key-reference',
+                id: collabKey,
+            },
+        })
+
         await this.options.backend.processListKey({
             type: SharedCollectionType.PageLink,
             allowOwnKeyProcessing: true,

@@ -1,4 +1,7 @@
-import { getPageLinkPath } from '@worldbrain/memex-common/ts/content-sharing/utils'
+import {
+    getPageLinkPath,
+    getWebUIBaseUrl,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
 import type { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
 
 export * from '@worldbrain/memex-common/ts/content-sharing/utils'
@@ -18,10 +21,10 @@ export function getPageLinkUrl(options: {
 
 function getBaseUrl() {
     if (process.env.NODE_ENV === 'production') {
-        return `https://memex.social`
+        return getWebUIBaseUrl('production')
     }
     if (process.env.USE_FIREBASE_EMULATOR === 'true') {
-        return 'http://localhost:3000'
+        return getWebUIBaseUrl('local')
     }
-    return `https://staging.memex.social`
+    return getWebUIBaseUrl('staging')
 }
