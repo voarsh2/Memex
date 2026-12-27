@@ -144,7 +144,11 @@ export class AnnotationsSidebarInPage extends AnnotationsSidebarContainer<Props>
         })
         sidebarEvents.on('renderHighlight', ({ highlight }) =>
             highlighter.renderHighlight(
-                { id: highlight.unifiedId, selector: highlight.selector },
+                {
+                    id: highlight.unifiedId,
+                    selector: highlight.selector,
+                    color: highlight.color,
+                },
                 ({ annotationId, openInEdit }) => inPageUI.showTooltip(),
             ),
         )

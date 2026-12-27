@@ -1753,7 +1753,7 @@ export class AnnotationsSidebar extends React.Component<
                     )}
                 </SpaceTypeSection>
 
-                {/* <SpaceTypeSection>
+                <SpaceTypeSection>
                     <SpaceTypeSectionHeader>
                         Followed Spaces{' '}
                         <SpacesCounter>{followedLists.length}</SpacesCounter>
@@ -1768,9 +1768,9 @@ export class AnnotationsSidebar extends React.Component<
                             )}
                         </SpaceTypeSectionContainer>
                     )}
-                </SpaceTypeSection> */}
+                </SpaceTypeSection>
 
-                {/* <SpaceTypeSection>
+                <SpaceTypeSection>
                     <SpaceTypeSectionHeader>
                         Joined Spaces{' '}
                         <SpacesCounter>{joinedLists.length}</SpacesCounter>
@@ -1785,7 +1785,7 @@ export class AnnotationsSidebar extends React.Component<
                             )}
                         </SpaceTypeSectionContainer>
                     )}
-                </SpaceTypeSection> */}
+                </SpaceTypeSection>
             </>
         )
     }
@@ -2518,6 +2518,11 @@ export class AnnotationsSidebar extends React.Component<
                             )}
                             onGoToAnnotation={footerDeps.onGoToAnnotation}
                             pageVersionId={annot.pageVersionId}
+                            onFoundOnPage={() =>
+                                this.props.events?.emit('renderHighlight', {
+                                    highlight: annot,
+                                })
+                            }
                             annotationEditDependencies={this.props.bindAnnotationEditProps(
                                 annot,
                                 'annotations-tab',

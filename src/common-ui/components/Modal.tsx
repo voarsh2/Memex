@@ -17,9 +17,12 @@ export interface Props extends Omit<OverlayProps, 'onClick'> {
 
 class Modal extends PureComponent<Props> {
     render() {
-        const { onClose, ignoreClickOutside, ...props } = this.props
+        const { onClose } = this.props
+        // Nothing else is passed to the page element: callers hand over their
+        // own props, service handles among them, which can't be written there.
+        // Only the cross closes, or any click inside would
         return (
-            <Container onClick={onClose} {...props}>
+            <Container>
                 {onClose && (
                     <CloseContainer>
                         <Icon

@@ -246,6 +246,15 @@ export class SidebarContainerLogic extends UILogic<
         )
     }
 
+    /** For a handler which goes on to work with what it has just changed */
+    private applyAndEmitMutation(
+        state: SidebarContainerState,
+        mutation: UIMutation<SidebarContainerState>,
+    ): SidebarContainerState {
+        this.emitMutation(mutation)
+        return this.withMutation(state, mutation)
+    }
+
     getInitialState(): SidebarContainerState {
         let sidebarWidth = SIDEBAR_WIDTH_STORAGE_KEY
         if (
@@ -4483,16 +4492,28 @@ export class SidebarContainerLogic extends UILogic<
         })
 
         if (list.remoteId != null) {
-            nextState =
-                await this.loadRemoteAnnotationReferencesForSpecificLists(
+            const loadRefs = async () => {
+                nextState =
+                    await this.loadRemoteAnnotationReferencesForSpecificLists(
+                        nextState,
+                        [list],
+                    )
+            }
+            const loadNotes = async () => {
+                nextState = await this.maybeLoadListRemoteAnnotations(
                     nextState,
-                    [list],
+                    unifiedListId,
                 )
-
-            nextState = await this.maybeLoadListRemoteAnnotations(
-                nextState,
-                unifiedListId,
-            )
+            }
+            // With nothing of others' to fetch, the notes shown are one's own,
+            // which can be replied to at once: don't wait for the server first
+            if (list.hasRemoteAnnotationsToLoad) {
+                await loadRefs()
+                await loadNotes()
+            } else {
+                await loadNotes()
+                await loadRefs()
+            }
         }
         return nextState
     }

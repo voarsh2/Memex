@@ -1,4 +1,8 @@
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
+import {
+    getFeedUrl,
+    hasWebApp,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
 import React, { Component, createRef, KeyboardEventHandler } from 'react'
 import styled, { createGlobalStyle, css, keyframes } from 'styled-components'
 import PageCopyButtons from 'src/page-versions/PageCopyButtons'
@@ -711,14 +715,6 @@ export default class Ribbon extends Component<Props, State> {
         )
     }
 
-    private whichFeed = () => {
-        if (process.env.NODE_ENV === 'production') {
-            return 'https://memex.social/feed'
-        } else {
-            return 'https://staging.memex.social/feed'
-        }
-    }
-
     renderFeedInfo() {
         if (!this.props.showFeed) {
             return
@@ -762,7 +758,7 @@ export default class Ribbon extends Component<Props, State> {
                             </SectionDescription>
                         </TitleContent>
                     </TitleContainer>
-                    <FeedFrame src={this.whichFeed()} />
+                    <FeedFrame src={getFeedUrl()} />
                 </FeedContainer>
             </PopoutBox>
         )
@@ -985,6 +981,9 @@ export default class Ribbon extends Component<Props, State> {
     }
 
     renderFeedButton() {
+        if (!hasWebApp()) {
+            return null
+        }
         const topRight = this.props.ribbonPosition === 'topRight'
         const bottomRight = this.props.ribbonPosition === 'bottomRight'
 
@@ -2306,7 +2305,9 @@ export default class Ribbon extends Component<Props, State> {
                                     {this.renderBookmarkButton()}
                                     <PageCopyButtons
                                         pageVersions={this.props.pageVersions}
-                                        getRootElement={this.props.getRootElement}
+                                        getRootElement={
+                                            this.props.getRootElement
+                                        }
                                     />
                                     {this.renderSpacesButton()}
                                     {!this.props.sidebar.isSidebarOpen &&
@@ -2812,7 +2813,7 @@ const InnerRibbon = styled.div<{
             right: 0px;
             height: fit-content;
             transition: all 0.1s cubic-bezier(0.4, 0, 0.16, 0.87);
-    `}
+        `}
 
     ${(props) =>
         (props.ribbonPosition === 'topRight' ||

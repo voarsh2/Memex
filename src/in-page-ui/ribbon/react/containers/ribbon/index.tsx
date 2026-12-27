@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { getFeedUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import {
     RibbonContainerOptions,
     RibbonContainerState,
@@ -94,14 +95,6 @@ export default class RibbonContainer extends StatefulUIElement<
         let shouldBlockUnload = this.state.bookmark.loadState === 'running'
         if (shouldBlockUnload) {
             e.preventDefault()
-        }
-    }
-
-    private whichFeed = () => {
-        if (process.env.NODE_ENV === 'production') {
-            return 'https://memex.social/feed'
-        } else {
-            return 'https://staging.memex.social/feed'
         }
     }
 
@@ -254,7 +247,7 @@ export default class RibbonContainer extends StatefulUIElement<
                 }
                 activityIndicator={{
                     activityIndicatorBG: this.props.activityIndicatorBG,
-                    //openFeedUrl: () => window.open(this.whichFeed(), '_blank'),
+                    //openFeedUrl: () => window.open(getFeedUrl(), '_blank'),
                 }}
                 highlights={{
                     ...this.state.highlights,
