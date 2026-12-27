@@ -1,0 +1,46 @@
+apiVersion: acid.zalan.do/v1
+kind: postgresql
+metadata:
+  name: memex-db
+  namespace: memex
+spec:
+  teamId: acid
+  numberOfInstances: 3
+  dockerImage: klosowsk/spilo-supabase:15.8.1.085-3.2-p1
+  spiloRunAsUser: 101
+  spiloRunAsGroup: 103
+  spiloFSGroup: 103
+  postgresql:
+    version: "15"
+    parameters:
+      wal_level: logical
+      max_slot_wal_keep_size: 2GB
+      shared_preload_libraries: "bg_mon,pg_stat_statements,pgextwlist,pg_auth_mon,set_user,timescaledb,pg_cron,pg_stat_kcache,pg_net"
+  enableLogicalBackup: true
+  volume:
+    size: 20Gi
+    storageClass: longhorn
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # The candidate image expects to create pgroot below the mounted path as
+  # uid 101. Its base image does not make the mount root writable, so this
+  # init container fixes ownership before Patroni starts.
+  podAnnotations:
+    memex.dev/trial: spilo-supabase
+  initContainers:
+    - name: fix-pgdata-permissions
+      image: klosowsk/spilo-supabase:15.8.1.085-3.2-p1
+      command:
+        - /bin/sh
+        - -lc
+        - chown -R 101:103 /home/postgres/pgdata
+      securityContext:
+        runAsUser: 0
+      volumeMounts:
+        - name: pgdata
+          mountPath: /home/postgres/pgdata

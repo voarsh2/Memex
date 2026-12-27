@@ -19,6 +19,8 @@ private/
 .env
 OldVersions/
 extension.zip
+supabase/.temp/
+deploy/supabase/values.yaml
 
 .yarn
 .yarnrc

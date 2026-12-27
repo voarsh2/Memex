@@ -1,7 +1,9 @@
 -- Saved page content, site icons and PDF files. Each person's files are kept
 -- under a folder named after them, which only they can use.
-insert into storage.buckets (id, name, public)
-values ('media', 'media', false)
+-- The chart's Storage API schema has no legacy `public` column; buckets are
+-- private by default unless explicitly exposed by the Storage service.
+insert into storage.buckets (id, name)
+values ('media', 'media')
 on conflict (id) do nothing;
 
 create policy "media: read own" on storage.objects for select to authenticated
