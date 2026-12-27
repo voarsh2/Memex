@@ -15,6 +15,7 @@ import configureStore from './store'
 import { setupRpcConnection } from 'src/util/webextensionRPC'
 import { MemexThemeVariant } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 import { createRoot } from 'react-dom/client'
+import { followWebAppAddress } from 'src/sync/server/web-url'
 
 interface RootProps {
     store: ReturnType<typeof configureStore>
@@ -76,4 +77,5 @@ function main() {
     )
 }
 
+void followWebAppAddress()
 main()

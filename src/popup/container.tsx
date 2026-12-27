@@ -1,4 +1,8 @@
 import React, { KeyboardEventHandler } from 'react'
+import {
+    getFeedUrl,
+    hasWebApp,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
 import qs from 'query-string'
 import { connect, MapStateToProps } from 'react-redux'
 import styled from 'styled-components'
@@ -11,8 +15,7 @@ import { runInBackground } from '../util/webextensionRPC'
 import LinkButton from './components/LinkButton'
 import CopyPDFLinkButton from './components/CopyPDFLinkButton'
 import { TooltipButton } from './tooltip-button'
-import { SidebarButton } from './sidebar-button'
-import { SidebarOpenButton } from './sidebar-open-button'
+import { SidebarButton, SidebarOpenButton } from './sidebar-button'
 import {
     selectors as collectionsSelectors,
     acts as collectionActs,
@@ -177,14 +180,6 @@ class PopupContainer extends StatefulUIElement<Props, State, Event> {
             return 'reader'
         } else {
             return 'original'
-        }
-    }
-
-    private whichFeed = () => {
-        if (process.env.NODE_ENV === 'production') {
-            return 'https://memex.social/feed'
-        } else {
-            return 'https://staging.memex.social/feed'
         }
     }
 
@@ -360,25 +355,27 @@ class PopupContainer extends StatefulUIElement<Props, State, Event> {
             <PopupContainerContainer>
                 {this.maybeRenderBlurredNotice()}
                 {this.renderUpgradeNotif()}
-                <FeedActivitySection
-                    onClick={async () => {
-                        await this.activityIndicatorBG.markActivitiesAsSeen()
-                        window.open(this.whichFeed(), '_blank')
-                    }}
-                >
-                    <FeedActivitySectionInnerContainer>
-                        <Icon
-                            icon={icons.feed}
-                            heightAndWidth="22px"
-                            hoverOff
+                {hasWebApp() && (
+                    <FeedActivitySection
+                        onClick={async () => {
+                            await this.activityIndicatorBG.markActivitiesAsSeen()
+                            window.open(getFeedUrl(), '_blank')
+                        }}
+                    >
+                        <FeedActivitySectionInnerContainer>
+                            <Icon
+                                icon={icons.feed}
+                                heightAndWidth="22px"
+                                hoverOff
+                            />
+                            Notifications
+                        </FeedActivitySectionInnerContainer>
+                        <FeedActivityDot
+                            key="activity-feed-indicator"
+                            activityIndicatorBG={this.activityIndicatorBG}
                         />
-                        Notifications
-                    </FeedActivitySectionInnerContainer>
-                    <FeedActivityDot
-                        key="activity-feed-indicator"
-                        activityIndicatorBG={this.activityIndicatorBG}
-                    />
-                </FeedActivitySection>
+                    </FeedActivitySection>
+                )}
                 <BookmarkButton
                     pageUrl={this.state.currentTabFullUrl}
                     closePopup={this.closePopup}

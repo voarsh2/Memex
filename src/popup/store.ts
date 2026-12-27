@@ -5,7 +5,6 @@ import initSentry from '../util/raven'
 import { reducer as collectionsBtn } from './collections-button'
 import { reducer as bookmarkBtn } from './bookmark-button'
 import { reducer as sidebarBtn } from './sidebar-button'
-import { reducer as sidebarOpenBtn } from './sidebar-open-button'
 import { reducer as tooltipBtn } from './tooltip-button'
 import { reducer as notifsBtn } from './notif-button'
 import { reducer as pauseBtn } from './pause-button'
@@ -15,7 +14,6 @@ const rootReducer = combineReducers({
     collectionsBtn,
     bookmarkBtn,
     sidebarBtn,
-    sidebarOpenBtn,
     tooltipBtn,
     notifsBtn,
     pauseBtn,

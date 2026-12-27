@@ -5,7 +5,6 @@ import { State as CollectionsBtnState } from './collections-button/reducer'
 import { State as PauseBtnState } from './pause-button/reducer'
 import { State as NotifsBtnState } from './notif-button/reducer'
 import { State as SidebarBtnState } from './sidebar-button/reducer'
-import { State as RibbonBtnState } from './sidebar-open-button/reducer'
 import { State as TooltipBtnState } from './tooltip-button/reducer'
 import { State as PopupState } from './reducer'
 import type { Props as ActivityIndicatorProps } from 'src/activity-indicator/ui'
@@ -15,7 +14,6 @@ export interface RootState {
     collectionsBtn: CollectionsBtnState
     pauseBtn?: PauseBtnState
     sidebarBtn?: SidebarBtnState
-    sidebarOpenBtn?: RibbonBtnState
     tooltipBtn?: TooltipBtnState
     notifsBtn?: NotifsBtnState
     popup?: PopupState

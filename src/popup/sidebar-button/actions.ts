@@ -1,7 +1,12 @@
 import { createAction } from 'redux-act'
 
 import { getSidebarState, setSidebarState } from '../../sidebar-overlay/utils'
-import { remoteFunction, runInTabViaBg } from 'src/util/webextensionRPC'
+import {
+    remoteFunction,
+    runInTabViaBg,
+    runInBackground,
+} from 'src/util/webextensionRPC'
+import type { InPageUIInterface } from 'src/in-page-ui/background/types'
 import { Thunk } from '../types'
 import * as selectors from './selectors'
 import * as popup from '../selectors'
@@ -46,9 +51,6 @@ export const openSideBar: () => Thunk = () => async (dispatch, getState) => {
         return
     }
 
-    const tabId = popup.tabId(state)
-
-    await runInTabViaBg<InPageUIContentScriptRemoteInterface>(
-        tabId,
-    ).showSidebar()
+    // The background waits for the page's content script, if need be
+    await runInBackground<InPageUIInterface<'caller'>>().showSidebar()
 }

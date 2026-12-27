@@ -7,7 +7,6 @@ import { getKeyboardShortcutsState } from 'src/in-page-ui/keyboard-shortcuts/con
 import styled from 'styled-components'
 import * as icons from 'src/common-ui/components/design-library/icons'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
-import type { CheckboxToggle } from 'src/common-ui/components/Checkbox'
 import KeyboardShortcuts from '@worldbrain/memex-common/ts/common-ui/components/keyboard-shortcuts'
 
 export interface OwnProps {
@@ -20,7 +19,6 @@ interface StateProps {
 }
 
 interface DispatchProps {
-    handleChange: CheckboxToggle
     openSidebar: React.MouseEventHandler
     initState: () => Promise<void>
 }
@@ -128,12 +126,6 @@ const mapDispatch: (dispatch, props: OwnProps) => DispatchProps = (
         e.preventDefault()
         props.closePopup()
         await dispatch(acts.openSideBar())
-    },
-    handleChange: async (e) => {
-        e.stopPropagation()
-        e.preventDefault()
-        await dispatch(acts.toggleSidebarFlag())
-        // setTimeout(props.closePopup, 200)
     },
     initState: () => dispatch(acts.init()),
 })

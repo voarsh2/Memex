@@ -5,7 +5,6 @@ import { ToggleSwitchButton } from '../../components/ToggleSwitchButton'
 import type { RootState } from '../../types'
 import * as selectors from '../selectors'
 import * as acts from '../actions'
-import { getKeyboardShortcutsState } from 'src/in-page-ui/keyboard-shortcuts/content_script/detection'
 import styled from 'styled-components'
 import * as icons from 'src/common-ui/components/design-library/icons'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
@@ -21,33 +20,14 @@ interface StateProps {
 
 interface DispatchProps {
     handleChange: React.MouseEventHandler<HTMLDivElement>
-    openSidebar: React.MouseEventHandler
     initState: () => Promise<void>
-}
-
-interface State {
-    highlightInfo?: string
 }
 
 export type Props = OwnProps & StateProps & DispatchProps
 
-class TooltipButton extends PureComponent<Props, State> {
+class SidebarButton extends PureComponent<Props> {
     async componentDidMount() {
         await this.props.initState()
-        await this.getHighlightContextMenuTitle()
-    }
-
-    state: State = { highlightInfo: undefined }
-
-    private async getHighlightContextMenuTitle() {
-        const { shortcutsEnabled, toggleSidebar } =
-            await getKeyboardShortcutsState()
-
-        if (!shortcutsEnabled || !toggleSidebar.enabled) {
-            this.setState({
-                highlightInfo: `${toggleSidebar.shortcut} (disabled)`,
-            })
-        } else this.setState({ highlightInfo: `${toggleSidebar.shortcut}` })
     }
 
     render() {
@@ -77,29 +57,9 @@ class TooltipButton extends PureComponent<Props, State> {
     }
 }
 
-const ShortCutContainer = styled.div`
-    display: flex;
-    align-items: center;
-    color: ${(props) => props.theme.colors.greyScale6};
-    grid-gap: 3px;
-`
-
-const ShortCutText = styled.div`
-    display: block;
-    font-weight: 400;
-    color: ${(props) => props.theme.colors.greyScale6};
-    letter-spacing: 1px;
-    margin-right: -1px;
-
-    &:first-letter {
-        text-transform: capitalize;
-    }
-`
-
 const ButtonInnerContainer = styled.div`
     display: flex;
     grid-gap: 15px;
-    display: flex;
     align-items: center;
 `
 
@@ -151,11 +111,6 @@ const mapDispatch: (dispatch, props: OwnProps) => DispatchProps = (
     dispatch,
     props,
 ) => ({
-    openSidebar: async (e) => {
-        e.preventDefault()
-        props.closePopup()
-        await dispatch(acts.openSideBar())
-    },
     handleChange: async (e) => {
         e.stopPropagation()
         e.preventDefault()
@@ -168,4 +123,4 @@ const mapDispatch: (dispatch, props: OwnProps) => DispatchProps = (
 export default connect<StateProps, DispatchProps, OwnProps>(
     mapState,
     mapDispatch,
-)(TooltipButton)
+)(SidebarButton)
