@@ -90,7 +90,7 @@ export default class Markdown extends React.Component<Props> {
     }
 
     renderContent() {
-        const { children, isHighlight } = this.props
+        const { children } = this.props
         const { parsedHtml } = this.state
 
         if (children == null) {
@@ -116,8 +116,6 @@ export default class Markdown extends React.Component<Props> {
         } else if (this.props.isStream) {
             const childrenAsHTML = marked.parse(this.props.children)
             return parse(childrenAsHTML)
-        } else if (isHighlight) {
-            return parse(this.state.parsedHtml)
         } else if (this.state.contentType === 'markdown') {
             return parse(this.state.parsedHtml)
         } else if (parsedHtml) {

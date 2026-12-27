@@ -129,7 +129,10 @@ class ItemBoxBottom extends React.Component<ItemBoxBottomProps> {
                                     <ActionNode>{actionProps.node}</ActionNode>
                                 </Margin>
                             ) : (
-                                <ButtonBox key={actionProps.key}>
+                                <ButtonBox
+                                    key={actionProps.key}
+                                    data-testid={actionProps.key}
+                                >
                                     <TooltipBox
                                         tooltipText={
                                             actionProps.tooltipText &&
@@ -149,8 +152,7 @@ class ItemBoxBottom extends React.Component<ItemBoxBottomProps> {
                                                 actionProps.onMouseDown
                                             }
                                             onClick={
-                                                !actionProps.isLoading &&
-                                                actionProps.onClick
+                                                actionProps.isLoading ? undefined : actionProps.onClick
                                             }
                                             inPageMode={this.props.inPageMode}
                                             noAction={!actionProps.onClick}

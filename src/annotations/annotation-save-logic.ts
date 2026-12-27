@@ -1,4 +1,5 @@
 import { getNoteShareUrl } from 'src/content-sharing/utils'
+import { getWebAppUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import type { AnnotationInterface } from './background/types'
 import type { ContentSharingInterface } from 'src/content-sharing/background/types'
 import type { Anchor } from 'src/highlighting/types'
@@ -133,10 +134,7 @@ export async function createAnnotation({
                     skipPrivacyLevelUpdate: !!shareOpts?.shouldShare,
                 })
 
-                const baseUrl =
-                    process.env.NODE_ENV === 'production'
-                        ? 'https://memex.social'
-                        : 'http://staging.memex.social'
+                const baseUrl = getWebAppUrl()
 
                 const link = baseUrl + '/a/' + shareData?.remoteId
                 navigator.clipboard.writeText(link)

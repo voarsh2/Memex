@@ -375,8 +375,7 @@ export default function PageInfoBox(props: PageInfoBoxProps) {
                 <StyledPageResult>
                     <PageInfoBoxLink
                         onClick={
-                            props.actions?.length > 0 &&
-                            props.actions[0]['node'].props.onClick
+                            props.actions?.[0]?.['node'].props.onClick
                         }
                         disableHover={
                             props.actions && props.actions.length === 0
@@ -486,8 +485,7 @@ export default function PageInfoBox(props: PageInfoBoxProps) {
                 <StyledPageResult>
                     <YoutubeInfoBoxLink
                         onClick={
-                            props.actions?.length > 0 &&
-                            props.actions[0]['node'].props.onClick
+                            props.actions?.[0]?.['node'].props.onClick
                         }
                         viewportBreakpoint={props.viewportBreakpoint}
                         disableHover={
@@ -609,8 +607,7 @@ export default function PageInfoBox(props: PageInfoBoxProps) {
                 <StyledPageResult>
                     <SpotifyInfoBoxLink
                         onClick={
-                            props.actions?.length > 0 &&
-                            props.actions[0]['node'].props.onClick
+                            props.actions?.[0]?.['node'].props.onClick
                         }
                         isEpisode={isEpisode}
                         viewportBreakpoint={props.viewportBreakpoint}
@@ -715,8 +712,7 @@ export default function PageInfoBox(props: PageInfoBoxProps) {
             <StyledPageResult>
                 <PageInfoBoxLink
                     onClick={
-                        props.actions?.length > 0 &&
-                        props.actions[0]['node'].props.onClick
+                        props.actions?.[0]?.['node'].props.onClick
                     }
                     disableHover={props.actions && props.actions.length === 0}
                     viewportBreakpoint={props.viewportBreakpoint}

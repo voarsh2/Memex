@@ -1,4 +1,8 @@
 import React, { ReactNode, useState } from 'react'
+import {
+    getWebAppUrl,
+    getWebUIBaseUrl,
+} from '../../../content-sharing/utils'
 import styled, { css } from 'styled-components'
 
 import type { User } from '../../../web-interface/types/users'
@@ -67,15 +71,10 @@ export interface AnnotationBoxProps {
     openImageInPreview: (imageSource: string) => Promise<void>
 }
 
-const getBaseUrl = () => {
-    if (process.env.NODE_ENV === 'production') {
-        return `https://memex.social`
-    }
-    if (process.env.USE_FIREBASE_EMULATOR === 'true') {
-        return 'http://localhost:3000'
-    }
-    return `https://staging.memex.social`
-}
+const getBaseUrl = () =>
+    process.env.USE_FIREBASE_EMULATOR === 'true'
+        ? getWebUIBaseUrl('local')
+        : getWebAppUrl()
 
 export default function AnnotationBox(props: AnnotationBoxProps) {
     const [copyState, setCopyState] = useState<'idle' | 'copied'>('idle')
@@ -120,7 +119,7 @@ export default function AnnotationBox(props: AnnotationBoxProps) {
 
     const isReader =
         (window.location.href.includes('/p/') &&
-            window.location.href.includes('memex.social/c/')) ||
+            window.location.href.startsWith(`${getWebAppUrl()}/c/`)) ||
         window.location.href.includes('localhost')
 
     if (isChrome && !isBrave && !isReader) {
@@ -249,10 +248,10 @@ export default function AnnotationBox(props: AnnotationBoxProps) {
     return (
         <ItemBox
             onMouseOver={
-                props.editProps && props.editProps?.setAnnotationHovering(true)
+                props.editProps?.setAnnotationHovering(true)
             }
             onMouseLeave={
-                props.editProps && props.editProps?.setAnnotationHovering(false)
+                props.editProps?.setAnnotationHovering(false)
             }
             variant={props.variant}
             highlight={props.isHighlighted}

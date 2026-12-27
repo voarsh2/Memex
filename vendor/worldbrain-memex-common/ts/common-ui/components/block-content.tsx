@@ -136,7 +136,7 @@ export default function BlockContent(props: BlockContentProps) {
 
             author = domain
             userHandle = props.normalizedUrl?.split('/')[1]
-            finalTweet = authorName
+            finalTweet = authorName ?? props.fullTitle
         } else {
             userHandle = props.normalizedUrl?.split('/')[1]
             author =

@@ -340,7 +340,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
             this.state.hoverCard &&
             window.getSelection().toString().length === 0
         ) {
-            this.props.annotationFooterDependencies.onCopyPasterDefaultExecute()
+            this.props.annotationFooterDependencies?.onCopyPasterDefaultExecute()
             this.setState({ showCopyPaster: false })
         }
     }
@@ -361,7 +361,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                 case 'c':
                     // Perform action for "c" key
                     if (event.shiftKey) {
-                        this.props.annotationFooterDependencies.onCopyPasterDefaultExecute()
+                        this.props.annotationFooterDependencies?.onCopyPasterDefaultExecute()
                         this.setState({ showCopyPaster: false })
                     } else {
                         this.props.onCopyPasterToggle?.()
@@ -388,7 +388,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                         const { annotationFooterDependencies: footerDeps } =
                             this.props
                         event.stopPropagation()
-                        footerDeps.onDeleteIconClick(event as any)
+                        footerDeps?.onDeleteIconClick(event as any)
                         break
                     }
                     // Perform action for "Backspace" key
@@ -852,13 +852,13 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                     getYoutubePlayer={this.props.getYoutubePlayer}
                     imageSupport={this.props.imageSupport}
                     isEditMode={this.props.isEditing}
-                    setEditing={annotationFooterDependencies.onEditIconClick}
+                    setEditing={annotationFooterDependencies?.onEditIconClick}
                     comment={comment}
                     onCommentChange={
-                        this.props.annotationEditDependencies.onCommentChange
+                        this.props.annotationEditDependencies?.onCommentChange
                     }
                     onEditCancel={
-                        this.props.annotationEditDependencies.onEditCancel
+                        this.props.annotationEditDependencies?.onEditCancel
                     }
                     updateSpacesSearchSuggestions={
                         this.props.updateSpacesSearchSuggestions
@@ -920,6 +920,19 @@ export default class AnnotationEditable extends React.Component<Props, State> {
         //     return [repliesToggle]
         // }
 
+        const repliesAction: ItemBoxBottomAction = {
+            key: 'show-replies-notes-btn',
+            image: hasReplies ? 'commentFull' : 'commentAdd',
+            onClick: onReplyBtnClick,
+            isLoading: repliesLoadingState === 'running',
+            ButtonText: 'Replies',
+        }
+
+        // Someone else's note: all one can do is reply to it
+        if (!footerDeps) {
+            return [repliesAction]
+        }
+
         return [
             {
                 key: 'add-spaces-to-note-btn',
@@ -973,7 +986,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                     'running',
                 onClick: (event) => {
                     if (event.shiftKey) {
-                        this.props.annotationFooterDependencies.onCopyPasterDefaultExecute()
+                        this.props.annotationFooterDependencies?.onCopyPasterDefaultExecute()
                         this.setState({ showCopyPaster: false })
                     } else {
                         this.props.onCopyPasterToggle?.()
@@ -994,13 +1007,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                 buttonRef: this.copyPasterButtonRef,
                 showKeyShortcut: this.props.isInFocus && 'C',
             },
-            appendRepliesToggle && {
-                key: 'show-replies-notes-btn',
-                image: hasReplies ? 'commentFull' : 'commentAdd',
-                onClick: onReplyBtnClick,
-                isLoading: repliesLoadingState === 'running',
-                ButtonText: 'Replies',
-            },
+            appendRepliesToggle && repliesAction,
         ]
     }
 
@@ -1330,7 +1337,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
             <HighlightActionsBox>
                 {(this.props.isInFocus || this.state.hoverCard) && (
                     <>
-                        {footerDeps.onDeleteIconClick && (
+                        {footerDeps?.onDeleteIconClick && (
                             <TooltipBox
                                 tooltipText="Delete Note"
                                 placement="bottom"

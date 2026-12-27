@@ -1,4 +1,5 @@
 import React, { RefObject } from 'react'
+import { getWebAppUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import { Rnd } from 'react-rnd'
 import styled, { css, keyframes } from 'styled-components'
 import type { AnnotationFunctions, PseudoSelection } from '../types'
@@ -906,10 +907,7 @@ class TooltipContainer extends React.Component<Props, TooltipContainerState> {
         } else {
             const annotationRemoteId = this.props.currentAnnotation.remoteId
 
-            const baseUrl =
-                process.env.NODE_ENV === 'production'
-                    ? 'https://memex.social'
-                    : 'https://staging.memex.social'
+            const baseUrl = getWebAppUrl()
 
             const url = `${baseUrl}/a/${annotationRemoteId}`
 

@@ -221,7 +221,7 @@ export function annotationConversationEventHandlers<
                             },
                         },
                         replyEditStates: fromPairs(
-                            replies.map(({ reply, reference }) => [
+                            [...replies, ...nullListReplies].map(({ reply, reference }) => [
                                 reference.id,
                                 {
                                     $set: {
@@ -233,7 +233,7 @@ export function annotationConversationEventHandlers<
                             ]),
                         ) as any,
                         replyDeleteStates: fromPairs(
-                            replies.map((reply) => [
+                            [...replies, ...nullListReplies].map((reply) => [
                                 reply.reference.id,
                                 {
                                     $set: {
@@ -244,7 +244,7 @@ export function annotationConversationEventHandlers<
                             ]),
                         ) as any,
                         replyHoverStates: fromPairs(
-                            replies.map((reply) => [
+                            [...replies, ...nullListReplies].map((reply) => [
                                 reply.reference.id,
                                 { $set: { isHovering: false } },
                             ]),
@@ -516,7 +516,7 @@ export function annotationConversationEventHandlers<
 
             let annotationCommentWithImages = sanitizedAnnotation
             if (sanitizedAnnotation) {
-                annotationCommentWithImages = processCommentForImageUpload(
+                annotationCommentWithImages = await processCommentForImageUpload(
                     sanitizedAnnotation,
                     event.normalizedPageUrl,
                     null,

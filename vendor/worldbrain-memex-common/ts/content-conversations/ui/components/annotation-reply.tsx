@@ -36,12 +36,12 @@ const ReplyContent = styled.div<{ variant: string }>`
     }
 `
 
-const EditAnnotationBtn = styled.div`
+const OwnerButtons = styled.div`
     position: absolute;
-    cursor: pointer;
+    display: flex;
+    gap: 5px;
     right: 10px;
-    top: 10px;
-    background: transparent;
+    bottom: 10px;
 `
 
 export interface AnnotationReplyProps {
@@ -114,13 +114,6 @@ export default function AnnotationReply({
                 image: 'check',
             },
         )
-    } else if (editProps?.isHovering && editProps?.isOwner) {
-        actions.push({
-            key: 'delete-btn',
-            onClick: editProps.setAnnotationDeleting(true),
-            tooltipText: 'Delete Note',
-            image: 'trash',
-        })
     }
 
     return (
@@ -155,20 +148,29 @@ export default function AnnotationReply({
                         />
                         {editProps &&
                             !editProps.isEditing &&
+                            !editProps.isDeleting &&
                             editProps.isHovering &&
                             editProps.isOwner && (
-                                <EditAnnotationBtn
-                                    onClick={(event) => {
-                                        editProps.setAnnotationEditing(true)
-                                    }}
-                                >
+                                <OwnerButtons data-testid="reply-owner-buttons">
                                     <Icon
                                         icon={'edit'}
                                         heightAndWidth={'18px'}
                                         borderColor={'greyScale3'}
                                         background={'greyScale1'}
+                                        onClick={() =>
+                                            editProps.setAnnotationEditing(true)
+                                        }
                                     />
-                                </EditAnnotationBtn>
+                                    <Icon
+                                        icon={'trash'}
+                                        heightAndWidth={'18px'}
+                                        borderColor={'greyScale3'}
+                                        background={'greyScale1'}
+                                        onClick={editProps.setAnnotationDeleting(
+                                            true,
+                                        )}
+                                    />
+                                </OwnerButtons>
                             )}
                         {editProps.isEditing || editProps.isDeleting ? (
                             <ItemBoxBottom

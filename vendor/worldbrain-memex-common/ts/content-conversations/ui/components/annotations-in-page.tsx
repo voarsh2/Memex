@@ -488,7 +488,10 @@ export function ConversationReplies({
                     ),
                     annotationReference: annotation.reference,
                     replyReference: replyData.reference,
-                    creatorInfo: props.users[replyData.reference.id],
+                    creatorInfo: props.users[replyData.userReference?.id] ?? {
+                        displayName:
+                            replyData.user?.displayName ?? 'No name set',
+                    },
                     renderCreationInfo: props.renderCreationInfo?.(
                         replyData.userReference ?? null,
                     ),
