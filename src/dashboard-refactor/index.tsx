@@ -1,4 +1,5 @@
 import React from 'react'
+import { getFeedUrl, getWebAppUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import styled, { css, keyframes } from 'styled-components'
 
 import ListShareModal from '@worldbrain/memex-common/ts/content-sharing/ui/list-share-modal'
@@ -92,10 +93,9 @@ export class DashboardContainer extends StatefulUIElement<
 > {
     static SYNC_MENU_TOGGLE_BTN_CLASS = 'sync-menu-toggle-btn'
 
-    static MEMEX_SOCIAL_URL =
-        process.env.NODE_ENV === 'production'
-            ? 'https://memex.social'
-            : 'https://staging.memex.social'
+    static get MEMEX_SOCIAL_URL() {
+        return getWebAppUrl()
+    }
 
     private get memexIcon(): string {
         const iconPath =
@@ -1715,7 +1715,14 @@ export class DashboardContainer extends StatefulUIElement<
                     blockedBackground
                     positioning="centerCenter"
                 >
-                    <DisplayNameModal authBG={this.props.authBG} />
+                    <DisplayNameModal
+                        authBG={this.props.authBG}
+                        onClose={() =>
+                            this.processEvent('setShowDisplayNameSetupModal', {
+                                isShown: false,
+                            })
+                        }
+                    />
                 </OverlayModals>
             )
         }
@@ -1772,14 +1779,6 @@ export class DashboardContainer extends StatefulUIElement<
         // }
 
         return null
-    }
-
-    private whichFeed = () => {
-        if (process.env.NODE_ENV === 'production') {
-            return 'https://memex.social/feed'
-        } else {
-            return 'https://staging.memex.social/feed'
-        }
     }
 
     render() {
@@ -1971,7 +1970,7 @@ export class DashboardContainer extends StatefulUIElement<
                             {this.state.listsSidebar.selectedListId ===
                             SPECIAL_LIST_STRING_IDS.FEED ? (
                                 <FeedContainer>
-                                    <FeedFrame src={this.whichFeed()} />
+                                    <FeedFrame src={getFeedUrl()} />
                                 </FeedContainer>
                             ) : (
                                 <>

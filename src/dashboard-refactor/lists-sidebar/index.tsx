@@ -1,3 +1,4 @@
+import { hasWebApp } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import React, { PureComponent } from 'react'
 import styled, { createGlobalStyle, css } from 'styled-components'
 import { fonts } from 'src/dashboard-refactor/styles'
@@ -130,22 +131,24 @@ export default class ListsSidebar extends PureComponent<ListsSidebarProps> {
                 <GlobalStyle />
                 <SidebarInnerContent>
                     <TopGroup>
-                        <StaticSidebarItem
-                            icon="feed"
-                            name="Notifications"
-                            isSelected={
-                                this.props.selectedListId ===
-                                SPECIAL_LIST_STRING_IDS.FEED
-                            }
-                            onClick={this.props.switchToFeed}
-                            renderRightSideIcon={
-                                this.props.hasFeedActivity
-                                    ? () => <ActivityBeacon />
-                                    : null
-                            }
-                            forceRightSidePermanentDisplay
-                            spaceSidebarWidth={this.props.spaceSidebarWidth}
-                        />
+                        {hasWebApp() && (
+                            <StaticSidebarItem
+                                icon="feed"
+                                name="Notifications"
+                                isSelected={
+                                    this.props.selectedListId ===
+                                    SPECIAL_LIST_STRING_IDS.FEED
+                                }
+                                onClick={this.props.switchToFeed}
+                                renderRightSideIcon={
+                                    this.props.hasFeedActivity
+                                        ? () => <ActivityBeacon />
+                                        : null
+                                }
+                                forceRightSidePermanentDisplay
+                                spaceSidebarWidth={this.props.spaceSidebarWidth}
+                            />
+                        )}
                         <StaticSidebarItem
                             icon="heartEmpty"
                             name="All Saved"

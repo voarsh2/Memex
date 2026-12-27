@@ -176,14 +176,6 @@ class ListContainer extends Component {
         })
     }
 
-    whichFeed = () => {
-        if (process.env.NODE_ENV === 'production') {
-            return 'https://memex.social/feed'
-        } else {
-            return 'https://staging.memex.social/feed'
-        }
-    }
-
     renderSpecialLists = () => [
         <StaticListItem
             key="all-saved-list"

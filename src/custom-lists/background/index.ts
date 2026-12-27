@@ -440,6 +440,41 @@ export default class CustomListBackground {
         return { ...listShareResult, localListId }
     }
 
+    /**
+     * A list of one's own standing for someone else's which one has been
+     * invited to add to. What is put in it reaches theirs
+     */
+    async joinList({ remoteId, name }: { remoteId: string; name: string }) {
+        const { storage } = this.options.contentSharing
+        const known = await storage.getLocalListId({ remoteId })
+        // One removed after being joined is made again if invited again
+        if (known != null && (await this.fetchListById({ id: known }))) {
+            return
+        }
+        // From the shared ID, so each of one's devices makes the same list
+        const digest = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(remoteId),
+        )
+        const id = known ?? new DataView(digest).getUint32(0) * 1000
+        if (!(await this.fetchListById({ id }))) {
+            await this.storage.insertCustomList({
+                id,
+                name,
+                dontTrack: true,
+            })
+            await this.createListTree({ localListId: id })
+            await this.updateListSuggestionsCache({ added: id })
+        }
+        if (known == null) {
+            await storage.storeListId({
+                localId: id,
+                remoteId,
+                private: true,
+            })
+        }
+    }
+
     createListTree = async (args: {
         localListId: number
         parentListId?: number

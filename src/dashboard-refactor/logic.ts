@@ -359,6 +359,10 @@ export class DashboardLogic extends UILogic<State, Events> {
             'newListsState',
             this.cacheListsSubscription,
         )
+        annotationsCache.events.addListener(
+            'removedList',
+            this.cacheRemovedListSubscription,
+        )
 
         const syncSettings = createSyncSettingsStore<'highlightColors'>({
             syncSettingsBG: this.options.syncSettingsBG,
@@ -575,6 +579,24 @@ export class DashboardLogic extends UILogic<State, Events> {
             this.emitMutation({ listsSidebar: { lists: { $set: nextLists } } })
         }
 
+    /** The results still name a deleted list, which can no longer be looked up */
+    private cacheRemovedListSubscription: PageAnnotationsCacheEvents['removedList'] =
+        ({ unifiedId }) => {
+            const forget = <T extends { lists: string[] }>(byId: {
+                [id: string]: T
+            }) =>
+                mapValues(byId, (item) => ({
+                    ...item,
+                    lists: item.lists.filter((id) => id !== unifiedId),
+                }))
+            this.emitMutation({
+                searchResults: {
+                    pageData: { byId: { $apply: forget } },
+                    noteData: { byId: { $apply: forget } },
+                },
+            })
+        }
+
     private cacheAnnotationsSubscription: PageAnnotationsCacheEvents['newAnnotationsState'] =
         (nextAnnotations) => {}
 
@@ -739,6 +761,10 @@ export class DashboardLogic extends UILogic<State, Events> {
         this.options.annotationsCache.events.removeListener(
             'newListsState',
             this.cacheListsSubscription,
+        )
+        this.options.annotationsCache.events.removeListener(
+            'removedList',
+            this.cacheRemovedListSubscription,
         )
     }
 

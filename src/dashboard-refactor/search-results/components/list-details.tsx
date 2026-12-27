@@ -70,7 +70,7 @@ export default class ListDetails extends PureComponent<Props, State> {
         }
         if (
             this.editorRef?.checkIfHasContent() ||
-            this.props.description.length > 0
+            this.props.description?.length > 0
         ) {
             this.setState({ shouldShowEditor: true })
         }

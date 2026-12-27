@@ -627,6 +627,18 @@ describe('Dashboard lists sidebar logic', () => {
             listData.unifiedId,
         )
 
+        searchResults.processMutation({
+            searchResults: {
+                pageData: {
+                    byId: {
+                        $set: {
+                            'memex.test': { lists: [listData.unifiedId] } as any,
+                        },
+                    },
+                },
+            },
+        })
+
         const deleteP = searchResults.processEvent('confirmListDelete', null)
         expect(searchResults.state.listsSidebar.listDeleteState).toEqual(
             'running',
@@ -635,6 +647,9 @@ describe('Dashboard lists sidebar logic', () => {
         expect(searchResults.state.listsSidebar.listDeleteState).toEqual(
             'success',
         )
+        expect(
+            searchResults.state.searchResults.pageData.byId['memex.test'].lists,
+        ).toEqual([])
         expect(searchResults.state.modals.deletingListId).toEqual(undefined)
 
         expect(
