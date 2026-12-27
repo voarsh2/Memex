@@ -1,2 +1,2 @@
-import ActivityFollowsStorage from '@worldbrain/memex-common/lib/activity-follows/storage'
+import ActivityFollowsStorage from '@worldbrain/memex-common/ts/activity-follows/storage'
 export default ActivityFollowsStorage

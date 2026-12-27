@@ -6,8 +6,8 @@ import type { BackendType } from '../types'
 import type { UIRunner } from '../main-ui/types'
 import type { FixtureFetcher } from '../services/fixtures/types'
 import type { ContentSharingQueryParams } from '../features/content-sharing/types'
-import type { YoutubeServiceOptions } from '@worldbrain/memex-common/lib/services/youtube/types'
-import { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
+import type { YoutubeServiceOptions } from '@worldbrain/memex-common/ts/services/youtube/types'
+import { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
 
 export type MetaScreenSize = 'small' | 'large'
 

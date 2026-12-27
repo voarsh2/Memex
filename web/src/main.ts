@@ -1,19 +1,15 @@
-import createBrowserHistory from 'history/createBrowserHistory'
-import { CloudflareImageSupportBackend } from '@worldbrain/memex-common/lib/image-support/backend'
-import { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
+import { createBrowserHistory } from 'history'
+import { CloudflareImageSupportBackend } from '@worldbrain/memex-common/ts/image-support/backend'
+import { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
 import { BackendType } from './types'
 import { mainProgram } from './setup/main'
-import { metaProgram } from './setup/meta'
 import { ProgramQueryParams } from './setup/types'
-import { runDevelopmentRpc } from './rpc'
 
 export async function setup(options: {
     backend: BackendType
     logLogicEvents?: boolean
     queryParams: ProgramQueryParams
 }) {
-    const runMetaProgram = options.queryParams.meta === 'true'
-
     const imageSupportBackend = new CloudflareImageSupportBackend({
         env: process.env.NODE_ENV == 'production' ? 'production' : 'staging',
     })
@@ -33,23 +29,8 @@ export async function setup(options: {
         getImageUrl: async (params) => imageSupportBackend.getImageUrl(params),
     }
 
-    if (process.env.NODE_ENV === 'development' && runMetaProgram) {
-        if (options.backend !== 'memory') {
-            throw new Error(
-                `You tried to run the Meta UI without using the 'memory' backend. Killing myself to avert disaster, goodbye!`,
-            )
-        }
-
-        const history = createBrowserHistory()
-        metaProgram({
-            history,
-            queryParams: options.queryParams,
-            imageSupport,
-        })
-    } else {
-        const setup = await mainProgram({ ...options, imageSupport })
-        Object.assign(window, setup)
-    }
+    const setup = await mainProgram({ ...options, imageSupport })
+    Object.assign(window, setup)
 
     // serviceWorker.unregister()
 }
@@ -59,14 +40,7 @@ export async function main(options: {
     logLogicEvents?: boolean
     queryParams: ProgramQueryParams
 }) {
-    if (
-        process.env.NODE_ENV === 'development' &&
-        options.queryParams.rpc === 'true'
-    ) {
-        runDevelopmentRpc()
-    } else {
-        await setup(options)
-    }
+    await setup(options)
 }
 
 function dataURLToBlob(dataurl: string) {

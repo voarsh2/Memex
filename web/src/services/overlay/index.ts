@@ -1,1 +1,1 @@
-export { default } from '@worldbrain/memex-common/lib/services/overlay'
+export { default } from '@worldbrain/memex-common/ts/services/overlay'

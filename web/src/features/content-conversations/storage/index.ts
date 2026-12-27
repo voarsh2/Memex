@@ -1,2 +1,2 @@
-import ContentConversationStorage from '@worldbrain/memex-common/lib/content-conversations/storage'
+import ContentConversationStorage from '@worldbrain/memex-common/ts/content-conversations/storage'
 export default ContentConversationStorage

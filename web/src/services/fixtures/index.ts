@@ -1,9 +1,11 @@
+import { load as parseYaml } from 'js-yaml'
 // import * as jsYaml from 'js-yaml'
 import { loadFixtures } from '@worldbrain/storex-data-tools/lib/test-fixtures/loading'
 // import { dumpFixtures } from '@worldbrain/storex-data-tools/lib/test-fixtures/dumping'
 import { Storage } from '../../storage/types'
 import { FixtureFetcher, Fixture } from './types'
 import { GenerateTestDataOptions, generateTestData } from './generation'
+import { loadFixture } from './utils'
 export * from './types'
 
 export default class FixtureService {
@@ -52,10 +54,20 @@ export default class FixtureService {
     }
 }
 
+const fixtureFiles = import.meta.glob('../../../fixtures/*.yaml', {
+    query: '?raw',
+    import: 'default',
+}) as { [path: string]: () => Promise<string> }
+
+/** Example data for the in-browser storage, from web/fixtures/ */
 export async function defaultFixtureFetcher(name: string): Promise<Fixture> {
-    const response = await fetch(
-        'http://localhost:5030/playground/fixture/' + name,
-    )
-    const data = response.json()
-    return data
+    return loadFixture(name, {
+        fixtureFetcher: async (single) => {
+            const file = fixtureFiles[`../../../fixtures/${single}.yaml`]
+            if (!file) {
+                throw new Error(`No fixture called ${single}`)
+            }
+            return parseYaml(await file()) as Fixture
+        },
+    })
 }

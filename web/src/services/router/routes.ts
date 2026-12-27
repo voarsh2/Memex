@@ -1,6 +1,6 @@
 import { RouteMap, RouteName, RoutePart, SimpleRoutePart } from '../../routes'
 
-const RoutesExternal = require('routes')
+import RoutesExternal from 'routes'
 
 interface RoutePartGroup {
     parts: SimpleRoutePart[]

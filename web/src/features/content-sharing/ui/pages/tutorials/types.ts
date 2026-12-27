@@ -1,4 +1,4 @@
-import type { GenerateServerID } from '@worldbrain/memex-common/lib/content-sharing/service/types'
+import type { GenerateServerID } from '@worldbrain/memex-common/ts/content-sharing/service/types'
 import type { UIEvent } from '../../../../../main-ui/classes/logic'
 import type { UIElementServices } from '../../../../../services/types'
 import type { StorageModules } from '../../../../../storage/types'

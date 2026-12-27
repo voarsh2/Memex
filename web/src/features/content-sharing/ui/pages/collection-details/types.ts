@@ -9,33 +9,33 @@ import type {
     SharedListRoleID,
     SharedListEntryReference,
     SharedListReference,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
-import type { DiscordList } from '@worldbrain/memex-common/lib/discord/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
+import type { DiscordList } from '@worldbrain/memex-common/ts/discord/types'
 import type { UITaskState } from '../../../../../main-ui/types'
 import type {
     UserReference,
     User,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 import type { UIElementServices } from '../../../../../services/types'
 import type { StorageModules } from '../../../../../storage/types'
 import type {
     ExtDetectionState,
     ExtDetectionEvent,
 } from '../../../../ext-detection/ui/logic'
-import { SharedListRole } from '@worldbrain/memex-common/lib/web-interface/types/storex-generated/content-sharing'
-import { ProcessSharedListKeyResult } from '@worldbrain/memex-common/lib/content-sharing/service/types'
-import { SearchType } from '@worldbrain/memex-common/lib/common-ui/components/types'
+import { SharedListRole } from '@worldbrain/memex-common/ts/web-interface/types/storex-generated/content-sharing'
+import { ProcessSharedListKeyResult } from '@worldbrain/memex-common/ts/content-sharing/service/types'
+import { SearchType } from '@worldbrain/memex-common/ts/common-ui/components/types'
 import { ContentSharingQueryParams } from '../../../types'
-import type { SlackList } from '@worldbrain/memex-common/lib/slack/types'
-import type { CollectionDetailsDeniedData } from '@worldbrain/memex-common/lib/content-sharing/backend/types'
+import type { SlackList } from '@worldbrain/memex-common/ts/slack/types'
+import type { CollectionDetailsDeniedData } from '@worldbrain/memex-common/ts/content-sharing/backend/types'
 import type {
     EditableAnnotationsEvent,
     EditableAnnotationsState,
 } from '../../../../annotations/ui/types'
 import type StorageManager from '@worldbrain/storex'
-import type { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
-import type { BlueskyList } from '@worldbrain/memex-common/lib/bsky/storage/types'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+import type { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
+import type { BlueskyList } from '@worldbrain/memex-common/ts/bsky/storage/types'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 
 export interface CollectionDetailsDependencies {
     listID: string
@@ -59,6 +59,7 @@ export interface CollectionDetailsDependencies {
         | 'memexExtension'
         | 'summarization'
         | 'fullTextSearch'
+        | 'library'
     >
     storage: Pick<
         StorageModules,
@@ -154,6 +155,7 @@ export type CollectionDetailsState = AnnotationConversationsState &
         isCollectionFollowed: boolean
         allAnnotationExpanded: boolean
         isListShareModalShown: boolean
+        listShareId?: string
         pageAnnotationsExpanded: { [normalizedPageUrl: string]: boolean }
         searchType: SearchType
         showStartImportButton: boolean
@@ -175,7 +177,7 @@ export type CollectionDetailsEvent = UIEvent<
             toggleDescriptionTruncation: {}
             togglePageAnnotations: { normalizedUrl: string }
             toggleAllAnnotations: {}
-            toggleListShareModal: {}
+            toggleListShareModal: { listId?: string }
             loadListData: { isUpdate: boolean; listID: string }
             acceptInvitation: {}
             toggleDateFilters: null

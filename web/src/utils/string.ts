@@ -1,4 +1,4 @@
-const externalSlugify = require('slugify')
+import externalSlugify from 'slugify'
 
 export function capitalize(s: string) {
     return s.charAt(0).toUpperCase() + s.substring(1)

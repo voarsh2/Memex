@@ -3,10 +3,10 @@ export {
     loadInitial,
     executeUITask,
     UILogic,
-} from '@worldbrain/memex-common/lib/main-ui/classes/logic'
+} from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 export type {
     UIEvent,
     UIMutation,
     UIEventHandler,
     UISignal,
-} from '@worldbrain/memex-common/lib/main-ui/classes/logic'
+} from '@worldbrain/memex-common/ts/main-ui/classes/logic'

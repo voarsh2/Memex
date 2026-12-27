@@ -22,15 +22,14 @@ import InstallExtOverlay from '../../../../ext-detection/ui/components/install-e
 import { getViewportBreakpoint } from '../../../../../main-ui/styles/utils'
 import { ViewportBreakpoint } from '../../../../../main-ui/styles/types'
 import MissingPdfOverlay from '../../../../ext-detection/ui/components/missing-pdf-overlay'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
-import IconBox from '@worldbrain/memex-common/lib/common-ui/components/icon-box'
-import { IconKeys } from '@worldbrain/memex-common/lib/common-ui/styles/types'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
+import { IconKeys } from '@worldbrain/memex-common/ts/common-ui/styles/types'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import { Waypoint } from 'react-waypoint'
 import { mapOrderedMap } from '../../../../../utils/ordered-map'
-import { act } from 'react-dom/test-utils'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import Markdown from '@worldbrain/memex-common/lib/common-ui/components/markdown'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import Markdown from '@worldbrain/memex-common/ts/common-ui/components/markdown'
 
 const StyledIconMargin = styled(Margin)`
     display: flex;

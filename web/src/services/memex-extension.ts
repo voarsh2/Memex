@@ -4,7 +4,7 @@ import {
     MemexRequestHandledDetail,
     MEMEX_OPEN_LINK_EVENT_NAME,
     MEMEX_REQUEST_HANDLED_EVENT_NAME,
-} from '@worldbrain/memex-common/lib/services/memex-extension'
+} from '@worldbrain/memex-common/ts/services/memex-extension'
 
 export class MemexExtensionService {
     requestsMade = 0

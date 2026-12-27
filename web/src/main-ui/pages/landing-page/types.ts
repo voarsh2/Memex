@@ -1,7 +1,7 @@
 import type { StorageModules } from '../../../storage/types'
 import type { UIElementServices } from '../../../services/types'
 import type { UIEvent } from '../../classes/logic'
-import { GenerateServerID } from '@worldbrain/memex-common/lib/content-sharing/service/types'
+import { GenerateServerID } from '@worldbrain/memex-common/ts/content-sharing/service/types'
 import { UITaskState } from '../../types'
 
 export type LandingPageEvent = UIEvent<{

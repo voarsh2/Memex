@@ -7,8 +7,8 @@ import {
 import {
     SharedAnnotationReference,
     SharedListRoleID,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
-import { ListShareModalEvent } from '@worldbrain/memex-common/lib/content-sharing/ui/list-share-modal/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
+import { ListShareModalEvent } from '@worldbrain/memex-common/ts/content-sharing/ui/list-share-modal/types'
 
 type Targets = {
     CollectionDetailsPage: {

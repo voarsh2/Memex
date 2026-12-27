@@ -1,10 +1,10 @@
-import type { ContentSharingBackendInterface } from '@worldbrain/memex-common/lib/content-sharing/backend/types'
+import type { ContentSharingBackendInterface } from '@worldbrain/memex-common/ts/content-sharing/backend/types'
 import type {
     ProcessSharedListKeyResult,
     ListKeysServiceInterface,
-} from '@worldbrain/memex-common/lib/content-sharing/service/types'
-import AbstractListKeysService from '@worldbrain/memex-common/lib/content-sharing/service/list-keys'
-import type { SharedListReference } from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/service/types'
+import AbstractListKeysService from '@worldbrain/memex-common/ts/content-sharing/service/list-keys'
+import type { SharedListReference } from '@worldbrain/memex-common/ts/content-sharing/types'
 import type RouterService from '../../services/router'
 import type ContentSharingStorage from './storage'
 

@@ -1,11 +1,11 @@
 import {
     User,
     UserReference,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 import {
     SharedAnnotation,
     SharedPageInfo,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import {
     UILogic,
     UIEventHandler,

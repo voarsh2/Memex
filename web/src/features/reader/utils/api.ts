@@ -1,4 +1,4 @@
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import { determineEnv } from '../../../utils/runtime-environment'
 
 export const ARCHIVE_PROXY_URL =

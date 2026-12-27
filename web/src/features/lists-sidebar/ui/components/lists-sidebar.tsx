@@ -11,7 +11,7 @@ import ListsSidebarToggle from '../../../../main-ui/components/sidebar-toggle/'
 import UnseenActivityIndicator from '../../../../features/activity-streams/ui/containers/unseen-activity-indicator'
 import { Margin } from 'styled-components-spacing'
 import { StorageModules } from '../../../../storage/types'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { theme } from '../../../../main-ui/styles/theme'
 
 const UnseenActivityDot = styled.div`

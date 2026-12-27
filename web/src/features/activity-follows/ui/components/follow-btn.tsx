@@ -1,10 +1,10 @@
 import React, { PureComponent } from 'react'
 import styled, { css } from 'styled-components'
 import { UITaskState } from '../../../../main-ui/types'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import { ViewportBreakpoint } from '@worldbrain/memex-common/lib/common-ui/styles/types'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import { ViewportBreakpoint } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 
 const Container = styled.div<{
     isOwner?: boolean

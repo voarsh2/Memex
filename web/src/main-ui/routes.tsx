@@ -1,12 +1,19 @@
 import queryString from 'query-string'
 import React from 'react'
-import { Router, Route, Switch } from 'react-router'
+import {
+    unstable_HistoryRouter as HistoryRouter,
+    Route,
+    Routes as RouteList,
+    useLocation,
+    useParams,
+} from 'react-router-dom'
 
 import { EventHandlers } from './classes/events'
 
 import ROUTES from '../routes'
 import NotFound from './pages/not-found'
 import LandingPage from './pages/landing-page'
+import LibraryPage from '../features/library'
 import PageLinkCreationPage from '../features/content-sharing/ui/pages/page-links'
 import CollectionDetailsPage from '../features/content-sharing/ui/pages/collection-details'
 import AnnotationDetailsPage from '../features/content-sharing/ui/pages/annotation-details'
@@ -15,11 +22,29 @@ import HomeFeedPage from '../features/activity-streams/ui/pages/home-feed'
 import { getReactRoutePattern } from '../services/router/routes'
 import { ContentSharingQueryParams } from '../features/content-sharing/types'
 import { ReaderPageView } from '../features/reader/ui'
-import { normalizeUrl } from '@worldbrain/memex-common/lib/url-utils/normalize'
+import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import type { UIRunnerOptions } from './types'
 import LoginOrSignupPage from '../features/content-sharing/ui/pages/login-or-signup'
 import TutorialsPage from '../features/content-sharing/ui/pages/tutorials'
 import OAuthCallbackPage from '../features/content-sharing/ui/pages/oauth-callback'
+
+interface RouteProps {
+    location: ReturnType<typeof useLocation>
+    match: { params: { [name: string]: string } }
+}
+
+/** Hands a page what React Router 4's "render" gave it */
+function Render(props: {
+    render: (route: RouteProps) => React.ReactElement
+}): React.ReactElement {
+    const location = useLocation()
+    const params = useParams() as { [name: string]: string }
+    return props.render({ location, match: { params } })
+}
+
+const page = (render: (route: RouteProps) => React.ReactElement) => (
+    <Render render={render} />
+)
 
 interface Props extends UIRunnerOptions {}
 export default class Routes extends React.Component<Props> {
@@ -40,13 +65,18 @@ export default class Routes extends React.Component<Props> {
     render() {
         const { serverModules } = this.props.storage
         return (
-            <Router history={this.props.history}>
-                <Switch>
+            <HistoryRouter history={this.props.history as any}>
+                <RouteList>
                     <Route
-                        exact
                         path={getReactRoutePattern(ROUTES.landingPage.path)}
-                        render={() => {
-                            return (
+                        element={page(() => {
+                            return this.props.services.library ? (
+                                <LibraryPage
+                                    services={this.props.services}
+                                    storage={serverModules}
+                                    getRootElement={this.props.getRootElement}
+                                />
+                            ) : (
                                 <LandingPage
                                     storage={serverModules}
                                     services={this.props.services}
@@ -56,12 +86,11 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(ROUTES.homeFeed.path)}
-                        render={() => {
+                        element={page(() => {
                             return (
                                 <HomeFeedPage
                                     services={this.props.services}
@@ -69,14 +98,13 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(
                             ROUTES.pageLinkCreation.path,
                         )}
-                        render={(route) => {
+                        element={page((route) => {
                             const queryParams = new URLSearchParams(
                                 route.location.search,
                             )
@@ -91,12 +119,11 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(ROUTES.pageView.path)}
-                        render={(route) => {
+                        element={page((route) => {
                             const query = queryString.parse(
                                 route.location.search,
                             ) as ContentSharingQueryParams
@@ -120,14 +147,13 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(
                             ROUTES.collectionDetails.path,
                         )}
-                        render={(route) => {
+                        element={page((route) => {
                             const query = queryString.parse(
                                 route.location.search,
                             ) as ContentSharingQueryParams
@@ -145,12 +171,11 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(ROUTES.pageDetails.path)}
-                        render={(route) => {
+                        element={page((route) => {
                             return (
                                 <PageDetailsPage
                                     pageID={route.match.params.id}
@@ -162,14 +187,13 @@ export default class Routes extends React.Component<Props> {
                                     users={{}}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(
                             ROUTES.annotationDetails.path,
                         )}
-                        render={(route) => {
+                        element={page((route) => {
                             return (
                                 <AnnotationDetailsPage
                                     annotationID={route.match.params.id}
@@ -179,14 +203,13 @@ export default class Routes extends React.Component<Props> {
                                     imageSupport={this.props.imageSupport}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(
                             ROUTES.loginOrSignupPage.path,
                         )}
-                        render={(route) => {
+                        element={page((route) => {
                             return (
                                 <LoginOrSignupPage
                                     services={this.props.services}
@@ -194,12 +217,11 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(ROUTES.tutorials.path)}
-                        render={(route) => {
+                        element={page((route) => {
                             const queryParams = queryString.parse(
                                 route.location.search,
                             )
@@ -213,12 +235,11 @@ export default class Routes extends React.Component<Props> {
                                     tutorialId={tutorialId as string}
                                 />
                             )
-                        }}
+                        })}
                     />
                     <Route
-                        exact
                         path={getReactRoutePattern(ROUTES.oauthCallback.path)}
-                        render={(route) => {
+                        element={page((route) => {
                             return (
                                 <OAuthCallbackPage
                                     services={this.props.services}
@@ -226,11 +247,11 @@ export default class Routes extends React.Component<Props> {
                                     getRootElement={this.props.getRootElement}
                                 />
                             )
-                        }}
+                        })}
                     />
-                    <Route component={NotFound} />
-                </Switch>
-            </Router>
+                    <Route path="*" element={<NotFound />} />
+                </RouteList>
+            </HistoryRouter>
         )
     }
 }

@@ -2,16 +2,16 @@ import React from 'react'
 import {
     mapValues,
     filterObject,
-} from '@worldbrain/memex-common/lib/utils/iteration'
+} from '@worldbrain/memex-common/ts/utils/iteration'
 import {
     SharedListEntry,
     SharedListReference,
     SharedListRoleID,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import {
     GetAnnotationListEntriesElement,
     GetAnnotationsResult,
-} from '@worldbrain/memex-common/lib/content-sharing/storage/types'
+} from '@worldbrain/memex-common/ts/content-sharing/storage/types'
 import {
     CollectionDetailsEvent,
     CollectionDetailsDependencies,
@@ -40,22 +40,22 @@ import {
     extDetectionEventHandlers,
 } from '../../../../ext-detection/ui/logic'
 import { UserReference } from '../../../../user-management/types'
-import type { DiscordList } from '@worldbrain/memex-common/lib/discord/types'
-import type { SlackList } from '@worldbrain/memex-common/lib/slack/types'
+import type { DiscordList } from '@worldbrain/memex-common/ts/discord/types'
+import type { SlackList } from '@worldbrain/memex-common/ts/slack/types'
 import * as chrono from 'chrono-node'
-import type { SharedListEntrySearchRequest } from '@worldbrain/memex-common/lib/content-sharing/search'
-import type { PreparedThread } from '@worldbrain/memex-common/lib/content-conversations/storage/types'
-import type { UITaskState } from '@worldbrain/memex-common/lib/main-ui/types'
+import type { SharedListEntrySearchRequest } from '@worldbrain/memex-common/ts/content-sharing/search'
+import type { PreparedThread } from '@worldbrain/memex-common/ts/content-conversations/storage/types'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 import {
     editableAnnotationsEventHandlers,
     editableAnnotationsInitialState,
 } from '../../../../annotations/ui/logic'
-import type { UploadStorageUtils } from '@worldbrain/memex-common/lib/personal-cloud/backend/translation-layer/storage-utils'
-import { createPersonalCloudStorageUtils } from '@worldbrain/memex-common/lib/content-sharing/storage/utils'
+import type { UploadStorageUtils } from '@worldbrain/memex-common/ts/personal-cloud/backend/translation-layer/storage-utils'
+import { createPersonalCloudStorageUtils } from '@worldbrain/memex-common/ts/content-sharing/storage/utils'
 import { LoggedOutAccessBox } from './space-access-box'
-import type { BlueskyList } from '@worldbrain/memex-common/lib/bsky/storage/types'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
-const truncate = require('truncate')
+import type { BlueskyList } from '@worldbrain/memex-common/ts/bsky/storage/types'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
+import truncate from 'truncate'
 
 const LIST_DESCRIPTION_CHAR_LIMIT = 400
 
@@ -474,6 +474,18 @@ export default class CollectionDetailsLogic extends UILogic<
         this.emitMutation({
             searchType: { $set: event },
         })
+        // The filter is otherwise applied to the pages loaded so far only
+        if (this.dependencies.services.library) {
+            return this.processUIEvent('loadSearchResults', {
+                previousState: { ...previousState, searchType: event as any },
+                event: {
+                    query: previousState.searchQuery,
+                    sharedListIds: this.dependencies.listID,
+                    startDateFilterValue: previousState.startDateFilterValue,
+                    endDateFilterValue: previousState.endDateFilterValue,
+                },
+            })
+        }
     }
 
     setPageHover: EventHandler<'setPageHover'> = ({ event, previousState }) => {
@@ -513,43 +525,51 @@ export default class CollectionDetailsLogic extends UILogic<
     }
 
     summarizeArticle: EventHandler<'summarizeArticle'> = async (incoming) => {
+        const { library, summarization } = this.dependencies.services
+        if (!library) {
+            return
+        }
+        const { normalizedUrl, sourceUrl } = incoming.event.entry
+        const show = (summary: string) =>
+            this.emitMutation({
+                summarizeArticleLoadState: {
+                    [normalizedUrl]: { $set: 'success' },
+                },
+                articleSummary: { [normalizedUrl]: { $set: summary } },
+            })
         this.emitMutation({
-            articleSummary: {
-                [incoming.event.entry.normalizedUrl]: { $set: '' },
-            },
+            articleSummary: { [normalizedUrl]: { $set: '' } },
             summarizeArticleLoadState: {
-                [incoming.event.entry.normalizedUrl]: { $set: 'running' },
+                [normalizedUrl]: { $set: 'running' },
             },
         })
 
-        let isPageSummaryEmpty = true
-        for await (const result of this.dependencies.services.summarization.queryAI(
-            incoming.event.entry.sourceUrl,
-            undefined,
-            'Summarize this content for me in 2 sentences without saying things like "here is a summery". Be descriptive',
-            undefined,
-            true,
-            'claude-3-haiku',
+        const text = await library.pageText(normalizedUrl, sourceUrl)
+        if (!text) {
+            return show('No text of this page was saved, to summarise')
+        }
+        const endpoint = await library.aiEndpoint()
+        const { defaultModel, error } = await summarization.listModels(
+            endpoint.url,
+            endpoint.headers,
+        )
+        if (error) {
+            return show(error)
+        }
+        let summary = ''
+        for await (const { t } of summarization.queryAI(
+            endpoint,
+            (await library.chosenModel()) ?? defaultModel!,
+            [
+                {
+                    role: 'system',
+                    content:
+                        'Summarise the page in two descriptive sentences, without introducing the summary.',
+                },
+                { role: 'user', content: text },
+            ],
         )) {
-            const token = result?.t
-
-            let newToken = token
-            if (isPageSummaryEmpty) {
-                newToken = newToken.trimStart() // Remove the first two characters
-            }
-
-            isPageSummaryEmpty = false
-
-            this.emitMutation({
-                summarizeArticleLoadState: {
-                    [incoming.event.entry.normalizedUrl]: { $set: 'success' },
-                },
-                articleSummary: {
-                    [incoming.event.entry.normalizedUrl]: {
-                        $apply: (prev) => (prev ? prev : '') + newToken,
-                    },
-                },
-            })
+            show((summary += t))
         }
     }
 
@@ -649,7 +669,7 @@ export default class CollectionDetailsLogic extends UILogic<
                 this.emitMutation({
                     permissionKeyResult: { $set: secondKeyResult },
                     requestingAuth: { $set: false },
-                    ...successMutation,
+                    ...(secondKeyResult === 'success' ? successMutation : {}),
                 })
 
                 if (incoming.previousState.permissionDenied) {
@@ -694,7 +714,18 @@ export default class CollectionDetailsLogic extends UILogic<
         const endNlpDate =
             chrono?.parseDate(incoming.event.endDateFilterValue) ?? undefined
 
-        if (!incoming.event.query?.length && !startNlpDate && !endNlpDate) {
+        const { searchType } = incoming.previousState
+        const contentType =
+            this.dependencies.services.library && searchType !== 'pages'
+                ? searchType
+                : undefined
+
+        if (
+            !incoming.event.query?.length &&
+            !startNlpDate &&
+            !endNlpDate &&
+            !contentType
+        ) {
             delete this.latestSearchRequest
             this.emitMutation({
                 searchQuery: { $set: '' },
@@ -727,8 +758,10 @@ export default class CollectionDetailsLogic extends UILogic<
             fromTimestamp: startDateFilterValue,
             toTimestamp: endDateFilterValue,
             page: 1,
-            pageSize: 6,
+            pageSize: PAGE_SIZE,
+            contentType,
         }
+        const request = this.latestSearchRequest
         this.emitMutation({
             searchQuery: { $set: incoming.event.query },
             startDateFilterValue: {
@@ -737,17 +770,18 @@ export default class CollectionDetailsLogic extends UILogic<
             endDateFilterValue: { $set: incoming.event.endDateFilterValue },
             resultLoadingState: { $set: 'success' },
             listData: {
-                pageSize: {
-                    $set: incoming.event.query.length
-                        ? this.latestSearchRequest.pageSize!
-                        : PAGE_SIZE,
-                },
+                pageSize: { $set: PAGE_SIZE },
             },
         })
 
         let result = await this.dependencies.services.fullTextSearch.searchListEntries(
             this.latestSearchRequest,
         )
+
+        // Typing on, or choosing another filter, overtakes this search
+        if (request !== this.latestSearchRequest) {
+            return
+        }
 
         if (result) {
             // this._creatorReference = result.sharedListEntries.creator
@@ -843,9 +877,10 @@ export default class CollectionDetailsLogic extends UILogic<
         }, 3000)
     }
 
-    toggleListShareModal: EventHandler<'toggleListShareModal'> = () => {
+    toggleListShareModal: EventHandler<'toggleListShareModal'> = ({ event }) => {
         this.emitMutation({
             isListShareModalShown: { $apply: (shown) => !shown },
+            listShareId: { $set: event.listId },
         })
     }
     toggleEmbedModal: EventHandler<'toggleEmbedModal'> = (incoming) => {

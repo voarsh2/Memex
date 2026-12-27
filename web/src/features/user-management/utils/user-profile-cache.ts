@@ -1,9 +1,9 @@
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 import { StorageModules } from '../../../storage/types'
 import {
     UserReference,
     User,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 
 export default class UserProfileCache {
     users: {

@@ -1,2 +1,2 @@
-import PersonalCloudStorage from '@worldbrain/memex-common/lib/personal-cloud/storage'
+import PersonalCloudStorage from '@worldbrain/memex-common/ts/personal-cloud/storage'
 export default PersonalCloudStorage

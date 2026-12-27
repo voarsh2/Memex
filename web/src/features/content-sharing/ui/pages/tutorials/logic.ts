@@ -1,4 +1,4 @@
-import type { UITaskState } from '@worldbrain/memex-common/lib/main-ui/types'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 import {
     UILogic,
     UIEventHandler,
@@ -12,7 +12,7 @@ import {
     getExtensionID,
     sendMessageToExtension,
 } from '../../../../../services/auth/auth-sync'
-import { ExtMessage } from '@worldbrain/memex-common/lib/authentication/auth-sync'
+import { ExtMessage } from '@worldbrain/memex-common/ts/authentication/auth-sync'
 
 export interface LoginOrSignupPageState {
     signupLoadState: UITaskState

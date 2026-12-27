@@ -3,11 +3,11 @@ import type {
     SharedAnnotationReference,
     SharedListEntryReference,
     SharedListReference,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import type {
     UserReference,
     User,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 import type { UIEvent } from '../../../../../main-ui/classes/logic'
 import type { UIElementServices } from '../../../../../services/types'
 import type { StorageModules } from '../../../../../storage/types'
@@ -16,7 +16,7 @@ import type {
     ExtDetectionState,
     ExtDetectionEvent,
 } from '../../../../ext-detection/ui/logic'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 
 export interface HomeFeedDependencies {
     services: UIElementServices<

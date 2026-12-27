@@ -1,6 +1,6 @@
 import React from 'react'
-import ReactDOM from 'react-dom'
-import { ThemeProvider } from 'styled-components'
+import { createRoot } from 'react-dom/client'
+import { StyleSheetManager, ThemeProvider } from 'styled-components'
 import Routes from './routes'
 import App from './containers/app'
 import { OverlayContainer } from './containers/overlay'
@@ -19,12 +19,14 @@ async function runMainUi(
         mountPoint: Element
     } & UIRunnerOptions,
 ) {
-    ReactDOM.render(renderMainUi(options), options.mountPoint)
+    createRoot(options.mountPoint).render(renderMainUi(options))
 }
 
 export function renderMainUi(options: UIRunnerOptions) {
     return (
-        <React.Fragment>
+        // The styles count on browser prefixes, e.g. for "fill-available",
+        // which styled-components no longer adds unless asked
+        <StyleSheetManager enableVendorPrefixes>
             <GlobalStyle />
             <ThemeProvider theme={theme}>
                 <OverlayContainer services={options.services} />
@@ -42,7 +44,7 @@ export function renderMainUi(options: UIRunnerOptions) {
                     />
                 </App>
             </ThemeProvider>
-        </React.Fragment>
+        </StyleSheetManager>
     )
 }
 

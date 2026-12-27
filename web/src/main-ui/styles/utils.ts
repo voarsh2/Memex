@@ -1,1 +1,1 @@
-export { getViewportBreakpoint } from '@worldbrain/memex-common/lib/common-ui/styles/utils'
+export { getViewportBreakpoint } from '@worldbrain/memex-common/ts/common-ui/styles/utils'

@@ -8,38 +8,35 @@ import {
 } from './types'
 import { Rnd } from 'react-rnd'
 import { ReaderPageViewLogic } from './logic'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 import type {
     SharedListEntry,
     SharedAnnotation,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import { UserReference } from '../../user-management/types'
-import AnnotationsInPage from '@worldbrain/memex-common/lib/content-conversations/ui/components/annotations-in-page'
-import AnnotationCreate from '@worldbrain/memex-common/lib/content-conversations/ui/components/annotation-create'
+import AnnotationsInPage from '@worldbrain/memex-common/ts/content-conversations/ui/components/annotations-in-page'
+import AnnotationCreate from '@worldbrain/memex-common/ts/content-conversations/ui/components/annotation-create'
 import AuthHeader from '../../user-management/ui/containers/auth-header'
-import { PopoutBox } from '@worldbrain/memex-common/lib/common-ui/components/popout-box'
-import {
-    getPageLinkPath,
-    getWebUIBaseUrl,
-} from '@worldbrain/memex-common/lib/content-sharing/utils'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
-import IconBox from '@worldbrain/memex-common/lib/common-ui/components/icon-box'
+import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
+import { getPageLinkPath } from '@worldbrain/memex-common/ts/content-sharing/utils'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
 import { getReaderYoutubePlayerId } from '../utils/utils'
-import { ViewportBreakpoint } from '@worldbrain/memex-common/lib/common-ui/styles/types'
-import { getViewportBreakpoint } from '@worldbrain/memex-common/lib/common-ui/styles/utils'
+import { ViewportBreakpoint } from '@worldbrain/memex-common/ts/common-ui/styles/types'
+import { getViewportBreakpoint } from '@worldbrain/memex-common/ts/common-ui/styles/utils'
 import type { AutoPk } from '../../../types'
-import { MemexEditorInstance } from '@worldbrain/memex-common/lib/editor'
-import { TooltipBox } from '@worldbrain/memex-common/lib/common-ui/components/tooltip-box'
+import { MemexEditorInstance } from '@worldbrain/memex-common/ts/editor'
+import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
 import { OverlayModal } from './components/OverlayModals'
 import { hasUnsavedAnnotationEdits } from '../../annotations/ui/logic'
 import { hasUnsavedConversationEdits } from '../../content-conversations/ui/logic'
 import { sleepPromise } from '../../../utils/promises'
-import ImagePreviewModal from '@worldbrain/memex-common/lib/common-ui/image-preview-modal'
+import ImagePreviewModal from '@worldbrain/memex-common/ts/common-ui/image-preview-modal'
 
 const TopBarHeight = 50
-const memexLogo = require('../../../assets/img/memex-logo-beta.svg')
-const memexIcon = require('../../../assets/img/memex-icon.svg')
+const memexLogo = new URL('../../../assets/img/memex-logo-beta.svg', import.meta.url).href
+const memexIcon = new URL('../../../assets/img/memex-icon.svg', import.meta.url).href
 
 const isIframe = () => {
     try {
@@ -180,9 +177,6 @@ export class ReaderPageView extends UIElement<
     // }
 
     private get pageLinks(): { reader: string; collab: string | null } | null {
-        let baseUrl = getWebUIBaseUrl(
-            process.env.NODE_ENV === 'development' ? 'staging' : 'production',
-        )
         const pageLinkIds = {
             remoteListEntryId: this.props.entryID,
             remoteListId: this.props.listID,
@@ -192,13 +186,17 @@ export class ReaderPageView extends UIElement<
             return null // Still loading
         }
 
+        // Links to this server, wherever it is
+        const linkTo = (ids: Parameters<typeof getPageLinkPath>[0]) =>
+            window.location.origin + getPageLinkPath(ids)
+
         return {
-            reader: `${baseUrl}${getPageLinkPath(pageLinkIds)}`,
+            reader: linkTo(pageLinkIds),
             collab: this.state.collaborationKey
-                ? `${baseUrl}${getPageLinkPath({
+                ? linkTo({
                       ...pageLinkIds,
                       collaborationKey: this.state.collaborationKey,
-                  })}`
+                  })
                 : null,
         }
     }
@@ -468,7 +466,8 @@ export class ReaderPageView extends UIElement<
                                 block: 'start',
                             })
                         }, 50)
-                    }}
+                    }
+}
                     newPageReplyEventHandlers={{
                         onNewReplyInitiate: () =>
                             this.processEvent('initiateNewReplyToPage', {
@@ -761,8 +760,8 @@ export class ReaderPageView extends UIElement<
                         <YoutubeVideoBox id={'YoutubeVideoBox'}>
                             {this.renderYoutubePlayer()}
                         </YoutubeVideoBox>
-                        {this.state.permissions === 'contributor' ||
-                            (this.state.permissions === 'owner' && (
+                        {(this.state.permissions === 'contributor' ||
+                            this.state.permissions === 'owner') && (
                                 <VideoActionBar>
                                     <PrimaryAction
                                         label="Timestamp Note"
@@ -834,7 +833,7 @@ export class ReaderPageView extends UIElement<
                                         />
                                     </TooltipBox>
                                 </VideoActionBar>
-                            ))}
+                            )}
                     </YoutubeVideoContainer>
                 </YoutubeArea>
             )
@@ -986,8 +985,9 @@ export class ReaderPageView extends UIElement<
                             viewportBreakpoint={this.viewportBreakpoint}
                         >
                             <RightSideTopBar>
-                                {this.state.permissionsLoadState ===
-                                    'success' && (
+                                {!this.props.services.library &&
+                                    this.state.permissionsLoadState ===
+                                        'success' && (
                                     <ShareContainer>
                                         <PrimaryAction
                                             icon={'peopleFine'}
@@ -1208,8 +1208,9 @@ export class ReaderPageView extends UIElement<
                                         }
                                         containerRef={this.optionsMenuButtonRef}
                                     />
-                                    {this.state.permissionsLoadState ===
-                                        'success' && (
+                                    {!this.props.services.library &&
+                                        this.state.permissionsLoadState ===
+                                            'success' && (
                                         <ShareContainer>
                                             <PrimaryAction
                                                 icon={'peopleFine'}
@@ -1382,6 +1383,15 @@ export class ReaderPageView extends UIElement<
                                 isYoutubeMobile,
                             )}
                         </MainContentContainer>
+                    ) : this.state.listLoadState === 'success' &&
+                      !this.state.listData ? (
+                        <LoadingBox height={'400px'}>
+                            <NotFoundText>
+                                This page was not found. Its link may be wrong,
+                                it may no longer be shared with you, or it has
+                                not finished uploading.
+                            </NotFoundText>
+                        </LoadingBox>
                     ) : (
                         <LoadingBox height={'400px'}>
                             <LoadingIndicator size={34} />
@@ -1791,7 +1801,7 @@ const YoutubeIframe = styled.div<{}>`
 
 const MainContainer = styled.div<{ isYoutubeMobile?: boolean }>`
     display: flex;
-    height: fill-available;
+    height: 100vh;
     overflow: hidden;
     position: relative;
     flex-direction: row;
@@ -1806,8 +1816,9 @@ const MainContainer = styled.div<{ isYoutubeMobile?: boolean }>`
 const LeftSide = styled.div<{ isYoutubeMobile?: boolean }>`
     display: flex;
     flex-direction: column;
-    width: fill-available;
-    height: fill-available;
+    flex: 1;
+    min-width: 0;
+    height: 100vh;
 
     ${(props) =>
         props.isYoutubeMobile &&
@@ -1817,8 +1828,7 @@ const LeftSide = styled.div<{ isYoutubeMobile?: boolean }>`
 `
 
 const InjectedContent = styled.div`
-    max-width: 100%;
-    width: fill-available;
+    width: 100%;
     height: calc(100vh - ${TopBarHeight}px);
     left: 0;
     bottom: 0;
@@ -2006,4 +2016,11 @@ const BottomModalContent = styled.div<{ isClosing?: boolean }>`
     background: ${(props) => props.theme.colors.white};
     animation: ${(props) => (props.isClosing ? slideDown : slideUp)} 0.3s
         ease-in-out forwards;
+`
+
+const NotFoundText = styled.div`
+    color: ${(props) => props.theme.colors.greyScale6};
+    font-size: 16px;
+    text-align: center;
+    padding: 0 20px;
 `

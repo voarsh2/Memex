@@ -1,1 +1,1 @@
-export { default } from '@worldbrain/memex-common/lib/common-ui/components/loading-screen'
+export { default } from '@worldbrain/memex-common/ts/common-ui/components/loading-screen'

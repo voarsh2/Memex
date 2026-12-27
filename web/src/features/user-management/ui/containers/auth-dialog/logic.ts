@@ -61,6 +61,8 @@ export default class AuthDialogLogic extends UILogic<
                         setTimeout(() => {
                             if (auth.getCurrentUserReference() == null) {
                                 this.emitMutation({
+                                    // Else the form stays behind the spinner
+                                    saveState: { $set: 'pristine' },
                                     mode: {
                                         $set:
                                             event.reason === 'login-requested'
@@ -99,6 +101,8 @@ export default class AuthDialogLogic extends UILogic<
                         setTimeout(() => {
                             if (auth.getCurrentUserReference() == null) {
                                 this.emitMutation({
+                                    // Else the form stays behind the spinner
+                                    saveState: { $set: 'pristine' },
                                     mode: {
                                         $set:
                                             event.reason === 'login-requested'

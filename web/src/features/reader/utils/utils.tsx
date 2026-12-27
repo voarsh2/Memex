@@ -1,5 +1,7 @@
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
-import { PDF_PROXY_ROUTE } from '@worldbrain/memex-common/lib/cloudflare-worker/constants'
+import { showArchiveInFrame } from '@worldbrain/memex-common/ts/page-versions/show'
+import type { PageArchive } from '@worldbrain/memex-common/ts/page-versions/types'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import { PDF_PROXY_ROUTE } from '@worldbrain/memex-common/ts/cloudflare-worker/constants'
 import { ARCHIVE_PROXY_URL } from './api'
 import { determineEnv } from '../../../utils/runtime-environment'
 
@@ -208,6 +210,131 @@ export function createReaderIframe(doc = document): HTMLIFrameElement {
     iframe.style.minHeight = '100px'
     iframe.style.display = 'flex'
     iframe.style.flex = '1'
+    return iframe
+}
+
+const escaped = (text: string) =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+
+/** Said at the top of what the reader shows, so it is clear what that is */
+export const readerNotice = (text: string, html = '') =>
+    `<div style="font: 13px sans-serif; color: #444; background: #f0f0f0; padding: 8px 12px; margin-bottom: 12px">${escaped(text)}${html}</div>`
+
+/** A full copy of the page, as the extension took it, with working links */
+export function showPageSnapshot(
+    archive: PageArchive,
+    containerEl: HTMLElement,
+    sharing?: CopySharing,
+): HTMLIFrameElement {
+    const iframe = showArchiveInFrame(archive, containerEl)
+    iframe.width = '100%'
+    iframe.height = '100%'
+    iframe.style.cssText = createReaderIframe().style.cssText
+    const copy = iframe.contentDocument!
+    copy.body.insertAdjacentHTML(
+        'afterbegin',
+        readerNotice(
+            `Copy saved on ${new Date(archive.capturedAt).toLocaleString()}. “Open Original” shows the live page.`,
+            copySharingLink(sharing),
+        ),
+    )
+    openLinksFrom(copy, archive.url, sharing)
+    return iframe
+}
+
+/** The frame may not open tabs itself, so this page does */
+function openLinksFrom(
+    frameDocument: Document,
+    baseUrl: string,
+    sharing?: CopySharing,
+) {
+    frameDocument.addEventListener('click', (event) => {
+        const link = (event.target as Element).closest?.('a[href]')
+        if (!link) {
+            return
+        }
+        event.preventDefault()
+        if (link.hasAttribute(SHARE_COPY_LINK)) {
+            sharing?.toggle().then(() => window.location.reload())
+            return
+        }
+        if (link.hasAttribute(SAVED_COPY_LINK)) {
+            const own = new URL(window.location.href)
+            own.searchParams.set(SAVED_COPY_PARAM, 'saved')
+            window.location.assign(own.href)
+            return
+        }
+        const url = new URL(link.getAttribute('href')!, baseUrl)
+        if (url.protocol === 'http:' || url.protocol === 'https:') {
+            window.open(url.href, '_blank', 'noopener')
+        }
+    })
+}
+
+export const SAVED_COPY_PARAM = 'copy'
+const SAVED_COPY_LINK = 'data-memex-saved-copy'
+const SHARE_COPY_LINK = 'data-memex-share-copy'
+
+/** For the owner of a shared list: whether its readers see the saved copy */
+export interface CopySharing {
+    shown: boolean
+    toggle: () => Promise<void>
+}
+
+export function copySharingLink(sharing?: CopySharing): string {
+    if (!sharing) {
+        return ''
+    }
+    const [state, action] = sharing.shown
+        ? ['People with this link can see this copy.', 'Stop showing it']
+        : ['Only you can see this copy.', 'Let people with this link see it']
+    return ` ${state} <a href="#" ${SHARE_COPY_LINK}>${action}</a>`
+}
+
+/** Copies shown to readers, whose frames may still open links */
+export function openSavedHtmlLinks(
+    iframe: HTMLIFrameElement,
+    baseUrl: string,
+    sharing?: CopySharing,
+) {
+    iframe.addEventListener('load', () =>
+        openLinksFrom(iframe.contentDocument!, baseUrl, sharing),
+    )
+}
+
+/**
+ * A page fetched just now. Its scripts are dropped and the frame runs none, so
+ * it cannot reach this app or the sign-in it holds
+ */
+export function showLivePage(
+    page: { url: string; html: string },
+    offerSavedCopy: boolean,
+): HTMLIFrameElement {
+    const parsed = new DOMParser().parseFromString(page.html, 'text/html')
+    parsed
+        .querySelectorAll('script, base, meta[http-equiv], object, embed')
+        .forEach((element) => element.remove())
+    const base = parsed.createElement('base')
+    base.href = page.url
+    const referrer = parsed.createElement('meta')
+    referrer.name = 'referrer'
+    referrer.content = 'no-referrer'
+    parsed.head.prepend(base, referrer)
+    parsed.body.insertAdjacentHTML(
+        'afterbegin',
+        readerNotice(
+            'Live page, with its scripts switched off.',
+            offerSavedCopy
+                ? ` <a href="#" ${SAVED_COPY_LINK}>Show the saved copy</a>`
+                : '',
+        ),
+    )
+    const iframe = createReaderIframe()
+    iframe.setAttribute('sandbox', 'allow-same-origin allow-popups')
+    iframe.srcdoc = `<!DOCTYPE html>${parsed.documentElement.outerHTML}`
+    iframe.addEventListener('load', () =>
+        openLinksFrom(iframe.contentDocument!, page.url),
+    )
     return iframe
 }
 

@@ -1,13 +1,16 @@
 import { UILogic } from 'ui-logic-core'
 import { UIEventHandler } from '../../../main-ui/classes/logic'
-import { doesMemexExtDetectionElExist } from '@worldbrain/memex-common/lib/common-ui/utils/content-script'
-import { isMemexPageAPdf } from '@worldbrain/memex-common/lib/page-indexing/utils'
+import { doesMemexExtDetectionElExist } from '@worldbrain/memex-common/ts/common-ui/utils/content-script'
+import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import { Services } from '../../../services/types'
-import { SharedListReference } from '@worldbrain/memex-common/lib/content-sharing/types'
+import { SharedListReference } from '@worldbrain/memex-common/ts/content-sharing/types'
 import { sleepPromise } from '../../../utils/promises'
 
 export interface Dependencies {
-    services: Pick<Services, 'memexExtension' | 'auth' | 'router'>
+    services: Pick<
+        Services,
+        'memexExtension' | 'auth' | 'router' | 'library'
+    >
 }
 
 export interface ExtDetectionState {
@@ -89,8 +92,14 @@ export const extDetectionEventHandlers = (
                 return
             }
 
-            // Memex PDFs go straight to the reader, which will figure out how to get access to them
-            if (isMemexPageAPdf({ url: event.urlToOpen })) {
+            // Memex PDFs go straight to the reader, which will figure out how to
+            // get access to them. So does everything from a server's library,
+            // which the reader shows the saved copy of
+            if (
+                dependencies.services.library ||
+                isMemexPageAPdf({ url: event.urlToOpen })
+            ) {
+                event.preventOpening()
                 dependencies.services.router.goTo(
                     'pageView',
                     {

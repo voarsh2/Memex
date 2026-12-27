@@ -1,7 +1,7 @@
 import {
     SharedListReference,
     SharedList as SharedListBase,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import { UITaskState } from '../../../main-ui/types'
 import { UIEventHandler } from '../../../main-ui/classes/logic'
 

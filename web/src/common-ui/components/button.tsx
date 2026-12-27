@@ -1,2 +1,2 @@
-export { default } from '@worldbrain/memex-common/lib/common-ui/components/button'
-export type { ButtonProps } from '@worldbrain/memex-common/lib/common-ui/components/button'
+export { default } from '@worldbrain/memex-common/ts/common-ui/components/button'
+export type { ButtonProps } from '@worldbrain/memex-common/ts/common-ui/components/button'

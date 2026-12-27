@@ -1,1 +1,1 @@
-export { default } from '@worldbrain/memex-common/lib/services/logic-registry'
+export { default } from '@worldbrain/memex-common/ts/services/logic-registry'

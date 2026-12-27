@@ -1,5 +1,5 @@
 import createResolvable from '@josephg/resolvable'
-import type { User } from '@worldbrain/memex-common/lib/web-interface/types/users'
+import type { User } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import type { AuthService } from './types'
 
 export function waitForAuth(

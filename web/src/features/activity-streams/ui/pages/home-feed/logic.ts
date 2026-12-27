@@ -4,7 +4,7 @@ import orderBy from 'lodash/orderBy'
 import {
     ActivityStreamResultGroup,
     ActivityStream,
-} from '@worldbrain/memex-common/lib/activity-streams/types'
+} from '@worldbrain/memex-common/ts/activity-streams/types'
 import {
     UILogic,
     UIEventHandler,

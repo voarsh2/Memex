@@ -1,4 +1,4 @@
-import { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
+import { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
 import type { UIEvent, UISignal } from '../../../../../main-ui/classes/logic'
 import type { UIElementServices } from '../../../../../services/types'
 import type { StorageModules } from '../../../../../storage/types'

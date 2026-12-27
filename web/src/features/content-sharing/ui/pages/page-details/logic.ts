@@ -1,6 +1,6 @@
 import orderBy from 'lodash/orderBy'
-import { UserReference } from '@worldbrain/memex-common/lib/web-interface/types/users'
-import { SharedPageInfo } from '@worldbrain/memex-common/lib/content-sharing/types'
+import { UserReference } from '@worldbrain/memex-common/ts/web-interface/types/users'
+import { SharedPageInfo } from '@worldbrain/memex-common/ts/content-sharing/types'
 import {
     UILogic,
     UIEventHandler,
@@ -27,7 +27,7 @@ import {
     extDetectionEventHandlers,
 } from '../../../../ext-detection/ui/logic'
 import UserProfileCache from '../../../../user-management/utils/user-profile-cache'
-import { isMemexPageAPdf } from '@worldbrain/memex-common/lib/page-indexing/utils'
+import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 
 type EventHandler<EventName extends keyof PageDetailsEvent> = UIEventHandler<
     PageDetailsState,

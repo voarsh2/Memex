@@ -1,11 +1,11 @@
 import type {
     GetAnnotationListEntriesResult as AnnotationListEntriesDict,
     GetAnnotationsResult as SharedAnnotationDict,
-} from '@worldbrain/memex-common/lib/content-sharing/storage/types'
-import type { UIEventHandler } from '@worldbrain/memex-common/lib/main-ui/classes/logic'
-import type { UITaskState } from '@worldbrain/memex-common/lib/main-ui/types'
-import type { AutoPk } from '@worldbrain/memex-common/lib/storage/types'
-import type { UserReference } from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/content-sharing/storage/types'
+import type { UIEventHandler } from '@worldbrain/memex-common/ts/main-ui/classes/logic'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
+import type { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
+import type { UserReference } from '@worldbrain/memex-common/ts/web-interface/types/users'
 
 export type EditableAnnotationsHandlers = {
     [EventName in keyof EditableAnnotationsEvent]: UIEventHandler<

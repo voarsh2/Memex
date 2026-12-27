@@ -2,7 +2,7 @@ import React from 'react'
 import CommonPageInfoBox, {
     PageInfoBoxProps,
     PageInfoBoxAction,
-} from '@worldbrain/memex-common/lib/common-ui/components/page-info-box'
+} from '@worldbrain/memex-common/ts/common-ui/components/page-info-box'
 import { ProfilePopupContainerDependencies } from '../../features/user-management/ui/containers/profile-popup-container/types'
 import CreationInfo from './creation-info'
 

@@ -1,12 +1,12 @@
 import flatten from 'lodash/flatten'
 import fromPairs from 'lodash/fromPairs'
 import ContentSharingStorage from '.'
-import { SharedListReference } from '@worldbrain/memex-common/lib/content-sharing/types'
-import { UserReference } from '@worldbrain/memex-common/lib/web-interface/types/users'
+import { SharedListReference } from '@worldbrain/memex-common/ts/content-sharing/types'
+import { UserReference } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import {
     FingerprintSchemeType,
     LocationSchemeType,
-} from '@worldbrain/memex-common/lib/personal-cloud/storage/types'
+} from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
 
 export const TEST_ANNOTATIONS_BY_PAGE = {
     'foo.com/page-1': [

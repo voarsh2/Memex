@@ -1,4 +1,4 @@
-import createBrowserHistory from 'history/createBrowserHistory'
+import { createBrowserHistory } from 'history'
 import debounce from 'lodash/debounce'
 import firebase from 'firebase/compat/app'
 import 'firebase/compat/auth'
@@ -9,12 +9,13 @@ import { getUiMountpoint, getDefaultUiRunner } from '../main-ui'
 import { createServices } from '../services'
 import { MainProgramOptions, MainProgramSetup } from './types'
 import { createStorage } from '../storage'
+import { loadServerAddress } from '../services/server/config'
 import { getReplayOptionsFromQueryParams } from '../services/scenarios'
 import { MemoryLocalStorage } from '../utils/web-storage'
 import { RouteName } from '../routes'
-import { createYoutubeServiceOptions } from '@worldbrain/memex-common/lib/services/youtube/library'
-import type { GenerateServerID } from '@worldbrain/memex-common/lib/content-sharing/service/types'
-import { normalizeUrl } from '@worldbrain/memex-common/lib/url-utils/normalize'
+import { createYoutubeServiceOptions } from '@worldbrain/memex-common/ts/services/youtube/library'
+import type { GenerateServerID } from '@worldbrain/memex-common/ts/content-sharing/service/types'
+import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 
 export async function mainProgram(
     options: MainProgramOptions,
@@ -41,23 +42,17 @@ export async function mainProgram(
         ? getUiMountpoint(options.mountPoint)
         : undefined
 
-    let storageHooksChangeWatcher: any
-    if (options.backend === 'memory') {
-        const {
-            StorageHooksChangeWatcher,
-        } = require('@worldbrain/memex-common/lib/storage/hooks')
-        storageHooksChangeWatcher = new StorageHooksChangeWatcher()
-    }
-
     const generateServerId: GenerateServerID = (collectionName) =>
-        firebase.firestore().collection(collectionName).doc().id
+        crypto.randomUUID()
 
-    const storage = await createStorage({
-        ...options,
-        changeWatcher: storageHooksChangeWatcher,
-    })
+    const storage = await createStorage(options)
+    // Example scenarios run on their own data, not on a server's
+    const server = options.queryParams.scenario
+        ? null
+        : await loadServerAddress()
     const services = createServices({
         ...options,
+        server,
         fetch,
         firebase,
         queryParams: options.queryParams,
@@ -67,10 +62,8 @@ export async function mainProgram(
         generateServerId,
         fixtureFetcher: options.fixtureFetcher,
         clipboard: options.clipboard ?? navigator.clipboard,
-        fetchPDFData:
-            options.backend === 'memory'
-                ? require('@worldbrain/memex-common/lib/page-indexing/fetch-page-data/fetch-pdf-data.node')
-                : undefined,
+        // Reading PDFs here needs Node, so is not offered in the browser
+        fetchPDFData: undefined,
         localStorage:
             options.backend.indexOf('memory') === 0
                 ? new MemoryLocalStorage()
@@ -91,21 +84,6 @@ export async function mainProgram(
         services.scenarios && options.queryParams.scenario
     if (scenarioIdentifier) {
         await services.scenarios.loadScenarioFixture(scenarioIdentifier)
-    }
-    if (storageHooksChangeWatcher) {
-        storageHooksChangeWatcher.setUp({
-            fetch,
-            services,
-            normalizeUrl,
-            getFunctionsConfig: () => ({
-                twitter: { api_key: 'test', api_key_secret: 'test' },
-                content_sharing: { cloudflare_worker_credentials: 'test' },
-            }),
-            captureException: async () => undefined, // TODO: maybe implement this
-            serverStorageManager: storage.serverStorageManager,
-            getCurrentUserReference: async () =>
-                services.auth.getCurrentUserReference(),
-        })
     }
     if (options.queryParams.scenario && options.navigateToScenarioStart) {
         const scenario = services.scenarios.findScenario(

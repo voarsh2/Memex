@@ -1,3 +1,3 @@
-import ItemBox from '@worldbrain/memex-common/lib/common-ui/components/item-box'
+import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
 
 export default ItemBox

@@ -1,1 +1,1 @@
-export * from '@worldbrain/memex-common/lib/common-ui/utils/dom-events'
+export * from '@worldbrain/memex-common/ts/common-ui/utils/dom-events'

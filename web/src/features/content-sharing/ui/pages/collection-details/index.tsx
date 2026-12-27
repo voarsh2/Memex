@@ -1,12 +1,17 @@
 import React from 'react'
+import {
+    ALL_PAGES_LIST,
+    isSharedListId,
+} from '../../../../../services/server/library'
+import SpaceShareBox from './space-share'
 import { Waypoint } from 'react-waypoint'
 import styled, { css } from 'styled-components'
 import { Margin } from 'styled-components-spacing'
 import { UIElement } from '../../../../../main-ui/classes'
 import Logic from './logic'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
-import ImagePreviewModal from '@worldbrain/memex-common/lib/common-ui/image-preview-modal'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import ImagePreviewModal from '@worldbrain/memex-common/ts/common-ui/image-preview-modal'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import {
     CollectionDetailsEvent,
     CollectionDetailsDependencies,
@@ -17,8 +22,8 @@ import {
     SharedAnnotationListEntry,
     SharedAnnotationReference,
     SharedListReference,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
-import { User } from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
+import { User } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import DocumentTitle from '../../../../../main-ui/components/document-title'
 import DefaultPageLayout from '../../../../../common-ui/layouts/default-page-layout'
 import ProfilePopupContainer from '../../../../user-management/ui/containers/profile-popup-container'
@@ -30,37 +35,38 @@ import FollowBtn from '../../../../activity-follows/ui/components/follow-btn'
 import InstallExtOverlay from '../../../../ext-detection/ui/components/install-ext-overlay'
 import { mergeTaskStates } from '../../../../../main-ui/classes/logic'
 import { UserReference } from '../../../../user-management/types'
-import ListShareModal from '@worldbrain/memex-common/lib/content-sharing/ui/list-share-modal'
+import ListShareModal from '@worldbrain/memex-common/ts/content-sharing/ui/list-share-modal'
+import LoadingScreen from '../../../../../common-ui/components/loading-screen'
 // import type { Props as ListsSidebarProps } from '../../../../lists-sidebar/ui/components/lists-sidebar'
-import { isMemexPageAPdf } from '@worldbrain/memex-common/lib/page-indexing/utils'
+import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import BlockContent, {
     getBlockContentYoutubePlayerId,
-} from '@worldbrain/memex-common/lib/common-ui/components/block-content'
-import ItemBox from '@worldbrain/memex-common/lib/common-ui/components/item-box'
+} from '@worldbrain/memex-common/ts/common-ui/components/block-content'
+import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
 import ItemBoxBottom, {
     ItemBoxBottomAction,
-} from '@worldbrain/memex-common/lib/common-ui/components/item-box-bottom'
-import SearchTypeSwitch from '@worldbrain/memex-common/lib/common-ui/components/search-type-switch'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import IconBox from '@worldbrain/memex-common/lib/common-ui/components/icon-box'
-import { TooltipBox } from '@worldbrain/memex-common/lib/common-ui/components/tooltip-box'
-import { EVENT_PROVIDER_URLS } from '@worldbrain/memex-common/lib/constants'
+} from '@worldbrain/memex-common/ts/common-ui/components/item-box-bottom'
+import SearchTypeSwitch from '@worldbrain/memex-common/ts/common-ui/components/search-type-switch'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
+import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
+import { isOfContentType } from './content-type'
 import moment from 'moment'
 import RouteLink from '../../../../../common-ui/components/route-link'
-import { PopoutBox } from '@worldbrain/memex-common/lib/common-ui/components/popout-box'
-import type { AnnotationsInPageProps } from '@worldbrain/memex-common/lib/content-conversations/ui/components/annotations-in-page'
-import TextField from '@worldbrain/memex-common/lib/common-ui/components/text-field'
-import TextArea from '@worldbrain/memex-common/lib/common-ui/components/text-area'
+import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
+import type { AnnotationsInPageProps } from '@worldbrain/memex-common/ts/content-conversations/ui/components/annotations-in-page'
+import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
+import TextArea from '@worldbrain/memex-common/ts/common-ui/components/text-area'
 import DateTimePicker from 'react-datepicker'
 import debounce from 'lodash/debounce'
 import { LoggedInAccessBox } from './space-access-box'
 import { hasUnsavedAnnotationEdits } from '../../../../annotations/ui/logic'
-import { hasUnsavedConversationEdits } from '@worldbrain/memex-common/lib/content-conversations/ui/logic'
+import { hasUnsavedConversationEdits } from '@worldbrain/memex-common/ts/content-conversations/ui/logic'
 import CreationInfo from '../../../../../common-ui/components/creation-info'
-import MemexEditor from '@worldbrain/memex-common/lib/editor'
+import MemexEditor from '@worldbrain/memex-common/ts/editor'
 
-const commentImage = require('../../../../../assets/img/comment.svg')
-const commentEmptyImage = require('../../../../../assets/img/comment-empty.svg')
+const commentImage = new URL('../../../../../assets/img/comment.svg', import.meta.url).href
+const commentEmptyImage = new URL('../../../../../assets/img/comment-empty.svg', import.meta.url).href
 
 const middleMaxWidth = '800px'
 
@@ -264,13 +270,37 @@ export default class CollectionDetailsPage extends UIElement<
             imageColor: this.state.copiedLink ? 'prime1' : 'greyScale5',
             ButtonText: this.state.copiedLink ? 'Copied' : 'Copy Link',
             tooltipText: 'Copy link to annotated page',
-            onClick: () => {
-                navigator.clipboard.writeText(
-                    currentBaseURL +
-                        '/c/' +
-                        this.props.listID +
-                        '/p/' +
-                        entry.reference?.id,
+            onClick: async () => {
+                const { library } = this.props.services
+                let listId = this.props.listID
+                let entryId = entry.reference?.id
+                let query = ''
+                if (library && !isSharedListId(listId)) {
+                    const share =
+                        listId === ALL_PAGES_LIST
+                            ? null
+                            : await library.spaceShare(listId)
+                    const found =
+                        share &&
+                        (await library.sharedList(share.id))?.entries.find(
+                            (e) => e.normalizedUrl === entry.normalizedUrl,
+                        )
+                    if (share && found) {
+                        // A private space opens to those holding its reader key
+                        if (share.isPrivate) {
+                            query = `?key=${await library.readerKey(share.id)}`
+                        }
+                        listId = share.id
+                        entryId = found.id
+                    } else {
+                        // Not in a shared space: a link to the page by itself
+                        const link = await library.pageLink(entry.sourceUrl)
+                        listId = link.listId
+                        entryId = link.entryId
+                    }
+                }
+                await this.props.services.clipboard.copy(
+                    `${currentBaseURL}/c/${listId}/p/${entryId}${query}`,
                 )
                 this.processEvent('copiedLinkButton', null)
             },
@@ -599,7 +629,8 @@ export default class CollectionDetailsPage extends UIElement<
                         ...event,
                         sharedListReference: this.sharedListReference,
                     })
-                }
+                
+}
                 newPageReplyEventHandlers={{
                     onNewReplyInitiate: () =>
                         this.processEvent('initiateNewReplyToPage', {
@@ -794,8 +825,8 @@ export default class CollectionDetailsPage extends UIElement<
                         userRef={userReference!}
                     >
                         <Creator>
-                            {this.props.services.auth.getCurrentUser()?.id ===
-                            user.id
+                            {this.props.services.auth.getCurrentUserReference()
+                                ?.id === userReference.id
                                 ? 'You'
                                 : user.displayName}
                         </Creator>
@@ -1144,7 +1175,8 @@ export default class CollectionDetailsPage extends UIElement<
         return (
             <AbovePagesBox viewportWidth={this.viewportBreakpoint}>
                 {this.state.listData &&
-                    this.state.listData?.listEntries?.length > 0 && (
+                    (this.state.listData?.listEntries?.length > 0 ||
+                        this.props.services.library) && (
                         <SearchTypeSwitch
                             viewportWidth={this.viewportBreakpoint}
                             onPagesSearchSwitch={() =>
@@ -1295,11 +1327,55 @@ export default class CollectionDetailsPage extends UIElement<
             </TooltipBox>
         )
     }
+    /** The share window the extension shows, for a space of one's own */
+    private async openInviteLinks() {
+        const library = this.props.services.library!
+        const { listID } = this.props
+        // Shared, if it was not, only with those given a link
+        const share =
+            (await library.spaceShare(listID)) ??
+            (await library.setSpaceShare(listID, true))
+        this.processEvent('toggleEmbedModal', null)
+        this.processEvent('toggleListShareModal', { listId: share.id })
+    }
+
     renderEmbedModal() {
         const currentURL = window.location.href
 
         const embedCode = `<iframe src="${currentURL}" height="1500px" width="1200px"></iframe>`
 
+        // One's own space has an address only its owner can use: others are
+        // given the shared one
+        const { library } = this.props.services
+        const isOwnSpace = library && !isSharedListId(this.props.listID)
+        if (this.state.renderEmbedModal && isOwnSpace) {
+            return (
+                <PopoutBox
+                    closeComponent={() =>
+                        this.processEvent('toggleEmbedModal', null)
+                    }
+                    placement={'bottom'}
+                    targetElementRef={this.embedButtonRef?.current ?? undefined}
+                    offsetX={10}
+                    getPortalRoot={this.props.getRootElement}
+                >
+                    {this.props.listID === ALL_PAGES_LIST ? (
+                        <EmbedContainer>
+                            Everything you saved cannot be shared as one. Share
+                            a space instead.
+                        </EmbedContainer>
+                    ) : (
+                        <SpaceShareBox
+                            key={this.props.listID}
+                            library={library}
+                            clipboard={this.props.services.clipboard}
+                            spaceId={this.props.listID}
+                            onInviteLinks={() => this.openInviteLinks()}
+                        />
+                    )}
+                </PopoutBox>
+            )
+        }
         if (this.state.renderEmbedModal) {
             return (
                 <PopoutBox
@@ -1328,7 +1404,7 @@ export default class CollectionDetailsPage extends UIElement<
                                 size="large"
                                 type="forth"
                                 onClick={() => {
-                                    navigator.clipboard.writeText(currentURL)
+                                    this.props.services.clipboard.copy(currentURL)
                                     this.processEvent(
                                         'toggleEmbedShareModalCopyText',
                                         { embedOrLink: 'copyLink' },
@@ -1363,7 +1439,7 @@ export default class CollectionDetailsPage extends UIElement<
                                 size="medium"
                                 type="forth"
                                 onClick={() => {
-                                    navigator.clipboard.writeText(embedCode)
+                                    this.props.services.clipboard.copy(embedCode)
                                     this.processEvent(
                                         'toggleEmbedShareModalCopyText',
                                         { embedOrLink: 'copyEmbed' },
@@ -1401,6 +1477,25 @@ export default class CollectionDetailsPage extends UIElement<
                 </LoadingBoxHeaderActionArea>
             )
         } else {
+            if (this.state.permissionKeyResult === 'denied') {
+                return (
+                    <InvitedNotification
+                        viewportBreakpoint={this.viewportBreakpoint}
+                        withFrame={true}
+                    >
+                        <InvitationTextContainer>
+                            <Icon
+                                filePath={'invite'}
+                                color={'prime1'}
+                                heightAndWidth={'22px'}
+                            />
+                            This invite link does not work. Ask the Space’s
+                            owner to copy a new one.
+                        </InvitationTextContainer>
+                    </InvitedNotification>
+                )
+            }
+
             // Case: Get contributor invitation link
             if (
                 this.state.listKeyPresent &&
@@ -1418,8 +1513,8 @@ export default class CollectionDetailsPage extends UIElement<
                                 color={'prime1'}
                                 heightAndWidth={'22px'}
                             />
-                            You've been invited to contribute to this Space and
-                            can now add pages and annotations.
+                            You've been invited to contribute to this Space.
+                            Accept to add pages and annotations.
                         </InvitationTextContainer>
                         <PrimaryAction
                             label="Accept Invitation"
@@ -1555,36 +1650,11 @@ export default class CollectionDetailsPage extends UIElement<
 
         const entries = data ? [...data.listEntries.entries()] : undefined
 
-        if (this.state.searchType === 'twitter') {
-            const newEntries = entries?.filter(([, entry]) => {
-                return entry.normalizedUrl.startsWith('twitter.com')
-            })
-            return newEntries
-        }
-        if (this.state.searchType === 'videos') {
-            const newEntries = entries?.filter(([, entry]) => {
-                return (
-                    entry.normalizedUrl.includes('youtube.com') ||
-                    entry.normalizedUrl.includes('vimeo.com')
-                )
-            })
-            return newEntries
-        }
-        if (this.state.searchType === 'events') {
-            const newEntries = entries?.filter(([, entry]) => {
-                return EVENT_PROVIDER_URLS.some((url) =>
-                    entry.normalizedUrl.includes(url),
-                )
-            })
-
-            return newEntries
-        }
-
-        if (this.state.searchType === 'pdf') {
-            const newEntries = entries?.filter(([, entry]) => {
-                return entry.normalizedUrl.endsWith('.pdf')
-            })
-            return newEntries
+        const { searchType } = this.state
+        if (searchType !== 'pages' && searchType != null) {
+            return entries?.filter(([, entry]) =>
+                isOfContentType(searchType, entry.normalizedUrl),
+            )
         }
 
         return entries
@@ -1871,9 +1941,7 @@ export default class CollectionDetailsPage extends UIElement<
                         documentTitle={this.props.services.documentTitle}
                         subTitle="Loading list..."
                     />
-                    <LoadingScreen>
-                        <LoadingIndicator />
-                    </LoadingScreen>
+                    <LoadingScreen />
                 </DocumentView>
             )
         }
@@ -2294,7 +2362,7 @@ export default class CollectionDetailsPage extends UIElement<
                 </DefaultPageLayout>
                 {this.state.isListShareModalShown && (
                     <ListShareModal
-                        listId={this.props.listID}
+                        listId={this.state.listShareId ?? this.props.listID}
                         services={this.props.services}
                         onCloseRequested={() =>
                             this.processEvent('toggleListShareModal', {})
@@ -2823,14 +2891,6 @@ const ShowMoreCollaborators = styled.span`
     align-items: center;
     grid-gap: 5px;
     display: inline-box;
-`
-
-const LoadingScreen = styled.div`
-    height: 100%;
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
 `
 
 const ActionLoaderBox = styled.div`

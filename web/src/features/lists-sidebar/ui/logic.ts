@@ -8,7 +8,7 @@ import { Services } from '../../../services/types'
 import {
     SharedListReference,
     SharedList,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import { LOCAL_STORAGE_KEYS } from '../../../constants'
 import { LocalStorageService } from '../../../services/local-storage/types'
 import { StorageModules } from '../../../storage/types'

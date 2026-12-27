@@ -1,0 +1,14 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "types": ["chrome", "jest", "vite/client", "node"],
+        "baseUrl": ".."
+    },
+    "exclude": [],
+    "include": [
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/tests/**/*.ts",
+        "src/tests/**/*.tsx"
+    ]
+}

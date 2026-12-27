@@ -1,4 +1,4 @@
-import type { UITaskState } from '@worldbrain/memex-common/lib/main-ui/types'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 import {
     UILogic,
     UIEventHandler,
@@ -9,12 +9,12 @@ import type {
     PageLinkCreationPageDependencies,
     PageLinkCreationPageEvent,
 } from './types'
-import type { AutoPk } from '@worldbrain/memex-common/lib/storage/types'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
-import { RETRIEVE_PDF_ROUTE } from '@worldbrain/memex-common/lib/pdf/uploads/constants'
+import type { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import { RETRIEVE_PDF_ROUTE } from '@worldbrain/memex-common/ts/pdf/uploads/constants'
 import * as PDFJS from 'pdfjs-dist'
 import type { TypedArray } from 'pdfjs-dist/types/display/api'
-import { extractDataFromPDFDocument } from '@worldbrain/memex-common/lib/page-indexing/content-extraction/extract-pdf-content'
+import { extractDataFromPDFDocument } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/extract-pdf-content'
 import { determineEnv } from '../../../../../utils/runtime-environment'
 
 export interface PageLinkCreationState {

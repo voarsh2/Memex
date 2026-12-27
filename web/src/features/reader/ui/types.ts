@@ -1,10 +1,10 @@
-import type { ProcessSharedListKeyResult } from '@worldbrain/memex-common/lib/content-sharing/service/types'
+import type { ProcessSharedListKeyResult } from '@worldbrain/memex-common/ts/content-sharing/service/types'
 import type {
     SharedList,
     SharedListReference,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
-import type { UITaskState } from '@worldbrain/memex-common/lib/main-ui/types'
-import type { User } from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
+import type { User } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import type { UIEvent } from '../../../main-ui/classes/logic'
 import type { UIElementServices } from '../../../services/types'
 import type { StorageModules } from '../../../storage/types'
@@ -14,21 +14,21 @@ import type {
 } from '../../content-conversations/ui/types'
 import type { CollectionDetailsListEntry } from '../../content-sharing/ui/pages/collection-details/types'
 import type { UserReference } from '../../user-management/types'
-import type { GenerateServerID } from '@worldbrain/memex-common/lib/content-sharing/service/types'
-import type { URLNormalizer } from '@worldbrain/memex-common/lib/url-utils/normalize/types'
-import type { AutoPk } from '@worldbrain/memex-common/lib/storage/types'
+import type { GenerateServerID } from '@worldbrain/memex-common/ts/content-sharing/service/types'
+import type { URLNormalizer } from '@worldbrain/memex-common/ts/url-utils/normalize/types'
+import type { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
 import type StorageManager from '@worldbrain/storex'
 import type { ContentSharingQueryParams } from '../../content-sharing/types'
 import type {
     EditableAnnotationsEvent,
     EditableAnnotationsState,
 } from '../../annotations/ui/types'
-import type { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
+import type { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
 import type {
     BlueskyList,
     BlueskyUser,
-} from '@worldbrain/memex-common/lib/bsky/storage/types'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+} from '@worldbrain/memex-common/ts/bsky/storage/types'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 
 export interface ReaderPageViewDependencies {
     services: UIElementServices<
@@ -39,6 +39,7 @@ export interface ReaderPageViewDependencies {
         | 'router'
         | 'overlay'
         | 'userManagement'
+        | 'library'
         | 'youtube'
         | 'memexExtension'
         | 'contentSharing'

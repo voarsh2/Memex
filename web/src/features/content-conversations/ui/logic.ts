@@ -1,18 +1,53 @@
 import { Services } from '../../../services/types'
+import type { ServerLibrary } from '../../../services/server/library'
 import ContentConversationStorage from '../storage'
 import ContentSharingStorage from '../../content-sharing/storage'
 import {
     SharedAnnotationReference,
     SharedListReference,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 
-export * from '@worldbrain/memex-common/lib/content-conversations/ui/logic'
+export * from '@worldbrain/memex-common/ts/content-conversations/ui/logic'
+
+/** Saves new notes to the server, in place of the in-browser storage */
+const serverNotes = (
+    library: ServerLibrary,
+): ContentSharingStorage['createAnnotations'] => async (params) => {
+    const sharedAnnotationReferences: any = {}
+    const sharedAnnotationListEntryReferences: any = {}
+    const spaceId = params.listReferences[0]?.id
+    for (const [pageUrl, annotations] of Object.entries(
+        params.annotationsByPage,
+    )) {
+        for (const annotation of annotations) {
+            const id = await library.addNote(
+                pageUrl,
+                annotation.comment ?? '',
+                spaceId == null ? undefined : `${spaceId}`,
+            )
+            sharedAnnotationReferences[annotation.localId] = {
+                type: 'shared-annotation-reference',
+                id,
+            }
+            sharedAnnotationListEntryReferences[annotation.localId] = [
+                {
+                    type: 'shared-annotation-list-entry-reference',
+                    id: `entry-${id}`,
+                },
+            ]
+        }
+    }
+    return { sharedAnnotationReferences, sharedAnnotationListEntryReferences }
+}
 
 export const setupConversationLogicDeps = ({
     services,
     storage,
 }: {
-    services: Pick<Services, 'auth' | 'contentConversations' | 'contentSharing'>
+    services: Pick<
+        Services,
+        'auth' | 'contentConversations' | 'contentSharing' | 'library'
+    >
     storage: {
         contentSharing: Pick<
             ContentSharingStorage,
@@ -33,9 +68,9 @@ export const setupConversationLogicDeps = ({
     editReply: services.contentConversations.editReply.bind(
         services.contentConversations,
     ),
-    createAnnotations: storage.contentSharing.createAnnotations.bind(
-        storage.contentSharing,
-    ),
+    createAnnotations: services.library
+        ? serverNotes(services.library)
+        : storage.contentSharing.createAnnotations.bind(storage.contentSharing),
     getSharedAnnotationLinkID: storage.contentSharing.getSharedAnnotationLinkID.bind(
         storage.contentSharing,
     ),

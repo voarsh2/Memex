@@ -1,1 +1,1 @@
-export { default } from '@worldbrain/memex-common/lib/common-ui/components/error-box'
+export { default } from '@worldbrain/memex-common/ts/common-ui/components/error-box'

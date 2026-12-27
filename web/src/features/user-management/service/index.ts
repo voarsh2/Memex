@@ -4,8 +4,8 @@ import UserStorage from '../storage/'
 import UserProfileCache from '../utils/user-profile-cache'
 import TypedEventEmitter from 'typed-emitter'
 import { EventEmitter } from 'events'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
-import { BlueskyStorage } from '@worldbrain/memex-common/lib/bsky/storage'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
+import { BlueskyStorage } from '@worldbrain/memex-common/ts/bsky/storage'
 
 interface UserManagementEvents {
     userProfileChange(): void

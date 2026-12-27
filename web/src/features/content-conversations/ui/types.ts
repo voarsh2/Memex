@@ -1,1 +1,1 @@
-export * from '@worldbrain/memex-common/lib/content-conversations/ui/types'
+export * from '@worldbrain/memex-common/ts/content-conversations/ui/types'

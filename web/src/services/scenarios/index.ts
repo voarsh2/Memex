@@ -10,29 +10,16 @@ import {
 import FixtureService from '../fixtures'
 import { GetCallModifications } from '../../utils/call-modifier'
 import { Storage } from '../../storage/types'
-const scenariosContext =
-    typeof __webpack_require__ !== 'undefined'
-        ? require.context('../../scenarios', true, /\.ts$/)
-        : // eslint-disable-next-line
-          require('require-context')(
-              require('path').resolve(__dirname + '/../../scenarios'),
-              true,
-              /\.ts$/,
-          )
+const scenarioFiles = import.meta.glob('../../scenarios/**/*.ts', {
+    eager: true,
+}) as { [path: string]: { SCENARIOS: any } }
 
 export function getDefaultScenarioModules() {
     const scenarios: ScenarioModuleMap = {}
 
-    for (const path of scenariosContext.keys()) {
-        const matches = /([^.]+)\.ts$/.exec(path)
-        if (!matches) {
-            throw new Error(`Scenarios with weird path: ${path}`)
-        }
-        let key = matches[1]
-        if (key.startsWith('/')) {
-            key = key.substr(1)
-        }
-        scenarios[key] = scenariosContext(path).SCENARIOS
+    for (const [path, module] of Object.entries(scenarioFiles)) {
+        const key = path.replace('../../scenarios/', '').replace(/\.ts$/, '')
+        scenarios[key] = module.SCENARIOS
     }
 
     return scenarios

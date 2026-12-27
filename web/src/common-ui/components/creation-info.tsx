@@ -1,7 +1,7 @@
 import React from 'react'
 import CommonCreationInfo, {
     CreationInfoProps,
-} from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+} from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 import { ProfilePopupContainerDependencies } from '../../features/user-management/ui/containers/profile-popup-container/types'
 import ProfilePopupContainer from '../../features/user-management/ui/containers/profile-popup-container'
 

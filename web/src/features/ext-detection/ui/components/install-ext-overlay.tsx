@@ -3,15 +3,15 @@ import styled, { css } from 'styled-components'
 import Overlay from '../../../../main-ui/containers/overlay'
 import { ViewportBreakpoint } from '../../../../main-ui/styles/types'
 import { Services, UIElementServices } from '../../../../services/types'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { detect } from 'detect-browser'
-import { SharedListReference } from '@worldbrain/memex-common/lib/content-sharing/types'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
+import { SharedListReference } from '@worldbrain/memex-common/ts/content-sharing/types'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import { Margin } from 'styled-components-spacing'
-const bannerImage = require('../../../../assets/img/installBanner.svg')
-const sidebarAndHighlights = require('../../../../assets/img/illustrations/sidebarAndHighlights.svg')
-const browsingNotifications = require('../../../../assets/img/illustrations/browsingNotifications.svg')
+const bannerImage = new URL('../../../../assets/img/installBanner.svg', import.meta.url).href
+const sidebarAndHighlights = new URL('../../../../assets/img/illustrations/sidebarAndHighlights.svg', import.meta.url).href
+const browsingNotifications = new URL('../../../../assets/img/illustrations/browsingNotifications.svg', import.meta.url).href
 
 const Content = styled.div<{
     viewportBreakpoint: ViewportBreakpoint
@@ -332,20 +332,20 @@ function getBrowserIcon(): JSX.Element {
 
     /* @ts-ignore */
     if (navigator.brave) {
-        browserIcon = require('../../../../assets/img/braveLogo.svg')
+        browserIcon = new URL('../../../../assets/img/braveLogo.svg', import.meta.url).href
         return browserIcon
     }
 
     switch (browserDetect && browserDetect.name) {
         case 'chrome':
-            browserIcon = require('../../../../assets/img/chromeLogo.svg')
+            browserIcon = new URL('../../../../assets/img/chromeLogo.svg', import.meta.url).href
             return browserIcon
         case 'firefox':
-            browserIcon = require('../../../../assets/img/firefoxLogo.svg')
+            browserIcon = new URL('../../../../assets/img/firefoxLogo.svg', import.meta.url).href
             return browserIcon
         default:
             // TODO: Fallback case? Default is Chrome link
-            browserIcon = require('../../../../assets/img/chromeLogo.svg')
+            browserIcon = new URL('../../../../assets/img/chromeLogo.svg', import.meta.url).href
             return browserIcon
     }
 }

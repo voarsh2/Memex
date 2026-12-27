@@ -1,4 +1,4 @@
-import { highlightDOMRange } from '@worldbrain/memex-common/lib/annotations/highlight-dom-range'
+import { highlightDOMRange } from '@worldbrain/memex-common/ts/annotations/highlight-dom-range'
 
 export interface IframMessageHandlers {
     sendMessageFromIframe(message: string): void

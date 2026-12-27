@@ -1,4 +1,4 @@
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import React from 'react'
 import styled from 'styled-components'
 

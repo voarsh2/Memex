@@ -8,10 +8,10 @@ import type {
     LandingPageEvent,
 } from './types'
 import LoadingIndicator from '../../../common-ui/components/loading-indicator'
-import TextField from '@worldbrain/memex-common/lib/common-ui/components/text-field'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { detect } from 'detect-browser'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 
 interface LandingPageProps extends LandingPageDependencies {}
 
@@ -22,7 +22,7 @@ const Container = styled.div`
     justify-content: center;
     align-items: center;
 `
-const memexLogo = require('../../../assets/img/memex-logo-beta.svg')
+const memexLogo = new URL('../../../assets/img/memex-logo-beta.svg', import.meta.url).href
 
 const BookmarkletCode = `javascript:(function() {
     const baseUrl = 'https://memex.social/new?url=';
@@ -325,7 +325,7 @@ function getBrowserIcon(): string {
 
     /* @ts-ignore */
     if (navigator.brave) {
-        browserIcon = require('../../../assets/img/braveLogo.svg')
+        browserIcon = new URL('../../../assets/img/braveLogo.svg', import.meta.url).href
         return browserIcon
     }
 

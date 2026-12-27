@@ -1,7 +1,7 @@
 import React from 'react'
 import AnnotsInPage, {
     AnnotationsInPageProps as Props,
-} from '@worldbrain/memex-common/lib/content-conversations/ui/components/annotations-in-page'
+} from '@worldbrain/memex-common/ts/content-conversations/ui/components/annotations-in-page'
 
 import ProfilePopupContainer, {
     ProfilePopupProps,

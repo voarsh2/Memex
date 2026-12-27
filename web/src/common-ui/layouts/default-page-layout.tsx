@@ -5,10 +5,10 @@ import { UIElementServices } from '../../services/types'
 import AuthHeader from '../../features/user-management/ui/containers/auth-header'
 import { StorageModules } from '../../storage/types'
 import { Margin } from 'styled-components-spacing'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
-import { PopoutBox } from '@worldbrain/memex-common/lib/common-ui/components/popout-box'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 // import RouteLink from '../components/route-link'
 import UnseenActivityIndicator from '../../features/activity-streams/ui/containers/unseen-activity-indicator'
 import RouteLink from '../components/route-link'
@@ -17,8 +17,8 @@ import RouteLink from '../components/route-link'
 // } from '../../features/lists-sidebar/ui/components/lists-sidebar'
 
 const middleMaxWidth = '800px'
-const logoImage = require('../../assets/img/memex-logo.svg')
-const headerBackground = require('../../assets/img/headerBackground.svg')
+const logoImage = new URL('../../assets/img/memex-logo.svg', import.meta.url).href
+const headerBackground = new URL('../../assets/img/headerBackground.svg', import.meta.url).href
 
 export default function DefaultPageLayout(props: {
     services: UIElementServices<

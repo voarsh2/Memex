@@ -1,18 +1,21 @@
 import type ContentConversationStorage from '../storage'
 import type { AuthService } from '../../../services/auth/types'
-import type { ContentConversationsServiceInterface } from '@worldbrain/memex-common/lib/content-conversations/service/types'
+import type { ContentConversationsServiceInterface } from '@worldbrain/memex-common/ts/content-conversations/service/types'
 import type { Services } from '../../../services/types'
 import type RouterService from '../../../services/router'
 import type { UserReference } from '../../user-management/types'
-import type { ConversationReplyReference } from '@worldbrain/memex-common/lib/content-conversations/types'
-import type { SharedAnnotationReference } from '@worldbrain/memex-common/lib/content-sharing/types'
+import type { ConversationReplyReference } from '@worldbrain/memex-common/ts/content-conversations/types'
+import type { SharedAnnotationReference } from '@worldbrain/memex-common/ts/content-sharing/types'
 
 export default class ContentConversationsService
     implements ContentConversationsServiceInterface {
     constructor(
         private options: {
             auth: AuthService
-            storage: ContentConversationStorage
+            storage: Pick<
+                ContentConversationStorage,
+                'createReply' | 'getReply' | 'editReply' | 'deleteReply'
+            >
             services: Pick<Services, 'activityStreams'> & {
                 router: Pick<RouterService, 'blockLeave'>
             }

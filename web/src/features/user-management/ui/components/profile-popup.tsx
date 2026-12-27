@@ -18,7 +18,7 @@ import { theme } from '../../../../main-ui/styles/theme'
 import { UIElementServices } from '../../../../services/types'
 import Icon from '../../../../common-ui/components/icon'
 import { HoverBox } from '../../../../common-ui/components/hoverbox'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 
 export const PopupContainer = styled.div<{ theme: Theme }>`
     position: absolute;

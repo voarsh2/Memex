@@ -1,21 +1,22 @@
+import type { Services } from '../../../services/types'
 import {
     executeUITask,
     UILogic,
-} from '@worldbrain/memex-common/lib/main-ui/classes/logic'
-import type { HighlightRendererInterface } from '@worldbrain/memex-common/lib/in-page-ui/highlighting/types'
-import type { UploadStorageUtils } from '@worldbrain/memex-common/lib/personal-cloud/backend/translation-layer/storage-utils'
-import type { GetAnnotationListEntriesElement as AnnotationListEntries } from '@worldbrain/memex-common/lib/content-sharing/storage/types'
-import type { PersonalAnnotation } from '@worldbrain/memex-common/lib/web-interface/types/storex-generated/personal-cloud'
+} from '@worldbrain/memex-common/ts/main-ui/classes/logic'
+import type { HighlightRendererInterface } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/types'
+import type { UploadStorageUtils } from '@worldbrain/memex-common/ts/personal-cloud/backend/translation-layer/storage-utils'
+import type { GetAnnotationListEntriesElement as AnnotationListEntries } from '@worldbrain/memex-common/ts/content-sharing/storage/types'
+import type { PersonalAnnotation } from '@worldbrain/memex-common/ts/web-interface/types/storex-generated/personal-cloud'
 import type {
     EditableAnnotationsEvent,
     EditableAnnotationsHandlers,
     EditableAnnotationsState,
 } from './types'
-import type { AutoPk } from '@worldbrain/memex-common/lib/storage/types'
+import type { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
 import type { StorageModules } from '../../../storage/types'
-import sanitizeHTMLhelper from '@worldbrain/memex-common/lib/utils/sanitize-html-helper'
-import { processCommentForImageUpload } from '@worldbrain/memex-common/lib/annotations/processCommentForImageUpload'
-import { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
+import sanitizeHTMLhelper from '@worldbrain/memex-common/ts/utils/sanitize-html-helper'
+import { processCommentForImageUpload } from '@worldbrain/memex-common/ts/annotations/processCommentForImageUpload'
+import { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
 
 export function editableAnnotationsInitialState(): EditableAnnotationsState {
     return {
@@ -34,6 +35,7 @@ export function editableAnnotationsEventHandlers<
     logic: UILogic<EditableAnnotationsState, EditableAnnotationsEvent>,
     dependencies: {
         storage: Pick<StorageModules, 'contentSharing'>
+        services?: Pick<Services, 'library'>
         getHighlightRenderer?: () => HighlightRendererInterface | undefined
         getPersonalCloudStorageUtils: () => UploadStorageUtils | null
         imageSupport: ImageSupportInterface
@@ -107,6 +109,10 @@ export function editableAnnotationsEventHandlers<
                         },
                     })
 
+                    const library = dependencies.services?.library
+                    if (library) {
+                        return library.deleteNote(event.annotationId)
+                    }
                     await dependencies.storage.contentSharing.removeAnnotations(
                         {
                             sharedAnnotationReferences: [annotation.reference],
@@ -131,8 +137,9 @@ export function editableAnnotationsEventHandlers<
                     'Attempted annotation edit for non-existent annotation',
                 )
             }
+            const library = dependencies.services?.library
             const personalCloudStorageUtils = dependencies.getPersonalCloudStorageUtils?.()
-            if (personalCloudStorageUtils == null) {
+            if (!library && personalCloudStorageUtils == null) {
                 throw new Error(
                     'Attempted annotation edit without personal cloud storage utils being setup',
                 )
@@ -144,6 +151,35 @@ export function editableAnnotationsEventHandlers<
                 sanitizedAnnotation = sanitizeHTMLhelper(
                     editState.comment?.trim(),
                 )
+            }
+
+            if (library) {
+                logic.emitMutation({
+                    annotations: {
+                        [event.annotationId]: {
+                            comment: { $set: sanitizedAnnotation },
+                        },
+                    },
+                    annotationEditStates: {
+                        [event.annotationId]: { isEditing: { $set: false } },
+                    },
+                })
+                await executeUITask(
+                    logic,
+                    (loadState) => ({
+                        annotationEditStates: {
+                            [event.annotationId]: {
+                                loadState: { $set: loadState },
+                            },
+                        },
+                    }),
+                    () =>
+                        library.editNote(
+                            event.annotationId,
+                            sanitizedAnnotation ?? '',
+                        ),
+                )
+                return
             }
 
             let annotationCommentWithImagesNoUpload = sanitizedAnnotation

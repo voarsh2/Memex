@@ -1,5 +1,5 @@
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { detect } from 'detect-browser'
 import React from 'react'
 import styled from 'styled-components'
@@ -110,20 +110,20 @@ function getBrowserIcon(): JSX.Element {
 
     /* @ts-ignore */
     if (navigator.brave) {
-        browserIcon = require('../../../../assets/img/braveLogo.svg')
+        browserIcon = new URL('../../../../assets/img/braveLogo.svg', import.meta.url).href
         return browserIcon
     }
 
     switch (browserDetect && browserDetect.name) {
         case 'chrome':
-            browserIcon = require('../../../../assets/img/chromeLogo.svg')
+            browserIcon = new URL('../../../../assets/img/chromeLogo.svg', import.meta.url).href
             return browserIcon
         case 'firefox':
-            browserIcon = require('../../../../assets/img/firefoxLogo.svg')
+            browserIcon = new URL('../../../../assets/img/firefoxLogo.svg', import.meta.url).href
             return browserIcon
         default:
             // TODO: Fallback case? Default is Chrome link
-            browserIcon = require('../../../../assets/img/chromeLogo.svg')
+            browserIcon = new URL('../../../../assets/img/chromeLogo.svg', import.meta.url).href
             return browserIcon
     }
 }

@@ -2,8 +2,8 @@ import {
     SharedListEntrySearchRequest,
     SharedListEntrySearchResponse,
     SHARED_LIST_ENTRY_SEARCH_ROUTE,
-} from '@worldbrain/memex-common/lib/content-sharing/search'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
+} from '@worldbrain/memex-common/ts/content-sharing/search'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import { determineEnv } from '../utils/runtime-environment'
 
 export class FullTextSearchService {

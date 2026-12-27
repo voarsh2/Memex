@@ -1,5 +1,5 @@
-import { UserReference } from '@worldbrain/memex-common/lib/web-interface/types/users'
-import { UnseenActivityTracker } from '@worldbrain/memex-common/lib/activity-streams/utils'
+import { UserReference } from '@worldbrain/memex-common/ts/web-interface/types/users'
+import { UnseenActivityTracker } from '@worldbrain/memex-common/ts/activity-streams/utils'
 import {
     UILogic,
     UIEventHandler,

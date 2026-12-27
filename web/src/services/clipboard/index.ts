@@ -1,4 +1,4 @@
-import type { ClipboardServiceInterface } from '@worldbrain/memex-common/lib/services/clipboard/types'
+import type { ClipboardServiceInterface } from '@worldbrain/memex-common/ts/services/clipboard/types'
 import type { ClipboardServiceDependencies as Dependencies } from './types'
 
 export default class ClipboardService implements ClipboardServiceInterface {

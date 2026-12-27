@@ -7,7 +7,7 @@ import {
     unpackMessage,
     validGeneratedLoginToken,
     validMessage,
-} from '@worldbrain/memex-common/lib/authentication/auth-sync'
+} from '@worldbrain/memex-common/ts/authentication/auth-sync'
 import { AnalyticsService } from '../analytics'
 import { determineEnv } from '../../utils/runtime-environment'
 
@@ -156,15 +156,20 @@ export function sendMessageToExtension(
     })
 }
 
-async function sendTokenToExtHandler(
-    authService: FirebaseAuthService,
+/** What sharing a sign-in with the extension asks of this app */
+export interface SyncedAuth {
+    generateLoginToken(): Promise<{ token: string }>
+    loginWithToken(token: string): Promise<unknown>
+    isLoggedIn(): boolean | Promise<boolean>
+}
+
+export async function sendTokenToExtHandler(
+    authService: SyncedAuth,
     extensionID: string,
+    send = sendMessageToExtension,
 ) {
     try {
-        const loginRequest = await sendMessageToExtension(
-            ExtMessage.LOGGED_IN,
-            extensionID,
-        )
+        const loginRequest = await send(ExtMessage.LOGGED_IN, extensionID)
         if (
             !loginRequest ||
             loginRequest.message !== ExtMessage.TOKEN_REQUEST
@@ -175,7 +180,7 @@ async function sendTokenToExtHandler(
         if (!validGeneratedLoginToken(loginToken)) {
             return
         }
-        await sendMessageToExtension(ExtMessage.TOKEN, extensionID, loginToken)
+        await send(ExtMessage.TOKEN, extensionID, loginToken)
         return true
     } catch (error) {
         return false
@@ -183,14 +188,12 @@ async function sendTokenToExtHandler(
     }
 }
 
-async function loginWithExtTokenHandler(
-    authService: FirebaseAuthService,
+export async function loginWithExtTokenHandler(
+    authService: SyncedAuth,
     extensionID: string,
+    send = sendMessageToExtension,
 ) {
-    const tokenFromExtension = await sendMessageToExtension(
-        ExtMessage.TOKEN_REQUEST,
-        extensionID,
-    )
+    const tokenFromExtension = await send(ExtMessage.TOKEN_REQUEST, extensionID)
     if (
         !tokenFromExtension ||
         tokenFromExtension.message !== ExtMessage.TOKEN ||

@@ -1,2 +1,2 @@
-import Markdown from '@worldbrain/memex-common/lib/common-ui/components/markdown'
+import Markdown from '@worldbrain/memex-common/ts/common-ui/components/markdown'
 export default Markdown

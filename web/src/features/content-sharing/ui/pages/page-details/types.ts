@@ -3,7 +3,7 @@ import {
     SharedAnnotation,
     SharedPageInfoReference,
     SharedPageInfo,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
 import UserStorage from '../../../../user-management/storage'
 import { UIEvent, UISignal } from '../../../../../main-ui/classes/logic'
 import { UIElementServices } from '../../../../../services/types'
@@ -16,7 +16,7 @@ import { UITaskState } from '../../../../../main-ui/types'
 import {
     User,
     UserReference,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 import { StorageModules } from '../../../../../storage/types'
 import {
     ListsSidebarState,
@@ -26,8 +26,8 @@ import type {
     ExtDetectionState,
     ExtDetectionEvent,
 } from '../../../../ext-detection/ui/logic'
-import { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+import { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 
 export interface PageDetailsDependencies {
     services: UIElementServices<

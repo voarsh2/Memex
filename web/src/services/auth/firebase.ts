@@ -1,4 +1,4 @@
-import { User } from '@worldbrain/memex-common/lib/web-interface/types/users'
+import { User } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import 'firebase/compat/auth'
 import firebase from 'firebase/compat/app'
 import { Storage } from '../../storage/types'

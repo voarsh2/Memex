@@ -1,9 +1,9 @@
 import update from 'immutability-helper'
 import pick from 'lodash/pick'
 import { StorageRegistry } from '@worldbrain/storex'
-import type * as dataGenerationTypes from '@worldbrain/storex-data-tools/lib/data-generation'
+import * as dataGeneration from '@worldbrain/storex-data-tools/lib/data-generation'
 import { MultiObjectTemplate } from '@worldbrain/storex-data-tools/lib/data-generation/types'
-import normalizeUrl from '@worldbrain/memex-url-utils/lib/normalize'
+import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 
 export type GenerateTestDataOptions = Omit<
     MultiObjectTemplate,
@@ -15,7 +15,6 @@ export function generateTestData(
     options: GenerateTestDataOptions,
 ) {
     if (process.env.NODE_ENV === 'development') {
-        const dataGeneration: typeof dataGenerationTypes = require('@worldbrain/storex-data-tools/lib/data-generation')
         const { generateSchemaTemplate, generateObjects } = dataGeneration
 
         const schemaTemplate = generateSchemaTemplate(registry.collections, {

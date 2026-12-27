@@ -1,36 +1,37 @@
 import React from 'react'
-import ReactDOM from 'react-dom'
+import { isSharedListId } from '../../../services/server/library'
+import { createRoot } from 'react-dom/client'
 import html2canvas from 'html2canvas'
 import { ThemeProvider, StyleSheetManager } from 'styled-components'
 import createResolvable from '@josephg/resolvable'
-import Tooltip from '@worldbrain/memex-common/lib/in-page-ui/tooltip/container'
-import { conditionallyTriggerTooltip } from '@worldbrain/memex-common/lib/in-page-ui/tooltip/utils'
+import Tooltip from '@worldbrain/memex-common/ts/in-page-ui/tooltip/container'
+import { conditionallyTriggerTooltip } from '@worldbrain/memex-common/ts/in-page-ui/tooltip/utils'
 import {
     TOOLTIP_HOST_ID,
     TOOLTIP_CONTAINER_ID,
-} from '@worldbrain/memex-common/lib/in-page-ui/tooltip/constants'
+} from '@worldbrain/memex-common/ts/in-page-ui/tooltip/constants'
 import { theme } from '../../../../src/main-ui/styles/theme'
 import {
     GetAnnotationsResult,
     SharedCollectionType,
-} from '@worldbrain/memex-common/lib/content-sharing/storage/types'
-import type { GetAnnotationListEntriesElement } from '@worldbrain/memex-common/lib/content-sharing/storage/types'
+} from '@worldbrain/memex-common/ts/content-sharing/storage/types'
+import type { GetAnnotationListEntriesElement } from '@worldbrain/memex-common/ts/content-sharing/storage/types'
 import {
     SharedAnnotation,
     SharedAnnotationReference,
     SharedListReference,
     SharedListRoleID,
-} from '@worldbrain/memex-common/lib/content-sharing/types'
-import { makeStorageReference } from '@worldbrain/memex-common/lib/storage/references'
-import { BSKY_LIST_OWNER_USER } from '@worldbrain/memex-common/lib/bsky/storage/constants'
+} from '@worldbrain/memex-common/ts/content-sharing/types'
+import { makeStorageReference } from '@worldbrain/memex-common/ts/storage/references'
+import { BSKY_LIST_OWNER_USER } from '@worldbrain/memex-common/ts/bsky/storage/constants'
 import type {
     User,
     UserReference,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 import {
     HighlightRenderer,
     Dependencies as HighlightRendererDeps,
-} from '@worldbrain/memex-common/lib/in-page-ui/highlighting/renderer'
+} from '@worldbrain/memex-common/ts/in-page-ui/highlighting/renderer'
 import mapValues from 'lodash/mapValues'
 import flatten from 'lodash/flatten'
 import {
@@ -38,7 +39,7 @@ import {
     UIEventHandler,
     executeUITask,
 } from '../../../main-ui/classes/logic'
-import type { UIMutation } from '@worldbrain/memex-common/lib/main-ui/classes/logic'
+import type { UIMutation } from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 import {
     annotationConversationEventHandlers,
     annotationConversationInitialState,
@@ -61,43 +62,43 @@ import type {
     AnnotationClickHandler,
     RenderableAnnotation,
     SaveAndRenderHighlightDeps,
-} from '@worldbrain/memex-common/lib/in-page-ui/highlighting/types'
+} from '@worldbrain/memex-common/ts/in-page-ui/highlighting/types'
 import {
     getAnnotationVideoLink,
     getVideoLinkInfo,
-} from '@worldbrain/memex-common/lib/editor/utils'
+} from '@worldbrain/memex-common/ts/editor/utils'
 import type {
     IconKeys,
     MemexTheme,
-} from '@worldbrain/memex-common/lib/common-ui/styles/types'
-import type { UploadStorageUtils } from '@worldbrain/memex-common/lib/personal-cloud/backend/translation-layer/storage-utils'
-import { createPersonalCloudStorageUtils } from '@worldbrain/memex-common/lib/content-sharing/storage/utils'
+} from '@worldbrain/memex-common/ts/common-ui/styles/types'
+import type { UploadStorageUtils } from '@worldbrain/memex-common/ts/personal-cloud/backend/translation-layer/storage-utils'
+import { createPersonalCloudStorageUtils } from '@worldbrain/memex-common/ts/content-sharing/storage/utils'
 import { userChanges } from '../../../services/auth/utils'
 import type { AutoPk } from '../../../types'
-import { doesMemexExtDetectionElExist } from '@worldbrain/memex-common/lib/common-ui/utils/content-script'
-import { doesUrlPointToPdf } from '@worldbrain/memex-common/lib/page-indexing/utils'
+import { doesMemexExtDetectionElExist } from '@worldbrain/memex-common/ts/common-ui/utils/content-script'
+import { doesUrlPointToPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import { determineEnv } from '../../../utils/runtime-environment'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
-import { getListShareUrl } from '@worldbrain/memex-common/lib/content-sharing/utils'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import { getListShareUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import {
     AnnotationsSorter,
     sortByCreatedTime,
     sortByPagePosition,
-} from '@worldbrain/memex-common/lib/annotations/sorting'
+} from '@worldbrain/memex-common/ts/annotations/sorting'
 import {
     editableAnnotationsEventHandlers,
     editableAnnotationsInitialState,
 } from '../../annotations/ui/logic'
-import type { UITaskState } from '@worldbrain/memex-common/lib/main-ui/types'
+import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 import { sleepPromise } from '../../../utils/promises'
 import { LoggedOutAccessBox } from '../../content-sharing/ui/pages/collection-details/space-access-box'
-import sanitizeHTMLhelper from '@worldbrain/memex-common/lib/utils/sanitize-html-helper'
-import { processCommentForImageUpload } from '@worldbrain/memex-common/lib/annotations/processCommentForImageUpload'
-import { promptPdfScreenshot } from '@worldbrain/memex-common/lib/pdf/screenshots/selection'
-import type { PdfScreenshotAnchor } from '@worldbrain/memex-common/lib/annotations/types'
-import type { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
-import { PseudoSelection } from '@worldbrain/memex-common/lib/in-page-ui/types'
-import { CreationInfoProps } from '@worldbrain/memex-common/lib/common-ui/components/creation-info'
+import sanitizeHTMLhelper from '@worldbrain/memex-common/ts/utils/sanitize-html-helper'
+import { processCommentForImageUpload } from '@worldbrain/memex-common/ts/annotations/processCommentForImageUpload'
+import { promptPdfScreenshot } from '@worldbrain/memex-common/ts/pdf/screenshots/selection'
+import type { PdfScreenshotAnchor } from '@worldbrain/memex-common/ts/annotations/types'
+import type { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
+import { PseudoSelection } from '@worldbrain/memex-common/ts/in-page-ui/types'
+import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 
 type EventHandler<EventName extends keyof ReaderPageViewEvent> = UIEventHandler<
     ReaderPageViewState,
@@ -106,14 +107,13 @@ type EventHandler<EventName extends keyof ReaderPageViewEvent> = UIEventHandler<
 >
 
 // TODO: Switch to the upstream version once merged in and updated
-const emitAndApplyMutation = <S,>(logic: UILogic<S, any>) => (
-    previousState: S,
-    mutation: UIMutation<S>,
-): S => {
-    const nextState = logic.withMutation(previousState, mutation)
-    logic.emitMutation(mutation)
-    return nextState
-}
+const emitAndApplyMutation =
+    <S,>(logic: UILogic<S, any>) =>
+    (previousState: S, mutation: UIMutation<S>): S => {
+        const nextState = logic.withMutation(previousState, mutation)
+        logic.emitMutation(mutation)
+        return nextState
+    }
 
 export class ReaderPageViewLogic extends UILogic<
     ReaderPageViewState,
@@ -169,9 +169,10 @@ export class ReaderPageViewLogic extends UILogic<
                     ...this.dependencies,
                     ...setupConversationLogicDeps(this.dependencies),
                     selectAnnotationData: (state, reference) => {
-                        const annotationId = this.dependencies.storage.contentSharing.getSharedAnnotationLinkID(
-                            reference,
-                        )
+                        const annotationId =
+                            this.dependencies.storage.contentSharing.getSharedAnnotationLinkID(
+                                reference,
+                            )
                         const annotation: GetAnnotationsResult[string] =
                             state.annotations[annotationId]
                         if (!annotation) {
@@ -348,13 +349,14 @@ export class ReaderPageViewLogic extends UILogic<
             this,
             'listLoadState',
             async () => {
-                const response = await services.contentSharing.backend.loadCollectionDetails(
-                    {
-                        listId: this.dependencies.listID,
-                        entryId: this.dependencies.entryID,
-                        keyString: keyString ?? undefined,
-                    },
-                )
+                const response =
+                    await services.contentSharing.backend.loadCollectionDetails(
+                        {
+                            listId: this.dependencies.listID,
+                            entryId: this.dependencies.entryID,
+                            keyString: keyString ?? undefined,
+                        },
+                    )
                 if (response.status !== 'success') {
                     if (response.status === 'permission-denied') {
                         await this.loadUsers(
@@ -460,9 +462,8 @@ export class ReaderPageViewLogic extends UILogic<
                     !shouldNotOpenLink
                 ) {
                     const sharedListId = listReference.id as string
-                    const isCollaborationLink = !!services.router.getQueryParam(
-                        'key',
-                    )
+                    const isCollaborationLink =
+                        !!services.router.getQueryParam('key')
 
                     if (/Firefox/i.test(userAgent)) {
                         // Create a new DOM element, let's assume it's a `div`
@@ -508,7 +509,8 @@ export class ReaderPageViewLogic extends UILogic<
                     services.router.delQueryParam('noAutoOpen')
                 }
 
-                let overLayModalStateValue: ReaderPageViewState['overlayModalState'] = null
+                let overLayModalStateValue: ReaderPageViewState['overlayModalState'] =
+                    null
 
                 if (services.router.getQueryParam('key') && !isOwnLink) {
                     overLayModalStateValue = 'invitedForCollaboration'
@@ -546,7 +548,8 @@ export class ReaderPageViewLogic extends UILogic<
                             entry: listEntry,
                             title: data.retrievedList.sharedList.title,
                             url: getListShareUrl({
-                                remoteListId: data.retrievedList.sharedList.reference.id.toString(),
+                                remoteListId:
+                                    data.retrievedList.sharedList.reference.id.toString(),
                             }),
                         },
                     },
@@ -639,20 +642,20 @@ export class ReaderPageViewLogic extends UILogic<
                                     )
                                 }
                             }
-                            const initEntriesSorter = (
-                                sortFn: AnnotationsSorter,
-                            ) => (
-                                a: GetAnnotationListEntriesElement,
-                                b: GetAnnotationListEntriesElement,
-                            ) =>
-                                sortFn(
-                                    annotationsByEntryLookup.get(
-                                        a.reference.id,
-                                    )!,
-                                    annotationsByEntryLookup.get(
-                                        b.reference.id,
-                                    )!,
-                                )
+                            const initEntriesSorter =
+                                (sortFn: AnnotationsSorter) =>
+                                (
+                                    a: GetAnnotationListEntriesElement,
+                                    b: GetAnnotationListEntriesElement,
+                                ) =>
+                                    sortFn(
+                                        annotationsByEntryLookup.get(
+                                            a.reference.id,
+                                        )!,
+                                        annotationsByEntryLookup.get(
+                                            b.reference.id,
+                                        )!,
+                                    )
 
                             return {
                                 $set: entries
@@ -691,20 +694,19 @@ export class ReaderPageViewLogic extends UILogic<
                     },
                 })
 
-                this.conversationThreadPromises[
-                    normalizedPageUrl
-                ] = detectAnnotationConversationThreads(this as any, {
-                    getThreadsForAnnotations: (...args) =>
-                        this.dependencies.storage.contentConversations.getThreadsForAnnotations(
-                            ...args,
-                        ),
-                    annotationReferences,
-                    sharedListReference: {
-                        type: 'shared-list-reference',
-                        id: this.dependencies.listID,
-                    },
-                    imageSupport: this.dependencies.imageSupport,
-                }).catch(console.error)
+                this.conversationThreadPromises[normalizedPageUrl] =
+                    detectAnnotationConversationThreads(this as any, {
+                        getThreadsForAnnotations: (...args) =>
+                            this.dependencies.storage.contentConversations.getThreadsForAnnotations(
+                                ...args,
+                            ),
+                        annotationReferences,
+                        sharedListReference: {
+                            type: 'shared-list-reference',
+                            id: this.dependencies.listID,
+                        },
+                        imageSupport: this.dependencies.imageSupport,
+                    }).catch(console.error)
 
                 intializeNewPageReplies(this as any, {
                     normalizedPageUrls: [...normalizedPageUrl].filter(
@@ -750,7 +752,8 @@ export class ReaderPageViewLogic extends UILogic<
     }
 
     private async listenToUserChanges() {
-        const userReference = this.dependencies.services.auth.getCurrentUserReference()
+        const userReference =
+            this.dependencies.services.auth.getCurrentUserReference()
 
         if (!userReference) {
             for await (const user of userChanges(
@@ -802,12 +805,11 @@ export class ReaderPageViewLogic extends UILogic<
                     return
                 }
 
-                this.personalCloudStorageUtils = await createPersonalCloudStorageUtils(
-                    {
+                this.personalCloudStorageUtils =
+                    await createPersonalCloudStorageUtils({
                         userId: userReference.id,
                         storageManager: this.dependencies.storageManager,
-                    },
-                )
+                    })
 
                 if (isBluesky) {
                     nextState = this.emitAndApplyMutation(nextState, {
@@ -842,11 +844,10 @@ export class ReaderPageViewLogic extends UILogic<
                                     return
                                 }
 
-                                const {
-                                    result,
-                                } = await listKeys.processCurrentKey({
-                                    type: SharedCollectionType.PageLink,
-                                })
+                                const { result } =
+                                    await listKeys.processCurrentKey({
+                                        type: SharedCollectionType.PageLink,
+                                    })
                                 this.emitMutation({
                                     joinListResult: { $set: result },
                                 })
@@ -891,6 +892,7 @@ export class ReaderPageViewLogic extends UILogic<
         const isPdf =
             doesUrlPointToPdf(state.sourceUrl!) ||
             this.dependencies.pdfBlob != null
+        const { library } = this.dependencies.services
 
         let pdfJsViewer
         await executeUITask<ReaderPageViewState>(
@@ -899,6 +901,84 @@ export class ReaderPageViewLogic extends UILogic<
             async () => {
                 if (isPdf) {
                     this.iframe = utils.createIframeForPDFViewer()
+                } else if (library) {
+                    // The live page by way of one's own server, else a saved copy
+                    const wantsSaved =
+                        new URL(window.location.href).searchParams.get(
+                            utils.SAVED_COPY_PARAM,
+                        ) === 'saved'
+                    const live = wantsSaved
+                        ? null
+                        : await library.livePage(state.sourceUrl!)
+                    const listId = this.dependencies.listID
+                    const shared = isSharedListId(listId)
+                    const own = live
+                        ? null
+                        : await library.pageSnapshot(state.sourceUrl!)
+                    // Another's copy, where its owner lets this link show it
+                    const theirs =
+                        !live && !own && shared
+                            ? await library.sharedCopy(listId, state.sourceUrl!)
+                            : null
+                    const archive =
+                        own ??
+                        (theirs && 'archive' in theirs ? theirs.archive : null)
+                    const shown = shared
+                        ? await library.showsCopies(listId)
+                        : null
+                    const sharing =
+                        shown == null
+                            ? undefined
+                            : {
+                                  shown,
+                                  toggle: () =>
+                                      library.setShowsCopies(listId, !shown),
+                              }
+                    if (live) {
+                        this.iframe = utils.showLivePage(
+                            live,
+                            (await library.hasPageSnapshot(state.sourceUrl!)) ||
+                                (shared &&
+                                    (await library.hasSharedCopy(
+                                        listId,
+                                        state.sourceUrl!,
+                                    ))),
+                        )
+                    } else if (archive) {
+                        this.iframe = utils.showPageSnapshot(
+                            archive,
+                            containerEl,
+                            sharing,
+                        )
+                        // Its frame is on the page already
+                        return
+                    } else {
+                        const saved = await library.pageCopy(state.sourceUrl!)
+                        const copy =
+                            saved ??
+                            (theirs && 'html' in theirs ? theirs.html : null)
+                        this.iframe = utils.createReaderIframe()
+                        // Never "allow-scripts": the page must not reach this app
+                        this.iframe.setAttribute(
+                            'sandbox',
+                            'allow-same-origin allow-popups',
+                        )
+                        utils.openSavedHtmlLinks(
+                            this.iframe,
+                            state.sourceUrl!,
+                            saved ? sharing : undefined,
+                        )
+                        this.iframe.srcdoc = copy
+                            ? utils.readerNotice(
+                                  'Saved text of this page, without its styling: no full copy of it has been taken. “Open Original” shows the live page.',
+                                  utils.copySharingLink(
+                                      saved ? sharing : undefined,
+                                  ),
+                              ) + copy
+                            : utils.readerNotice(
+                                  'This site could not be fetched from the server, and its saved copy has not been shared. “Open Original” shows the live page.',
+                              )
+                    }
                 } else {
                     const url = state.sourceUrl
                     this.iframe = utils.createReaderIframe()
@@ -907,10 +987,11 @@ export class ReaderPageViewLogic extends UILogic<
                     const scope = '/'
 
                     // also add inject of custom.js as a script into each replayed page
-                    const swRegistration = await navigator.serviceWorker.register(
-                        '/webrecorder-sw.js?injectScripts=/webrecorder-custom.js',
-                        { scope },
-                    )
+                    const swRegistration =
+                        await navigator.serviceWorker.register(
+                            '/webrecorder-sw.js?injectScripts=/webrecorder-custom.js',
+                            { scope },
+                        )
 
                     const proxyPrefix =
                         'https://wabac-cors-proxy.memex.workers.dev/proxy/'
@@ -1057,7 +1138,14 @@ export class ReaderPageViewLogic extends UILogic<
         const isBluesky = state?.listData?.list?.platform === 'bsky'
 
         const keyString = router.getQueryParam('key')
-        if (state.permissions != null || keyString != null || isBluesky) {
+        // With one's own server, notes can go in one's own spaces and any
+        // shared list one owns or has joined
+        const canAnnotate = library
+            ? !!state.currentUserReference &&
+              (!isSharedListId(this.dependencies.listID) ||
+                  !!(await library.spaceForSharedList(this.dependencies.listID)))
+            : state.permissions != null || keyString != null || isBluesky
+        if (canAnnotate) {
             this.setupIframeTooltip(this.iframe, state)
         }
         this.emitMutation({
@@ -1095,7 +1183,8 @@ export class ReaderPageViewLogic extends UILogic<
             // Let data URLs be - they don't need origin prefixing
 
             try {
-                if (value.startsWith('data:')) {
+                // Already a whole address
+                if (value.startsWith('data:') || value.startsWith('http')) {
                     continue
                 }
                 fixedTheme.icons[key as keyof MemexTheme['icons']] =
@@ -1105,7 +1194,7 @@ export class ReaderPageViewLogic extends UILogic<
             }
         }
 
-        ReactDOM.render(
+        createRoot(reactContainer).render(
             <StyleSheetManager target={shadowRoot as any}>
                 <ThemeProvider theme={fixedTheme}>
                     <Tooltip
@@ -1158,8 +1247,8 @@ export class ReaderPageViewLogic extends UILogic<
                                         openInEditMode: true,
                                         screenShotAnchor: undefined,
                                         screenShotImage: undefined,
-                                        imageSupport: this.dependencies
-                                            .imageSupport,
+                                        imageSupport:
+                                            this.dependencies.imageSupport,
                                         state,
                                     }),
                                 )
@@ -1182,7 +1271,6 @@ export class ReaderPageViewLogic extends UILogic<
                     />
                 </ThemeProvider>
             </StyleSheetManager>,
-            reactContainer,
         )
 
         const showTooltipListener = async (event: MouseEvent | TouchEvent) => {
@@ -1230,57 +1318,62 @@ export class ReaderPageViewLogic extends UILogic<
             return
         }
 
-        await executeUITask(this, 'highlightCreateState', async () => {
-            let pdfViewer
+            await executeUITask(this, 'highlightCreateState', async () => {
+                let pdfViewer
 
-            const isIframe = iframe!.contentWindow
+                const isIframe = iframe!.contentWindow
 
-            if (isIframe) {
-                pdfViewer = (isIframe as any)['PDFViewerApplication']?.pdfViewer
-            }
-
-            let result
-            if (pdfViewer && drawRectangle) {
-                const screenshotGrabResult = await promptPdfScreenshot(
-                    iframe!.contentDocument,
-                    iframe!.contentWindow,
-                    {
-                        htmlElToCanvasEl: (el) => html2canvas(el),
-                    },
-                )
-                if (
-                    screenshotGrabResult == null ||
-                    screenshotGrabResult.anchor == null
-                ) {
-                    return
-                } else {
-                    result = await this.highlightRenderer.saveAndRenderHighlight(
-                        this.getRenderHighlightParams({
-                            selection: null,
-                            shouldShare,
-                            openInEditMode: false,
-                            screenShotAnchor: screenshotGrabResult.anchor,
-                            screenShotImage: screenshotGrabResult.screenshot,
-                            imageSupport: this.dependencies.imageSupport,
-                            state,
-                        }),
-                    )
+                if (isIframe) {
+                    pdfViewer = (isIframe as any)['PDFViewerApplication']
+                        ?.pdfViewer
                 }
-            }
-            result = await this.highlightRenderer.saveAndRenderHighlight(
-                this.getRenderHighlightParams({
-                    selection,
-                    shouldShare,
-                    openInEditMode: false,
-                    screenShotAnchor: undefined,
-                    screenShotImage: undefined,
-                    imageSupport: this.dependencies.imageSupport,
-                    state,
-                }),
-            )
-            await result.createPromise
-        })
-    }
+
+                let result
+                if (pdfViewer && drawRectangle) {
+                    const screenshotGrabResult = await promptPdfScreenshot(
+                        iframe!.contentDocument,
+                        iframe!.contentWindow,
+                        {
+                            htmlElToCanvasEl: (el) => html2canvas(el),
+                        },
+                    )
+                    if (
+                        screenshotGrabResult == null ||
+                        screenshotGrabResult.anchor == null
+                    ) {
+                        return
+                    } else {
+                        result =
+                            await this.highlightRenderer.saveAndRenderHighlight(
+                                this.getRenderHighlightParams({
+                                    selection: null,
+                                    shouldShare,
+                                    openInEditMode: false,
+                                    screenShotAnchor:
+                                        screenshotGrabResult.anchor,
+                                    screenShotImage:
+                                        screenshotGrabResult.screenshot,
+                                    imageSupport:
+                                        this.dependencies.imageSupport,
+                                    state,
+                                }),
+                            )
+                    }
+                }
+                result = await this.highlightRenderer.saveAndRenderHighlight(
+                    this.getRenderHighlightParams({
+                        selection,
+                        shouldShare,
+                        openInEditMode: false,
+                        screenShotAnchor: undefined,
+                        screenShotImage: undefined,
+                        imageSupport: this.dependencies.imageSupport,
+                        state,
+                    }),
+                )
+                await result.createPromise
+            })
+        }
 
     private getRenderHighlightParams = (args: {
         selection?: PseudoSelection | null
@@ -1322,194 +1415,195 @@ export class ReaderPageViewLogic extends UILogic<
         })
     }
 
-    private scheduleAnnotationCreation: HighlightRendererDeps['scheduleAnnotationCreation'] = async (
-        annotationData,
-        openInEditMode,
-    ) => {
-        const {
-            services,
-            storage,
-            generateServerId,
-            normalizeUrl,
-        } = this.dependencies
-        const normalizedPageUrl = normalizeUrl(annotationData.fullPageUrl)
-        const creator = services.auth.getCurrentUserReference()
-        if (!creator) {
-            throw new Error('No user logged in')
-        }
-        const annotationId = generateServerId('sharedAnnotation')
-        const annotationRef: SharedAnnotationReference = {
-            type: 'shared-annotation-reference',
-            id: annotationId,
-        }
-        const listRef: SharedListReference = {
-            type: 'shared-list-reference',
-            id: this.dependencies.listID,
-        }
+    private scheduleAnnotationCreation: HighlightRendererDeps['scheduleAnnotationCreation'] =
+        async (annotationData, openInEditMode) => {
+            const { services, storage, generateServerId, normalizeUrl } =
+                this.dependencies
+            const normalizedPageUrl = normalizeUrl(annotationData.fullPageUrl)
+            const creator = services.auth.getCurrentUserReference()
+            if (!creator) {
+                throw new Error('No user logged in')
+            }
+            const annotationId = generateServerId('sharedAnnotation')
+            const annotationRef: SharedAnnotationReference = {
+                type: 'shared-annotation-reference',
+                id: annotationId,
+            }
+            const listRef: SharedListReference = {
+                type: 'shared-list-reference',
+                id: this.dependencies.listID,
+            }
 
-        let sanitizedAnnotation
+            let sanitizedAnnotation
 
-        if (annotationData.comment && annotationData.comment.length > 0) {
-            sanitizedAnnotation = sanitizeHTMLhelper(
-                annotationData.comment?.trim(),
-            )
-        }
+            if (annotationData.comment && annotationData.comment.length > 0) {
+                sanitizedAnnotation = sanitizeHTMLhelper(
+                    annotationData.comment?.trim(),
+                )
+            }
 
-        let annotationCommentWithImages = sanitizedAnnotation
-        if (sanitizedAnnotation) {
-            annotationCommentWithImages = await processCommentForImageUpload(
-                sanitizedAnnotation,
-                normalizedPageUrl,
-                annotationId,
-                this.dependencies.imageSupport,
-                false,
-            )
-        }
-
-        if (openInEditMode) {
-            this.emitMutation({
-                showSidebar: { $set: true },
-            })
-        }
-
-        // Update UI state (TODO: Why are the types messed up enough that I need to `as any` here?)
-        this.emitMutation({
-            annotationEditStates: {
-                [annotationId]: {
-                    $set: {
-                        isEditing: !!openInEditMode,
-                        comment: sanitizedAnnotation ?? '',
-                        loadState: 'pristine',
-                    },
-                },
-            } as any,
-            annotationHoverStates: {
-                [annotationId]: {
-                    $set: {
-                        isHovering: false,
-                    },
-                },
-            },
-            annotationDeleteStates: {
-                [annotationId]: {
-                    $set: {
-                        isDeleting: false,
-                        deleteState: 'pristine' as UITaskState,
-                    },
-                },
-            },
-            annotations: {
-                [annotationId]: {
-                    $set: {
-                        creator,
+            let annotationCommentWithImages = sanitizedAnnotation
+            if (sanitizedAnnotation) {
+                annotationCommentWithImages =
+                    await processCommentForImageUpload(
+                        sanitizedAnnotation,
                         normalizedPageUrl,
-                        linkId: annotationId,
-                        reference: annotationRef,
-                        body: annotationData.body,
-                        comment: annotationData.comment ?? undefined,
-                        updatedWhen: annotationData.createdWhen,
-                        createdWhen: annotationData.createdWhen,
-                        uploadedWhen: annotationData.createdWhen,
-                        selector: JSON.stringify(annotationData.selector),
+                        annotationId,
+                        this.dependencies.imageSupport,
+                        false,
+                    )
+            }
+
+            if (openInEditMode) {
+                this.emitMutation({
+                    showSidebar: { $set: true },
+                })
+            }
+
+            // Update UI state (TODO: Why are the types messed up enough that I need to `as any` here?)
+            this.emitMutation({
+                annotationEditStates: {
+                    [annotationId]: {
+                        $set: {
+                            isEditing: !!openInEditMode,
+                            comment: sanitizedAnnotation ?? '',
+                            loadState: 'pristine',
+                        },
+                    },
+                } as any,
+                annotationHoverStates: {
+                    [annotationId]: {
+                        $set: {
+                            isHovering: false,
+                        },
                     },
                 },
-            } as any,
-            annotationEntryData: {
-                [normalizedPageUrl]: {
-                    $apply: (
-                        previousState?: GetAnnotationListEntriesElement[],
-                    ) => [
-                        {
+                annotationDeleteStates: {
+                    [annotationId]: {
+                        $set: {
+                            isDeleting: false,
+                            deleteState: 'pristine' as UITaskState,
+                        },
+                    },
+                },
+                annotations: {
+                    [annotationId]: {
+                        $set: {
                             creator,
                             normalizedPageUrl,
-                            sharedList: listRef,
-                            sharedAnnotation: annotationRef,
+                            linkId: annotationId,
+                            reference: annotationRef,
+                            body: annotationData.body,
+                            comment: annotationData.comment ?? undefined,
                             updatedWhen: annotationData.createdWhen,
                             createdWhen: annotationData.createdWhen,
                             uploadedWhen: annotationData.createdWhen,
-                            reference: {
-                                type: 'shared-annotation-list-entry-reference',
-                                id: annotationId, // This will get overwritten with the actual list entry ID once write is done
-                            },
-                        },
-                        ...(previousState ?? []),
-                    ],
-                },
-            } as any,
-            conversations: {
-                [annotationId]: {
-                    $set: {
-                        ...getInitialAnnotationConversationState(),
-                        hasThreadLoadLoadState: 'success',
-                    },
-                },
-            } as any,
-        })
-
-        // Schedule DB entry creation
-        const createPromise = storage.contentSharing
-            .createAnnotations({
-                creator,
-                annotationsByPage: {
-                    [normalizedPageUrl]: [
-                        {
-                            id: annotationId,
-                            body: annotationData.body,
-                            comment: annotationCommentWithImages ?? undefined,
                             selector: JSON.stringify(annotationData.selector),
-                            createdWhen: annotationData.createdWhen,
-                            localId: annotationId.toString(),
                         },
-                    ],
-                },
-                listReferences: [
-                    {
-                        type: 'shared-list-reference',
-                        id: this.dependencies.listID,
                     },
-                ],
-            })
-            .then(({ sharedAnnotationListEntryReferences }) => {
-                const ref =
-                    sharedAnnotationListEntryReferences[
-                        annotationId.toString()
-                    ]?.[0]
-                if (!ref) {
-                    return
-                }
-                // Update newly created annotationEntryData entry with ID
-                this.emitMutation({
-                    annotationEntryData: {
-                        [normalizedPageUrl]: {
-                            $apply: (
-                                previousState?: GetAnnotationListEntriesElement[],
-                            ) => {
-                                const dummyEntryIdx = previousState?.findIndex(
-                                    (el) => el.reference.id === annotationId,
-                                )
-                                if (
-                                    !previousState ||
-                                    !dummyEntryIdx ||
-                                    dummyEntryIdx === -1
-                                ) {
-                                    return previousState
-                                }
-                                previousState[dummyEntryIdx] = {
-                                    ...previousState[dummyEntryIdx],
-                                    reference: ref,
-                                }
-                                return previousState
+                } as any,
+                annotationEntryData: {
+                    [normalizedPageUrl]: {
+                        $apply: (
+                            previousState?: GetAnnotationListEntriesElement[],
+                        ) => [
+                            {
+                                creator,
+                                normalizedPageUrl,
+                                sharedList: listRef,
+                                sharedAnnotation: annotationRef,
+                                updatedWhen: annotationData.createdWhen,
+                                createdWhen: annotationData.createdWhen,
+                                uploadedWhen: annotationData.createdWhen,
+                                reference: {
+                                    type: 'shared-annotation-list-entry-reference',
+                                    id: annotationId, // This will get overwritten with the actual list entry ID once write is done
+                                },
                             },
+                            ...(previousState ?? []),
+                        ],
+                    },
+                } as any,
+                conversations: {
+                    [annotationId]: {
+                        $set: {
+                            ...getInitialAnnotationConversationState(),
+                            hasThreadLoadLoadState: 'success',
                         },
-                    } as any,
-                })
+                    },
+                } as any,
             })
 
-        return {
-            annotationId,
-            createPromise,
+            // Schedule DB entry creation
+            const createPromise = storage.contentSharing
+                .createAnnotations({
+                    creator,
+                    annotationsByPage: {
+                        [normalizedPageUrl]: [
+                            {
+                                id: annotationId,
+                                body: annotationData.body,
+                                comment:
+                                    annotationCommentWithImages ?? undefined,
+                                selector: JSON.stringify(
+                                    annotationData.selector,
+                                ),
+                                createdWhen: annotationData.createdWhen,
+                                localId: annotationId.toString(),
+                            },
+                        ],
+                    },
+                    listReferences: [
+                        {
+                            type: 'shared-list-reference',
+                            id: this.dependencies.listID,
+                        },
+                    ],
+                })
+                .then(({ sharedAnnotationListEntryReferences }) => {
+                    const ref =
+                        sharedAnnotationListEntryReferences[
+                            annotationId.toString()
+                        ]?.[0]
+                    if (!ref) {
+                        return
+                    }
+                    // Update newly created annotationEntryData entry with ID
+                    this.emitMutation({
+                        annotationEntryData: {
+                            [normalizedPageUrl]: {
+                                $apply: (
+                                    previousState?: GetAnnotationListEntriesElement[],
+                                ) => {
+                                    const dummyEntryIdx =
+                                        previousState?.findIndex(
+                                            (el) =>
+                                                el.reference.id ===
+                                                annotationId,
+                                        )
+                                    if (
+                                        !previousState ||
+                                        !dummyEntryIdx ||
+                                        dummyEntryIdx === -1
+                                    ) {
+                                        return previousState
+                                    }
+                                    previousState[dummyEntryIdx] = {
+                                        ...previousState[dummyEntryIdx],
+                                        reference: ref,
+                                    }
+                                    return previousState
+                                },
+                            },
+                        } as any,
+                    })
+                })
+
+            return {
+                annotationId,
+                createPromise,
+            }
         }
-    }
 
     installMemexClick: EventHandler<'installMemexClick'> = async (incoming) => {
         await trySendingURLToOpenToExtension(
@@ -1775,23 +1869,21 @@ export class ReaderPageViewLogic extends UILogic<
         sidebarAnnotEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
 
-    clickAnnotationInSidebar: EventHandler<'clickAnnotationInSidebar'> = async ({
-        event,
-        previousState,
-    }) => {
-        this.emitMutation({
-            activeAnnotationId: { $set: event.annotationId },
-            showSidebar: { $set: false },
-        })
-        const annotationData = previousState.annotations[event.annotationId]
-
-        if (this.highlightRenderer && annotationData?.selector) {
-            await this.highlightRenderer.highlightAndScroll({
-                id: event.annotationId,
-                selector: JSON.parse(annotationData.selector),
+    clickAnnotationInSidebar: EventHandler<'clickAnnotationInSidebar'> =
+        async ({ event, previousState }) => {
+            this.emitMutation({
+                activeAnnotationId: { $set: event.annotationId },
+                showSidebar: { $set: false },
             })
+            const annotationData = previousState.annotations[event.annotationId]
+
+            if (this.highlightRenderer && annotationData?.selector) {
+                await this.highlightRenderer.highlightAndScroll({
+                    id: event.annotationId,
+                    selector: JSON.parse(annotationData.selector),
+                })
+            }
         }
-    }
 
     setAnnotationCreating: EventHandler<'setAnnotationCreating'> = ({
         event,
@@ -1803,16 +1895,14 @@ export class ReaderPageViewLogic extends UILogic<
         })
     }
 
-    changeAnnotationCreateComment: EventHandler<'changeAnnotationCreateComment'> = ({
-        event,
-        previousState,
-    }) => {
-        this.emitMutation({
-            annotationCreateState: {
-                comment: { $set: event.comment },
-            },
-        })
-    }
+    changeAnnotationCreateComment: EventHandler<'changeAnnotationCreateComment'> =
+        ({ event, previousState }) => {
+            this.emitMutation({
+                annotationCreateState: {
+                    comment: { $set: event.comment },
+                },
+            })
+        }
 
     cancelAnnotationCreate: EventHandler<'cancelAnnotationCreate'> = ({
         event,
@@ -1868,16 +1958,14 @@ export class ReaderPageViewLogic extends UILogic<
         }
 
         const createdWhen = Date.now()
-        const {
-            createPromise,
-            annotationId,
-        } = await this.scheduleAnnotationCreation({
-            fullPageUrl: previousState.listData.entry.originalUrl,
-            updatedWhen: createdWhen,
-            createdWhen,
-            comment: annotationCommentWithImages,
-            creator,
-        })
+        const { createPromise, annotationId } =
+            await this.scheduleAnnotationCreation({
+                fullPageUrl: previousState.listData.entry.originalUrl,
+                updatedWhen: createdWhen,
+                createdWhen,
+                comment: annotationCommentWithImages,
+                creator,
+            })
 
         this.emitMutation({
             annotationCreateState: {
@@ -1908,15 +1996,17 @@ export class ReaderPageViewLogic extends UILogic<
         }
 
         const entry = previousState.listData?.entry!
-        const youtubePlayer = this.dependencies.services.youtube.getPlayerByElementId(
-            utils.getReaderYoutubePlayerId(entry.normalizedUrl),
-        )
+        const youtubePlayer =
+            this.dependencies.services.youtube.getPlayerByElementId(
+                utils.getReaderYoutubePlayerId(entry.normalizedUrl),
+            )
         const linkInfo = getVideoLinkInfo({ youtubePlayer: youtubePlayer })
 
         const newComment =
             previousState.annotationCreateState.comment +
             getAnnotationVideoLink(linkInfo) +
-            ' '
+            // A plain space is dropped, leaving what is typed next in the link
+            '&nbsp;'
 
         this.emitMutation({
             annotationCreateState: {

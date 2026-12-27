@@ -1,7 +1,4 @@
 import flatten from 'lodash/flatten'
-import * as fs from 'fs'
-import * as path from 'path'
-import jsYaml from 'js-yaml'
 import { Fixture } from './types'
 
 export async function loadFixture(
@@ -48,16 +45,4 @@ export async function loadFixture(
         fixture = mergeFixtures(fixture, baseFixtures)
     }
     return fixture
-}
-
-export function loadSingleFixture(name: string) {
-    return jsYaml.safeLoad(
-        fs
-            .readFileSync(
-                path
-                    .join(__dirname, '../../../fixtures', `${name}.yaml`)
-                    .toString(),
-            )
-            .toString(),
-    )
 }

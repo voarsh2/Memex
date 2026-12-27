@@ -18,12 +18,12 @@ import Overlay from '../../../../../main-ui/containers/overlay'
 import { UITaskState } from '../../../../../main-ui/types'
 import LoadingScreen from '../../../../../common-ui/components/loading-screen'
 import ErrorBox from '../../../../../common-ui/components/error-box'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import LoadingIndicator from '../../../../../common-ui/components/loading-indicator'
-import TextField from '@worldbrain/memex-common/lib/common-ui/components/text-field'
-import TextArea from '@worldbrain/memex-common/lib/common-ui/components/text-area'
-import IconBox from '@worldbrain/memex-common/lib/common-ui/components/icon-box'
+import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
+import TextArea from '@worldbrain/memex-common/ts/common-ui/components/text-area'
+import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
 
 export type ProfilePopupProps = ProfileEditModalDependencies
 

@@ -1,6 +1,6 @@
 import { Storage } from '../storage/types'
 import { Services } from '../services/types'
-import { ConversationReplyReference } from '@worldbrain/memex-common/lib/content-conversations/types'
+import { ConversationReplyReference } from '@worldbrain/memex-common/ts/content-conversations/types'
 
 type SuccessReplyRes = {
     status: 'success'

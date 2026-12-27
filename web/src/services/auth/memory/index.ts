@@ -1,7 +1,7 @@
 import {
     User,
     UserReference,
-} from '@worldbrain/memex-common/lib/web-interface/types/users'
+} from '@worldbrain/memex-common/ts/web-interface/types/users'
 import { AuthProvider } from '../../../types/auth'
 import { Storage } from '../../../storage/types'
 import {

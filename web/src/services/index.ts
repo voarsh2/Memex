@@ -1,13 +1,21 @@
+import type { ServerAddress } from '@worldbrain/memex-common/ts/sync-server/client'
+import {
+    serverActivityStreamsService,
+    serverActivityStreamsStorage,
+    serverFollowMethods,
+} from '@worldbrain/memex-common/ts/sync-server/follows'
+import { serverListKeyMethods } from '@worldbrain/memex-common/ts/sync-server/invites'
+import type { ActivityStreamsService } from '@worldbrain/memex-common/ts/activity-streams/types'
 import { History } from 'history'
 import type nodeFetch from 'node-fetch'
 import firebaseModule from 'firebase/compat/app'
-import { firebaseService } from '@worldbrain/memex-common/lib/firebase-backend/services/client'
-import FirebaseFunctionsActivityStreamsService from '@worldbrain/memex-common/lib/activity-streams/services/firebase-functions/client'
-import MemoryStreamsService from '@worldbrain/memex-common/lib/activity-streams/services/memory'
-import { MemoryUserMessageService } from '@worldbrain/memex-common/lib/user-messages/service/memory'
-import { FirebaseUserMessageService } from '@worldbrain/memex-common/lib/user-messages/service/firebase'
-import { ContentSharingBackend } from '@worldbrain/memex-common/lib/content-sharing/backend/index'
-import { ContentSharingBackendInterface } from '@worldbrain/memex-common/lib/content-sharing/backend/types'
+import { firebaseService } from '@worldbrain/memex-common/ts/firebase-backend/services/client'
+import FirebaseFunctionsActivityStreamsService from '@worldbrain/memex-common/ts/activity-streams/services/firebase-functions/client'
+import MemoryStreamsService from '@worldbrain/memex-common/ts/activity-streams/services/memory'
+import { MemoryUserMessageService } from '@worldbrain/memex-common/ts/user-messages/service/memory'
+import { FirebaseUserMessageService } from '@worldbrain/memex-common/ts/user-messages/service/firebase'
+import { ContentSharingBackend } from '@worldbrain/memex-common/ts/content-sharing/backend/index'
+import { ContentSharingBackendInterface } from '@worldbrain/memex-common/ts/content-sharing/backend/types'
 import { AutoPk, BackendType } from '../types'
 import { Storage } from '../storage/types'
 import ROUTES from '../routes'
@@ -21,6 +29,17 @@ import FixtureService, {
 } from './fixtures'
 import RouterService from './router'
 import { AuthService } from './auth/types'
+import ServerAuthService from './auth/server'
+import { connectToExtension } from './auth/extension-bridge'
+import { openAccess, ServerLibrary } from './server/library'
+import { serverNotePageMethods } from './server/note-page'
+import { serverUserMethods } from '@worldbrain/memex-common/ts/sync-server/users'
+import { setSelfHostedWebUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
+import { ServerReplyStorage } from './server/conversations'
+import { ServerSearchService } from './server/search'
+import ServerContentSharingBackend from './server/backend'
+import { SupabaseAuthService } from '@worldbrain/memex-common/ts/sync-server/auth'
+import { ServerStateStore } from '@worldbrain/memex-common/ts/sync-server/store'
 import FirebaseAuthService from './auth/firebase'
 import MemoryAuthService from './auth/memory'
 import { ScenarioService } from './scenarios'
@@ -34,24 +53,25 @@ import { BrowserLocalStorageService } from './local-storage/browser'
 import { ListKeysService } from '../features/content-sharing/service'
 import { ProgramQueryParams } from '../setup/types'
 import ClipboardService from './clipboard'
-import type { YoutubeServiceOptions } from '@worldbrain/memex-common/lib/services/youtube/types'
-import { YoutubeService } from '@worldbrain/memex-common/lib/services/youtube'
+import type { YoutubeServiceOptions } from '@worldbrain/memex-common/ts/services/youtube/types'
+import { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
 import { MemexExtensionService } from './memex-extension'
 import { AnalyticsService } from './analytics'
 import { FullTextSearchService } from './full-text-search'
-import { SummarizationService } from '@worldbrain/memex-common/lib/summarization'
-import { normalizeUrl } from '@worldbrain/memex-common/lib/url-utils/normalize'
-import type { ExtractedPDFData } from '@worldbrain/memex-common/lib/page-indexing/types'
+import { SummarizationService } from '@worldbrain/memex-common/ts/summarization'
+import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
+import type { ExtractedPDFData } from '@worldbrain/memex-common/ts/page-indexing/types'
 import { determineEnv } from '../utils/runtime-environment'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
-import { ImageSupportInterface } from '@worldbrain/memex-common/lib/image-support/types'
-import { PublicApiServiceInterface } from '@worldbrain/memex-common/lib/public-api/types'
-import { PdfUploadService } from '@worldbrain/memex-common/lib/pdf/uploads/service'
-import type { GenerateServerID } from '@worldbrain/memex-common/lib/content-sharing/service/types'
-import { BlueskyService } from '@worldbrain/memex-common/lib/bsky/service'
-import type { BlueskyServiceInterface } from '@worldbrain/memex-common/lib/bsky/service/types'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
+import { PublicApiServiceInterface } from '@worldbrain/memex-common/ts/public-api/types'
+import { PdfUploadService } from '@worldbrain/memex-common/ts/pdf/uploads/service'
+import type { GenerateServerID } from '@worldbrain/memex-common/ts/content-sharing/service/types'
+import { BlueskyService } from '@worldbrain/memex-common/ts/bsky/service'
+import type { BlueskyServiceInterface } from '@worldbrain/memex-common/ts/bsky/service/types'
 
 export function createServices(options: {
+    server?: ServerAddress | null
     backend: BackendType
     fetch: typeof nodeFetch | typeof window.fetch
     storage: Storage
@@ -84,6 +104,8 @@ export function createServices(options: {
     const analytics = new AnalyticsService()
 
     let auth: AuthService
+    let library: ServerLibrary | undefined
+    let serverActivityStreams: ActivityStreamsService | undefined
     if (
         options.backend === 'firebase' ||
         options.backend === 'firebase-emulator'
@@ -117,7 +139,65 @@ export function createServices(options: {
         let imageId = 1
         options.imageSupport.generateImageId = async () =>
             (++imageId).toString()
-        auth = new MemoryAuthService({ storage: options.storage })
+        if (options.server) {
+            // Links made here are to here
+            setSelfHostedWebUrl(window.location.origin)
+            const session = new SupabaseAuthService({
+                store: new ServerStateStore({
+                    get: async (key) => ({
+                        [key]: JSON.parse(
+                            window.localStorage.getItem(key) ?? 'null',
+                        ),
+                    }),
+                    set: async (items) => {
+                        for (const [key, value] of Object.entries(items)) {
+                            window.localStorage.setItem(
+                                key,
+                                JSON.stringify(value),
+                            )
+                        }
+                    },
+                }),
+            })
+            library = new ServerLibrary({
+                auth: session,
+                address: options.server,
+            })
+            // The extension may have saved things while this tab was away
+            const saved = library
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    saved.forget()
+                }
+            })
+            Object.assign(options.storage.serverModules.contentSharing, {
+                ...serverNotePageMethods(library),
+                ...serverListKeyMethods(session),
+            })
+            const address = options.server
+            Object.assign(
+                options.storage.serverModules.activityFollows,
+                serverFollowMethods(session),
+            )
+            Object.assign(
+                options.storage.serverModules.activityStreams,
+                serverActivityStreamsStorage(session),
+            )
+            serverActivityStreams = serverActivityStreamsService(session)
+            Object.assign(
+                options.storage.serverModules.users,
+                serverUserMethods(() => openAccess(session, address)),
+            )
+            const serverAuth = new ServerAuthService({
+                server: session,
+                storage: options.storage,
+                address: options.server,
+            })
+            connectToExtension(serverAuth)
+            auth = serverAuth
+        } else {
+            auth = new MemoryAuthService({ storage: options.storage })
+        }
     } else {
         throw new Error(
             `Tried to create services with unknown backend: '${options.backend}'`,
@@ -146,16 +226,17 @@ export function createServices(options: {
         const result = await functions.httpsCallable(name)(params)
         return result.data
     }
-    const activityStreams =
-        options.backend === 'memory'
-            ? new MemoryStreamsService({
-                  storage: options.storage.serverModules,
-                  getCurrentUserId: async () =>
-                      services.auth.getCurrentUserReference()?.id,
-              })
-            : new FirebaseFunctionsActivityStreamsService({
-                  executeCall: executeFirebaseCall,
-              })
+    const activityStreams = serverActivityStreams
+        ? serverActivityStreams
+        : options.backend === 'memory'
+          ? new MemoryStreamsService({
+                storage: options.storage.serverModules,
+                getCurrentUserId: async () =>
+                    services.auth.getCurrentUserReference()?.id,
+            })
+          : new FirebaseFunctionsActivityStreamsService({
+                executeCall: executeFirebaseCall,
+            })
     const userManagement = new UserManagementService({
         storage: options.storage.serverModules.users,
         auth,
@@ -175,14 +256,24 @@ export function createServices(options: {
                           services.auth.getCurrentUserReference()?.id ?? null,
                   },
               })
+    const inBrowserBackend = (
+        dependencies: ConstructorParameters<typeof ContentSharingBackend>[0],
+    ) =>
+        library
+            ? new ServerContentSharingBackend(dependencies, {
+                  library,
+                  auth,
+                  inviteKey: () => router.getQueryParam('key') || null,
+              })
+            : new ContentSharingBackend(dependencies)
     const contentSharingBackend =
         options.backend === 'memory'
-            ? new ContentSharingBackend({
+            ? inBrowserBackend({
                   secretPlainText: 'my-test-secret',
                   // TODO: Set up better FB Auth mocks for meta UI
                   fbAuth: () => ({
                       getUser: async () =>
-                          ({ uid: '1', email: 'test@test.com' } as any),
+                          ({ uid: '1', email: 'test@test.com' }) as any,
                       getUsers: async () => ({ users: [], notFound: [] }),
                   }),
                   sendPrivateListEmailInvite: async () => ({
@@ -233,6 +324,7 @@ export function createServices(options: {
         logicRegistry,
         device,
         auth,
+        library,
         router,
         bluesky,
         fixtures,
@@ -267,7 +359,9 @@ export function createServices(options: {
             router,
         }),
         contentConversations: new ContentConversationsService({
-            storage: options.storage.serverModules.contentConversations,
+            storage: library
+                ? new ServerReplyStorage(library)
+                : options.storage.serverModules.contentConversations,
             services: { activityStreams, router },
             auth,
         }),
@@ -279,7 +373,9 @@ export function createServices(options: {
                     ? CLOUDFLARE_WORKER_URLS.production
                     : CLOUDFLARE_WORKER_URLS.staging,
         }),
-        fullTextSearch: new FullTextSearchService(),
+        fullTextSearch: library
+            ? new ServerSearchService(library, auth)
+            : new FullTextSearchService(),
         publicApi: firebaseService<PublicApiServiceInterface>(
             'publicApi',
             executeFirebaseCall,

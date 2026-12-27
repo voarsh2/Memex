@@ -6,9 +6,9 @@ import { UIElementServices } from '../../../../../services/types'
 import { UITaskState } from '../../../../../main-ui/types'
 import { Margin } from 'styled-components-spacing'
 import ExternalLink from '../../../../../common-ui/components/external-link'
-import { ProcessSharedListKeyResult } from '@worldbrain/memex-common/lib/content-sharing/service/types'
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
+import { ProcessSharedListKeyResult } from '@worldbrain/memex-common/ts/content-sharing/service/types'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 
 const Content = styled.div<{
     viewportBreakpoint: ViewportBreakpoint

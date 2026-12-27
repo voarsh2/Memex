@@ -1,2 +1,2 @@
-import UserStorage from '@worldbrain/memex-common/lib/user-management/storage'
+import UserStorage from '@worldbrain/memex-common/ts/user-management/storage'
 export default UserStorage

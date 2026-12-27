@@ -12,18 +12,18 @@ import Overlay from '../../../../../main-ui/containers/overlay'
 import { Margin } from 'styled-components-spacing'
 import { AuthError } from '../../../../../services/auth/types'
 import LoadingScreen from '../../../../../common-ui/components/loading-screen'
-import { PrimaryAction } from '@worldbrain/memex-common/lib/common-ui/components/PrimaryAction'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 
 import { getViewportBreakpoint } from '../../../../../main-ui/styles/utils'
 import { ViewportBreakpoint } from '../../../../../main-ui/styles/types'
 
-import Icon from '@worldbrain/memex-common/lib/common-ui/components/icon'
-import IconBox from '@worldbrain/memex-common/lib/common-ui/components/icon-box'
-import TextField from '@worldbrain/memex-common/lib/common-ui/components/text-field'
+import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
+import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
+import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
 import type { AuthProvider } from '../../../../../types/auth'
-import LoadingIndicator from '@worldbrain/memex-common/lib/common-ui/components/loading-indicator'
-import { IconKeys } from '@worldbrain/memex-common/lib/common-ui/styles/types'
-import { IconKeysMobile } from '@worldbrain/memex-common/lib/common-ui/styles/types'
+import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
+import { IconKeys } from '@worldbrain/memex-common/ts/common-ui/styles/types'
+import { IconKeysMobile } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 
 const FRIENDLY_ERRORS: { [Key in AuthError['reason']]: string } = {
     'popup-blocked': 'Could not open a popup for you to log in',

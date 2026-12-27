@@ -4,7 +4,7 @@ import Overlay from '../../../../main-ui/containers/overlay'
 import { ViewportBreakpoint } from '../../../../main-ui/styles/types'
 import { UIElementServices } from '../../../../services/types'
 
-const dropImage = require('../../../../assets/img/dropImage.svg')
+const dropImage = new URL('../../../../assets/img/dropImage.svg', import.meta.url).href
 
 interface State {
     isBeingDraggedOver: boolean

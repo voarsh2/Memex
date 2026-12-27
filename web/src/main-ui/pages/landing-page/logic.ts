@@ -7,11 +7,11 @@ import type {
 } from './types'
 import * as PDFJS from 'pdfjs-dist'
 import type { TypedArray } from 'pdfjs-dist/types/display/api'
-import { RETRIEVE_PDF_ROUTE } from '@worldbrain/memex-common/lib/pdf/uploads/constants'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/lib/content-sharing/storage/constants'
-import { extractDataFromPDFDocument } from '@worldbrain/memex-common/lib/page-indexing/content-extraction/extract-pdf-content'
+import { RETRIEVE_PDF_ROUTE } from '@worldbrain/memex-common/ts/pdf/uploads/constants'
+import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import { extractDataFromPDFDocument } from '@worldbrain/memex-common/ts/page-indexing/content-extraction/extract-pdf-content'
 import { determineEnv } from '../../../utils/runtime-environment'
-import { AutoPk } from '@worldbrain/memex-common/lib/storage/types'
+import { AutoPk } from '@worldbrain/memex-common/ts/storage/types'
 
 type EventHandler<EventName extends keyof LandingPageEvent> = UIEventHandler<
     LandingPageState,
