@@ -1,0 +1,14 @@
+# Only what the web app is built from, so no local settings or secrets go in
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.aliases.ts
+!src
+!vendor
+!web
+!public/pdfjs
+!public/build
+**/node_modules
+web/public/server.json
+**/.env*

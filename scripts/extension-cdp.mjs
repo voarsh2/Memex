@@ -42,8 +42,14 @@ export async function launchExtension(extensionDir, options = {}) {
         '--disable-sync',
         '--edge-skip-compat-layer-relaunch',
         '--window-size=1400,900',
+        // Windows calls a window which others cover hidden, and a hidden page
+        // stops animating: the sidebar then never finishes sliding in
+        '--disable-features=CalculateNativeWinOcclusion',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
         'about:blank',
     ], { stdio: 'ignore', windowsHide: true })
+    const exited = new Promise((resolve) => browser.once('exit', resolve))
 
     let version
     for (let i = 0; i < 240 && !version; i++) {
@@ -201,11 +207,13 @@ export async function launchExtension(extensionDir, options = {}) {
         // Asked to close, so that what it has stored is written out
         if (keepProfile) {
             await send('Browser.close').catch(() => {})
-            await delay(3000)
+            // The profile is free once the browser has gone; the limit is
+            // only for one that hangs while closing
+            await Promise.race([exited, delay(30000, null, { ref: false })])
         }
         ws.close()
         await promisify(execFile)('taskkill', ['/PID', String(browser.pid), '/T', '/F']).catch(() => {})
-        await delay(750)
+        await exited
         if (!keepProfile) {
             try {
                 fs.rmSync(profile, { recursive: true, force: true })
