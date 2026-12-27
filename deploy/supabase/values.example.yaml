@@ -1,0 +1,91 @@
+# Copy to values.yaml (ignored) and replace the placeholders.
+# This file deliberately contains no passwords or JWT material.
+
+project:
+  publicUrl: "https://memex.hosttweb.com"
+  bootstrap:
+    enable: true
+
+ingress:
+  enable: false
+
+externalDatabase:
+  enable: true
+  host: memex-db.memex.svc.cluster.local
+  port: 5432
+  dbName: postgres
+  user: postgres
+  passwordRef:
+    name: external-postgres
+    key: password
+
+auth:
+  replicas: 2
+  config:
+    - name: GOTRUE_SITE_URL
+      value: "https://memex.hosttweb.com"
+    - name: GOTRUE_URI_ALLOW_LIST
+      value: "https://memex.hosttweb.com"
+    - name: GOTRUE_DISABLE_SIGNUP
+      value: "false"
+    - name: GOTRUE_EXTERNAL_EMAIL_ENABLED
+      value: "true"
+    - name: GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED
+      value: "false"
+    - name: GOTRUE_MAILER_AUTOCONFIRM
+      value: "true"
+    - name: GOTRUE_DB_DATABASE_URL
+      value: "postgres://supabase_auth_admin:$(DB_PASSWORD)@memex-db.memex.svc.cluster.local:5432/postgres?sslmode=require&uselibpqcompat=true"
+
+storage:
+  replicas: 2
+  # The operator's generated DATABASE_URL omits sslmode. The pod overlay replaces
+  # that one generated env var without changing the operator or the image.
+  pod:
+    spec:
+      containers:
+        - name: storage
+          env:
+            - name: DATABASE_URL
+              value: "postgres://supabase_storage_admin:$(DB_PASSWORD)@memex-db.memex.svc.cluster.local:5432/postgres?sslmode=require&uselibpqcompat=true"
+  config:
+    - name: DB_SSL
+      value: "true"
+  storage:
+    accessModes:
+      - ReadWriteMany
+    storageClassName: ceph-filesystem
+    resources:
+      requests:
+        storage: 100Gi
+
+rest:
+  replicas: 2
+  config:
+    - name: PGRST_DB_URI
+      value: "postgres://authenticator:$(PGRST_DB_PASSWORD)@memex-db.memex.svc.cluster.local:5432/postgres?sslmode=require&uselibpqcompat=true"
+
+realtime:
+  replicas: 2
+  config:
+    - name: DB_SSL
+      value: "true"
+
+envoy:
+  replicas: 2
+
+meta:
+  replicas: 2
+
+studio:
+  replicas: 1
+
+edgeRuntime:
+  enable: false
+
+analytics:
+  enable: false
+
+vector:
+  enable: false
+
