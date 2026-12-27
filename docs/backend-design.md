@@ -15,13 +15,13 @@ not built.
 
 ## What exists today
 
-| Piece                                      | State                                                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Local data                                 | IndexedDB, through Dexie and Storex. Stays as it is                                  |
-| Sync engine (`PersonalCloudBackground`)    | Captures changes, queues and retries them, applies downloads, counts what is pending |
-| Backend interface (`PersonalCloudBackend`) | What the engine talks to. Ours is `src/sync/server/backend.ts`                       |
-| Sign-in (`AuthService`)                    | What the sign-in and account screens use. Ours is `vendor/worldbrain-memex-common/ts/sync-server/auth.ts`          |
-| Old cloud model                            | `personalCloud*` collections and a translation layer, written for Firestore          |
+| Piece                                      | State                                                                                                     |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Local data                                 | IndexedDB, through Dexie and Storex. Stays as it is                                                       |
+| Sync engine (`PersonalCloudBackground`)    | Captures changes, queues and retries them, applies downloads, counts what is pending                      |
+| Backend interface (`PersonalCloudBackend`) | What the engine talks to. Ours is `src/sync/server/backend.ts`                                            |
+| Sign-in (`AuthService`)                    | What the sign-in and account screens use. Ours is `vendor/worldbrain-memex-common/ts/sync-server/auth.ts` |
+| Old cloud model                            | `personalCloud*` collections and a translation layer, written for Firestore                               |
 
 **Reuse the engine and add to it only where a plain server needs it.** Two
 things follow from how it works:
@@ -339,21 +339,102 @@ These still call them, and fail. None of them is needed for sync.
 
 ## To do: web frontend
 
-Sync and the central store are the first half. The project still needs a website
-outside the extension, in `web/`, to read and search what was synced. The
-original web app (Memex Social) shared much of its code with the extension
-through submodules, so the frontend should reuse the extension's components from
-this repository rather than copy them. Until it exists, sign-in happens in the
-extension. Links to memex.social (feed, sharing) have nothing behind them.
+The web app is in `web/`. It reads the signed-in user's records directly, one
+screenful at a time, and changes nothing. Still to come: making changes there,
+search, and the control plane (server settings, accounts, AI) for use without
+the extension.
+
+## One sign-in for the extension and the web app
+
+With a web app address set in the extension, signing in to either signs in both,
+as with memex.social, and the feed framed inside the extension is signed in.
+The extension can also be signed in without any web app.
+
+- The message flow is the original one (`src/authentication/background/
+  auth-sync.ts`, `web/src/services/auth/auth-sync.ts`): whichever is signed in
+  makes a one-time code and the other uses it for a session of its own. The
+  `login-token` function makes the code.
+- The hosted web app messaged the extension directly. Chrome only allows that
+  from sites named in the manifest, so for one's own address the extension adds
+  `public/web-app-bridge.js` to its pages, frames included, to pass the messages.
+- Signing out of the web app is kept to: it is not signed back in by the
+  extension until someone signs in there.
+- As in the original, signing out of the extension leaves the web app signed in,
+  and opening the web app signed in signs the extension in.
+
+Without a web app address there is nowhere for the feed or a shared link to
+open, so the extension hides the feed button and the invite links.
 
 ## To do: delete account
 
 Self-service, from the extension's account page and the web frontend: a "Delete
 account" button calling a real server endpoint. The endpoint removes the
-signed-in user's stored files and then the user (records go with the user). It
+signed-in user (records go with the user, and the `cleanup-files` function
+removes their stored files). It
 needs the service role key, so it runs on the server, e.g. as an Edge Function,
 and only ever deletes the caller. `scripts/delete-account.mjs` does the same
 for an administrator until then.
+
+## Sharing and replies
+
+This follows the original collections in `memex-common`
+(`content-sharing/storage`, `content-conversations/storage`), which lived on
+Memex's servers apart from a person's own synced data. Shared data is what other
+people may read, so it gets its own tables. `records` stays readable by its owner
+only.
+
+| Table                            | Original collection         | Written by                   |
+| -------------------------------- | --------------------------- | ---------------------------- |
+| `profiles`                       | `user`                      | its person                   |
+| `shared_lists`                   | `sharedList`                | owner, from their records    |
+| `shared_list_entries`            | `sharedListEntry`           | owner's records, or a member |
+| `shared_annotations`             | `sharedAnnotation`          | author                       |
+| `shared_annotation_list_entries` | `sharedAnnotationListEntry` | author                       |
+| `shared_list_roles`              | `sharedListRole`            | owner, or by using a key     |
+| `conversation_replies`           | `conversationReply`         | any signed-in reader         |
+
+**One way in for your own data.** The extension already syncs
+`sharedListMetadata` (local list ID to shared ID), `sharedAnnotationMetadata`
+and `annotationPrivacyLevels`. A list is shared when its owner has a
+`sharedListMetadata` record for it. Database triggers on `records` then keep the
+shared copy up to date, so an edit made in the extension or the web app reaches
+readers without a second upload. A note is copied while its privacy level is
+`SHARED` or `SHARED_PROTECTED`, or while it is `PROTECTED` and in a shared list
+(shared to chosen lists only). Deleting the record, or unsharing, removes the
+copy.
+
+**Other people's writes** (replies, and entries or notes added by a member) go
+straight into the shared tables through functions which check the role. They are
+never put into the owner's `records`.
+
+**A note's owner can reply to it while it is private.** Only they see the reply,
+and it joins the shared note if the note is shared later. The original only had
+replies on shared notes.
+
+**Who can read and write**, as row-level security, taken from
+`access-rules.ts`:
+
+- A list which is not private can be read by anyone with its ID; a private one by
+  its owner and people with a role.
+- Adding entries and notes to a list needs `AddOnly` (400) or above.
+- Keys are visible to the owner only. Joining is a function which takes the key,
+  so keys cannot be listed by others.
+- Replying needs a signed-in person who can read the note. Only the author of a
+  reply can change or delete it.
+
+As in the original, anyone with a shared note's link can read it, whether or not
+it is in a list. IDs are therefore random, the table cannot be listed (a note is
+fetched by ID through a function), and private notes are never copied into the
+shared tables.
+
+**Profiles.** `profiles` holds the name and public profile an account chooses to
+set, read by ID through `get_profile`. Nothing is taken from the account, so no
+email address becomes public.
+
+**Not built yet:** invite keys (`shared_list_keys`) and joining, following lists
+(`followedList`), which is also how a member's additions reach the owner's
+extension, and notifications. There is no thread table: a conversation is the
+replies to a note.
 
 ## Where it will run
 

@@ -9,6 +9,8 @@ export interface LiveOptions {
     onChange: () => void
     /** Listening began, or began again, so changes may have been missed */
     onListening: () => void
+    /** What is followed, or what is new for this person, changed */
+    onFeedChange?: () => void
 }
 
 /** Tells of changes as they reach the server. Returns a way to stop */
@@ -35,6 +37,16 @@ export const listenForChanges: ListenForChanges = (options) => {
                     filter: `user_id=eq.${options.userId}`,
                 },
                 () => options.onChange(),
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'feed_state',
+                    filter: `user_id=eq.${options.userId}`,
+                },
+                () => options.onFeedChange?.(),
             )
             // A refused subscription still says SUBSCRIBED; this says why
             .on('system', {}, (message: any) => {

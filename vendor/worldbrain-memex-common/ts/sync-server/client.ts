@@ -7,6 +7,8 @@ export interface ServerAddress {
     url: string
     /** The publishable (anon) key. Not a secret: the database enforces access */
     key: string
+    /** Where its web app is, for links to what is shared */
+    webUrl?: string
 }
 
 export interface ServerSession {
@@ -15,6 +17,44 @@ export interface ServerSession {
     accessToken: string
     refreshToken: string
     expiresAt: number
+}
+
+export interface SharedNote {
+    id: string
+    creator: string
+    normalizedPageUrl: string
+    comment: string | null
+    body: string | null
+    selector: any
+    createdAt: string
+    replyCount?: number
+}
+
+export interface SharedList {
+    list: {
+        id: string
+        creator: string
+        title: string
+        description: string | null
+        updatedAt: string
+    }
+    entries: Array<{
+        id: string
+        creator: string
+        normalizedUrl: string
+        originalUrl: string
+        title: string | null
+        createdAt: string
+    }>
+    notes: SharedNote[]
+}
+
+export interface SharedReply {
+    id: string
+    creator: string
+    listId: string | null
+    content: string
+    createdAt: string
 }
 
 export interface PageText {
@@ -60,6 +100,15 @@ export function checkServerUrl(input: string): string {
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
         throw new Error('The server address must use https')
+    }
+    return url.origin + url.pathname.replace(/\/+$/, '')
+}
+
+/** Only linked to, so a plain address on one's own network will do */
+export function checkWebAppUrl(input: string): string {
+    const url = new URL(input.trim())
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new Error('The web app address must start with http or https')
     }
     return url.origin + url.pathname.replace(/\/+$/, '')
 }
@@ -145,6 +194,82 @@ export class SupabaseClient {
         return this.post(`/rest/v1/rpc/${name}`, params, token)
     }
 
+    /** Calls a database function, without a token if it is open to anyone */
+    call<Result>(
+        name: string,
+        params: object,
+        token?: string,
+    ): Promise<Result> {
+        return this.post(`/rest/v1/rpc/${name}`, params, token)
+    }
+
+    /** A note by its shared ID, with its replies. Open to anyone with the ID */
+    sharedNote(noteId: string, token?: string) {
+        return this.call<{ note: SharedNote; replies: SharedReply[] } | null>(
+            'get_shared_note',
+            { p_note: noteId },
+            token,
+        )
+    }
+
+    /** Several notes by their shared IDs, in one request. */
+    sharedNotes(noteIds: string[], token?: string) {
+        return this.call<
+            Array<{
+                note: SharedNote
+                replies: SharedReply[]
+            }>
+        >('get_shared_notes', { p_notes: noteIds }, token)
+    }
+
+    /** A list by its shared ID, with its pages and notes. As open as a note */
+    sharedList(listId: string, token?: string) {
+        return this.call<SharedList | null>(
+            'get_shared_list',
+            { p_list: listId },
+            token,
+        )
+    }
+
+    addReply(
+        token: string,
+        reply: { noteId: string; content: string; listId: string | null },
+    ) {
+        return this.call<string>(
+            'add_reply',
+            {
+                p_note: reply.noteId,
+                p_content: reply.content,
+                p_list: reply.listId,
+            },
+            token,
+        )
+    }
+
+    async editReply(token: string, replyId: string, content: string) {
+        await this.call(
+            'edit_reply',
+            { p_reply: replyId, p_content: content },
+            token,
+        )
+    }
+
+    async deleteReply(token: string, replyId: string) {
+        await this.call('delete_reply', { p_reply: replyId }, token)
+    }
+
+    /** Rows of a table which the signed-in user may read */
+    select<Row>(
+        token: string,
+        table: string,
+        query: { [name: string]: string },
+    ): Promise<Row[]> {
+        return this.json(
+            `/rest/v1/${table}?${new URLSearchParams(query)}`,
+            token,
+        )
+    }
+
     private toSession(result: any): ServerSession {
         if (!result?.access_token) {
             throw new Error(
@@ -183,6 +308,20 @@ export class SupabaseClient {
         )
     }
 
+    /** A one-time code which signs this user in elsewhere */
+    async loginToken(token: string): Promise<string> {
+        return (await this.post('/functions/v1/login-token', {}, token)).token
+    }
+
+    async signInWithToken(code: string) {
+        return this.toSession(
+            await this.post('/auth/v1/verify', {
+                type: 'magiclink',
+                token_hash: code,
+            }),
+        )
+    }
+
     resetPassword(email: string) {
         return this.post('/auth/v1/recover', { email })
     }
@@ -215,6 +354,28 @@ export class SupabaseClient {
             token,
         )
         return Number(accepted)
+    }
+
+    /**
+     * Sends new changes as this device, numbering them after those the server
+     * has. Callers must not overlap for one device, or changes are ignored
+     */
+    async pushNew(
+        token: string,
+        params: {
+            deviceId: string
+            schemaVersion: string
+            changes: Omit<ServerChange, 'sequence'>[]
+        },
+    ) {
+        const after = await this.registerDevice(token, params.deviceId)
+        await this.push(token, {
+            ...params,
+            changes: params.changes.map((change, i) => ({
+                ...change,
+                sequence: after + i + 1,
+            })),
+        })
     }
 
     /** Changes after the given version, oldest first */
@@ -256,6 +417,29 @@ export class SupabaseClient {
                 `&order=version&limit=${limit}`,
             token,
         )
+    }
+
+    /** The user's records of one kind, without those deleted */
+    records<Row>(
+        token: string,
+        collection: string,
+        query: { [name: string]: string },
+    ): Promise<Row[]> {
+        const params = new URLSearchParams({
+            collection: `eq.${collection}`,
+            deleted: 'is.false',
+            ...query,
+        })
+        return this.json(`/rest/v1/records?${params}`, token)
+    }
+
+    /** The text of the user's pages, for those which have any */
+    selectPageTexts<Row>(
+        token: string,
+        query: { [name: string]: string },
+    ): Promise<Row[]> {
+        const params = new URLSearchParams(query)
+        return this.json(`/rest/v1/page_texts?${params}`, token)
     }
 
     /** Versions never change, so one which is there already is left */
@@ -317,30 +501,46 @@ export class SupabaseClient {
         )
     }
 
+    /**
+     * The files go first: the rows are what name them, so a failure at either
+     * step leaves something to try again with
+     */
     private async removeVersionsWhere(token: string, filter: string) {
-        const rows = await this.pageVersions<{ archive_path: string }>(
+        const rows = await this.pageVersions<{
+            id: string
+            archive_path: string
+        }>(token, 'id,archive_path', filter)
+        if (!rows.length) {
+            return
+        }
+        await this.removeFiles(
             token,
-            'archive_path',
-            filter,
-            'DELETE',
+            rows.map((row) => row.archive_path),
         )
-        return rows.map((row) => row.archive_path)
-    }
-
-    /** Deletes one version, returning where its archive is */
-    removePageVersion(token: string, id: string) {
-        return this.removeVersionsWhere(token, `id=eq.${id}`)
-    }
-
-    /** Deletes pages' versions, returning where their archives are */
-    async removePageVersions(token: string, pageUrls: string[]) {
-        const paths: string[] = []
-        for (const url of pageUrls) {
-            paths.push(
-                ...(await this.removeVersionsWhere(token, this.ofPage(url))),
+        // By ID, so that a version added meanwhile keeps its row
+        for (const { id } of rows) {
+            await this.pageVersions(
+                token,
+                'id',
+                `id=eq.${encodeURIComponent(id)}`,
+                'DELETE',
             )
         }
-        return paths
+    }
+
+    /** Deletes one version and its archive */
+    removePageVersion(token: string, id: string) {
+        return this.removeVersionsWhere(
+            token,
+            `id=eq.${encodeURIComponent(id)}`,
+        )
+    }
+
+    /** Deletes pages' versions and their archives */
+    async removePageVersions(token: string, pageUrls: string[]) {
+        for (const url of pageUrls) {
+            await this.removeVersionsWhere(token, this.ofPage(url))
+        }
     }
 
     async upload(

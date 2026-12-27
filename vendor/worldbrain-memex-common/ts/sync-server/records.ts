@@ -11,13 +11,15 @@ export interface MediaRecordData {
     path: string
 }
 
-/** Collections which need sharing, and are not uploaded until it exists */
-const NOT_UPLOADED = new Set(['followedList', 'followedListEntry'])
+/** Lists followed, which each device reads from the shared lists themselves */
+const NOT_UPLOADED = new Set(['followedList'])
 
 /** An allow-list, as the settings table can hold secrets such as API keys */
 const UPLOADED_SETTINGS = new Set([
     SYNCED_SETTING_KEYS.ReadwiseOnlyHighlights,
     SYNCED_SETTING_KEYS.highlightColorSettings,
+    // The AI model chosen, so the web app uses it too. Not the key or address
+    'openAI.selectedModel',
 ])
 
 /**
@@ -30,6 +32,8 @@ const CONTENT_KEYS: { [collection: string]: string[] } = {
     locators: ['normalizedUrl', 'location'],
     annotationPrivacyLevels: ['annotation'],
     customListTrees: ['listId'],
+    // Uploaded for the ID it gives a page link, which the link already has
+    followedListEntry: ['followedList', 'normalizedPageUrl'],
 }
 
 export const contentKeyFields = (collection: string) => CONTENT_KEYS[collection]

@@ -110,10 +110,16 @@ export class EventBasedRPCManager implements RPCManager {
         request: RPCRequest,
         sender: any,
         sendResponse: (res: any) => void,
-    ): true => {
-        // These are intended for remote event emitters, which are implemented separately
+    ): boolean => {
+        // These are intended for remote event emitters, which are implemented
+        // separately. Returning true would promise a reply, and with none ever
+        // sent, the sender would wait for as long as this page stayed open
         if (request[__REMOTE_EMITTER_EVENT__]) {
-            return true
+            return false
+        }
+        // Other parts of the extension have messages of their own
+        if (!request.headers) {
+            return false
         }
         const { headers, payload, error, serializedError } = request
         const { id, name, type } = headers

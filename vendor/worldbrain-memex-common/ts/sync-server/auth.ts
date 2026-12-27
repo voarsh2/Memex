@@ -11,7 +11,12 @@ import type {
     RegistrationResult,
 } from '../authentication/types'
 import type { ServerStateStore } from './store'
-import { checkServerUrl, ServerError, SupabaseClient } from './client'
+import {
+    checkServerUrl,
+    checkWebAppUrl,
+    ServerError,
+    SupabaseClient,
+} from './client'
 import type { ServerSession } from './client'
 
 export interface ServerAccess {
@@ -50,16 +55,22 @@ export class SupabaseAuthService implements AuthService {
     }
 
     /** Changing servers signs out, as accounts belong to one server */
-    async setServer(input: { url: string; key: string }) {
+    async setServer(input: { url: string; key: string; webUrl?: string }) {
+        const webUrl = input.webUrl?.trim()
         const server = {
             url: checkServerUrl(input.url),
             key: input.key.trim(),
+            ...(webUrl ? { webUrl: checkWebAppUrl(webUrl) } : {}),
         }
         const before = await this.deps.store.load()
         const same =
             before.server?.url === server.url &&
             before.server?.key === server.key
         if (same) {
+            // The web app's address has nothing to do with who is signed in
+            if (before.server?.webUrl !== server.webUrl) {
+                await this.deps.store.update((state) => ({ ...state, server }))
+            }
             return
         }
         await this.deps.store.update(() => ({ server }))
@@ -145,6 +156,15 @@ export class SupabaseAuthService implements AuthService {
         return { client, userId: session.userId, token: session.accessToken }
     }
 
+    /** As getAccess, for what cannot be done signed out */
+    async requireAccess(): Promise<ServerAccess> {
+        const access = await this.getAccess()
+        if (!access) {
+            throw new Error('Not signed in')
+        }
+        return access
+    }
+
     private async refresh(client: SupabaseClient, session: ServerSession) {
         try {
             const next = await client.refresh(session)
@@ -181,12 +201,19 @@ export class SupabaseAuthService implements AuthService {
 
     refreshUserInfo = async () => {}
 
-    // Signing in to the memex.social web app: not offered by a sync server
-    generateLoginToken = async () => ({ token: '' })
+    /** For the web app, or the extension, to sign in as the same user */
+    generateLoginToken = async () => {
+        const access = await this.getAccess()
+        return {
+            token: access ? await access.client.loginToken(access.token) : '',
+        }
+    }
+
     getJWTTokenForFeatureBase = async () => ({ token: '' })
 
-    async loginWithToken(): Promise<void> {
-        throw new Error('Signing in with a token is not supported')
+    async loginWithToken(code: string): Promise<void> {
+        const client = await this.client()
+        await this.startSession(await client.signInWithToken(code))
     }
 
     async loginWithProvider(): Promise<void> {

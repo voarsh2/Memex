@@ -11,6 +11,10 @@ import type { AuthService } from '@worldbrain/memex-common/ts/authentication/typ
 import { OVERVIEW_URL } from 'src/constants'
 import { ONBOARDING_QUERY_PARAMS } from 'src/overview/onboarding/constants'
 import type { LimitedBrowserStorage } from 'src/util/tests/browser-storage'
+import {
+    SERVER_SYNC_STORAGE_KEY,
+    ServerState,
+} from '@worldbrain/memex-common/ts/sync-server/store'
 
 function validSender(sender: any, expectedOrigins: string[]) {
     if (!(typeof sender === 'object' && typeof sender.origin === 'string')) {
@@ -37,7 +41,7 @@ function addListener(
     listener: (
         sendResponse: (obj: ReturnType<typeof packMessage>) => void,
         messageObj: ReturnType<typeof unpackMessage>,
-    ) => void,
+    ) => boolean | void,
     expectedOrigins: string[],
     runtimeAPI: typeof chrome.runtime,
 ) {
@@ -91,6 +95,36 @@ async function loginWithAppTokenHandler(
     }
 }
 
+/**
+ * The web app of one's own server, whose messages arrive by way of
+ * public/web-app-bridge.js
+ */
+function addBridgeListener(
+    listener: Parameters<typeof addListener>[0],
+    runtimeAPI: typeof chrome.runtime,
+    localStorageAPI: LimitedBrowserStorage,
+) {
+    runtimeAPI.onMessage.addListener((message, sender, sendResponse) => {
+        const packed = message?.memexWebApp
+        if (!packed || sender.id !== runtimeAPI.id) {
+            return false
+        }
+        const receive = async () => {
+            const stored = await localStorageAPI.get(SERVER_SYNC_STORAGE_KEY)
+            const state = stored[SERVER_SYNC_STORAGE_KEY] as ServerState
+            const webUrl = state?.server?.webUrl
+            const origins = webUrl ? [new URL(webUrl).origin] : []
+            const messageObj = getMessage(packed, sender, origins)
+            // Every message is answered, or the sender waits for good
+            if (!messageObj || listener(sendResponse, messageObj) === false) {
+                sendResponse(null)
+            }
+        }
+        void receive()
+        return true
+    })
+}
+
 export async function listenToWebAppMessage(
     authService: AuthService,
     runtimeAPI: Runtime.Static,
@@ -101,92 +135,93 @@ export async function listenToWebAppMessage(
             ? ['https://memex.social']
             : ['http://localhost:3000', 'https://staging.memex.social']
 
-    await authService.waitForAuthReady()
-
     let reactingToMessage = false
-    addListener(
-        (sendResponse, messageObj) => {
-            // JS is mostly event-loop concurrent: https://stackoverflow.com/a/5347062
-            // So we have a simple lock here to prevent multiple tabs of the app contacting the extension, this works so-so
-            // This will not prevent multiple instances of the service worker to react
-            if (reactingToMessage) {
-                return false
-            }
-            reactingToMessage = true
+    const react: Parameters<typeof addListener>[0] = (
+        sendResponse,
+        messageObj,
+    ) => {
+        // JS is mostly event-loop concurrent: https://stackoverflow.com/a/5347062
+        // So we have a simple lock here to prevent multiple tabs of the app contacting the extension, this works so-so
+        // This will not prevent multiple instances of the service worker to react
+        if (reactingToMessage) {
+            return false
+        }
+        reactingToMessage = true
 
-            if (messageObj.message === ExtMessage.TRIGGER_ONBOARDING) {
-                authService.getCurrentUser().then((user) => {
-                    const isLoggedIn = !!user
-                    if (isLoggedIn) {
-                        sendResponse(packMessage(ExtMessage.TRIGGER_ONBOARDING))
-                        chrome.tabs.create({
-                            url: `${OVERVIEW_URL}?${ONBOARDING_QUERY_PARAMS.NEW_USER}`,
-                        })
-                        chrome.tabs.query({}).then((tabs) => {
-                            const authTab = tabs.find((tab) =>
-                                expectedOrigins.some((origin) =>
-                                    tab.url.startsWith(`${origin}/auth`),
-                                ),
-                            )
-                            if (authTab) {
-                                chrome.tabs.remove(authTab.id)
-                            }
-                        })
-                        reactingToMessage = false
-                        return true
-                    }
-                })
-            }
-            if (messageObj.message === ExtMessage.EXT_IS_LOGGED_IN) {
-                authService.getCurrentUser().then((user) => {
-                    const isLoggedIn = !!user
-                    if (isLoggedIn) {
-                        sendResponse(packMessage(ExtMessage.EXT_IS_LOGGED_IN))
-                        reactingToMessage = false
-                        return true
-                    }
-                })
-            }
-
-            if (messageObj.message === ExtMessage.EXT_IS_READY) {
-                sendResponse(packMessage(ExtMessage.EXT_IS_READY_RESPONSE))
-                reactingToMessage = false
-                return true
-            }
-            if (messageObj.message === ExtMessage.URL_TO_OPEN) {
-                localStorageAPI.set({
-                    '@URL_TO_OPEN': JSON.parse(messageObj.payload),
-                })
-                sendResponse(packMessage(ExtMessage.URL_TO_OPEN))
-                reactingToMessage = false
-                return true
-            }
-
-            // Can not use a promise here, otherwise the listener will never resolve
-            authService
-                .getCurrentUser()
-                .then((val) => {
-                    const isLoggedIn = !!val
-                    if (isLoggedIn) {
-                        return sendTokenToAppHandler(
-                            authService,
-                            sendResponse,
-                            messageObj,
+        if (messageObj.message === ExtMessage.TRIGGER_ONBOARDING) {
+            authService.getCurrentUser().then((user) => {
+                const isLoggedIn = !!user
+                if (isLoggedIn) {
+                    sendResponse(packMessage(ExtMessage.TRIGGER_ONBOARDING))
+                    chrome.tabs.create({
+                        url: `${OVERVIEW_URL}?${ONBOARDING_QUERY_PARAMS.NEW_USER}`,
+                    })
+                    chrome.tabs.query({}).then((tabs) => {
+                        const authTab = tabs.find((tab) =>
+                            expectedOrigins.some((origin) =>
+                                tab.url.startsWith(`${origin}/auth`),
+                            ),
                         )
-                    } else {
-                        return loginWithAppTokenHandler(
-                            authService,
-                            sendResponse,
-                            messageObj,
-                        )
-                    }
-                })
-                .then(() => (reactingToMessage = false))
+                        if (authTab) {
+                            chrome.tabs.remove(authTab.id)
+                        }
+                    })
+                    reactingToMessage = false
+                    return true
+                }
+            })
+        }
+        if (messageObj.message === ExtMessage.EXT_IS_LOGGED_IN) {
+            authService.getCurrentUser().then((user) => {
+                const isLoggedIn = !!user
+                if (isLoggedIn) {
+                    sendResponse(packMessage(ExtMessage.EXT_IS_LOGGED_IN))
+                    reactingToMessage = false
+                    return true
+                }
+            })
+        }
 
-            // Indicates that we want to send an async response
+        if (messageObj.message === ExtMessage.EXT_IS_READY) {
+            sendResponse(packMessage(ExtMessage.EXT_IS_READY_RESPONSE))
+            reactingToMessage = false
             return true
-        },
-        expectedOrigins,
-        runtimeAPI,
-    )
+        }
+        if (messageObj.message === ExtMessage.URL_TO_OPEN) {
+            localStorageAPI.set({
+                '@URL_TO_OPEN': JSON.parse(messageObj.payload),
+            })
+            sendResponse(packMessage(ExtMessage.URL_TO_OPEN))
+            reactingToMessage = false
+            return true
+        }
+
+        // Can not use a promise here, otherwise the listener will never resolve
+        authService
+            .getCurrentUser()
+            .then((val) => {
+                const isLoggedIn = !!val
+                if (isLoggedIn) {
+                    return sendTokenToAppHandler(
+                        authService,
+                        sendResponse,
+                        messageObj,
+                    )
+                } else {
+                    return loginWithAppTokenHandler(
+                        authService,
+                        sendResponse,
+                        messageObj,
+                    )
+                }
+            })
+            .finally(() => (reactingToMessage = false))
+
+        // Indicates that we want to send an async response
+        return true
+    }
+    // Before any waiting, so that a message which starts the extension is heard
+    addBridgeListener(react, runtimeAPI, localStorageAPI)
+    await authService.waitForAuthReady()
+    addListener(react, expectedOrigins, runtimeAPI)
 }

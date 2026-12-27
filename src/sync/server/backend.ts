@@ -117,6 +117,8 @@ export class SupabasePersonalCloudBackend
             getPersistentStorageManager: () => StorageManager &
                 LocalAccountStorage
             listen?: ListenForChanges
+            /** Followed lists, or what is new in them, may have changed */
+            onFeedChange?: () => void
             /** The sync engine's ID for this device */
             getDeviceId: () => Promise<string | number | null | undefined>
             /** The server answered: anything else waiting can be sent */
@@ -385,7 +387,11 @@ export class SupabasePersonalCloudBackend
                 getToken: async () =>
                     (await this.deps.auth.getAccess())?.token ?? null,
                 onChange: () => this.triggerSyncContinuation(),
-                onListening: () => this.triggerSyncContinuation(),
+                onListening: () => {
+                    this.triggerSyncContinuation()
+                    this.deps.onFeedChange?.()
+                },
+                onFeedChange: () => this.deps.onFeedChange?.(),
             }),
         }
     }
@@ -785,11 +791,8 @@ export class SupabasePersonalCloudBackend
             ),
             ...uploads.map((upload) => mediaPath(userId, 'pdf', upload)),
         ])
-        // TODO(sync/archives): make row/file deletion durable and retryable as
-        // one operation. This removes page_versions rows before Storage
-        // objects, so a failed object delete can leave orphaned archives.
-        const versions = await client.removePageVersions(token, pages)
-        await client.removeFiles(token, [...paths, ...versions])
+        await client.removePageVersions(token, pages)
+        await client.removeFiles(token, paths)
     }
 
     private async send(

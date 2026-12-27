@@ -1,14 +1,7 @@
-import {
-    createCache,
-    createMirror,
-    rebuildIntoSandboxedIframe,
-} from 'rrweb-snapshot'
 import * as Global from 'src/content-scripts/content_script/global'
 import { runInBackground, setupRpcConnection } from 'src/util/webextensionRPC'
-import {
-    embedAssets,
-    unpackArchive,
-} from '@worldbrain/memex-common/ts/page-versions/archive'
+import { unpackArchive } from '@worldbrain/memex-common/ts/page-versions/archive'
+import { showArchiveInFrame } from '@worldbrain/memex-common/ts/page-versions/show'
 import type { PageArchive } from '@worldbrain/memex-common/ts/page-versions/types'
 import type { PageVersionsRemoteInterface } from '../types'
 import {
@@ -72,20 +65,7 @@ async function show() {
  * anything in it from running
  */
 function render(archive: PageArchive) {
-    const { iframe } = rebuildIntoSandboxedIframe(embedAssets(archive), {
-        root: document.body,
-        cache: createCache(),
-        mirror: createMirror(),
-        hackCss: true,
-    })
-    const copy = iframe.contentDocument
-    // Would move the tab elsewhere, or change what this page's own files are
-    copy.querySelectorAll(
-        'script, base, meta[http-equiv], object, embed',
-    ).forEach((element) => element.remove())
-    copy.querySelectorAll('iframe').forEach((element) =>
-        element.setAttribute('sandbox', ''),
-    )
+    const copy = showArchiveInFrame(archive, document.body).contentDocument
     for (const { name, value } of Array.from(copy.documentElement.attributes)) {
         document.documentElement.setAttribute(name, value)
     }

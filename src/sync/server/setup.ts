@@ -16,6 +16,7 @@ export function createServerSync(deps: {
     getPersistentStorageManager: () => StorageManager
     getPersonalCloud: () => PersonalCloudBackground
     onPushed: () => void
+    onFeedChange: () => void
 }) {
     const store = new ServerStateStore(chrome.storage.local)
     const auth = new SupabaseAuthService({ store })
@@ -28,6 +29,7 @@ export function createServerSync(deps: {
         getPendingActions: () =>
             deps.getPersonalCloud().actionQueue.pendingActionCount,
         listen: listenForChanges,
+        onFeedChange: deps.onFeedChange,
         getDeviceId: () =>
             deps.getPersonalCloud().options.settingStore.get('deviceId'),
     })

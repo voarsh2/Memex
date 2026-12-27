@@ -25,12 +25,21 @@ Page-content and site-icon uploads retry when a later local change asks for
 them. The media-record notification is durable and retries independently after
 the file upload succeeds; PDFs use that same notification path, so they do not
 need a later page overwrite. A server rejection such as a size or type limit is
-not retried. Deleting an account leaves its files in storage. The design and
-what comes next: [backend-design.md](backend-design.md).
+not retried. The design and what comes next:
+[backend-design.md](backend-design.md).
 
 The server address is set in Settings; sign-in uses "Login to Memex".
 `npm run smoke:sync` checks the whole path against a local Supabase.
 
-To remove an account together with its stored files (deleting only the user
-leaves the files behind), run `scripts/delete-account.mjs`; its first lines say
-how.
+Deleting a user, in Studio or otherwise, removes their records, and the
+database then asks the `cleanup-files` function to remove their stored files.
+The function must be deployed for that. Where it is not at
+`http://kong:8000/functions/v1/cleanup-files` from the database, store its
+address once:
+
+```sql
+select vault.create_secret('https://YOUR_HOST/functions/v1/cleanup-files', 'cleanup_files_url');
+```
+
+It can be called by hand too, and removes whatever an earlier run missed.
+`scripts/delete-account.mjs` still works without it.

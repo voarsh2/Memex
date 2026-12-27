@@ -72,13 +72,7 @@ export class SupabasePageVersions implements PageVersionRemote {
             return false
         }
         const { client, token } = access
-        // TODO(sync/archives): make row/file deletion durable and retryable;
-        // the row is removed before its Storage object, so a failed file
-        // deletion can leave an orphan until reconciliation exists.
-        const paths = await client.removePageVersion(token, id)
-        if (paths.length) {
-            await client.removeFiles(token, paths)
-        }
+        await client.removePageVersion(token, id)
         return true
     }
 

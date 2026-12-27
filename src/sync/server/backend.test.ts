@@ -11,7 +11,10 @@ import { SupabasePersonalCloudBackend } from './backend'
 import { SupabaseMediaBackend } from './media'
 import { SupabasePdfUploads } from './media'
 import { PersonalCloudUpdateType } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
-import { mediaPath } from '@worldbrain/memex-common/ts/sync-server/client'
+import {
+    mediaPath,
+    SupabaseClient,
+} from '@worldbrain/memex-common/ts/sync-server/client'
 import {
     clean,
     uploadedRecord,
@@ -916,5 +919,41 @@ describe('sync to a Supabase server', () => {
             'http://localhost:54321',
         )
         expect(() => checkServerUrl('http://memex.example')).toThrow('https')
+    })
+})
+
+describe('removing page versions', () => {
+    it('keeps the row until its file is gone, so that it can be retried', async () => {
+        let rows = [{ id: 'copy-1', archive_path: 'user-1/version/copy-1' }]
+        const removed: string[] = []
+        let storageDown = true
+        const client = new SupabaseClient(
+            { url: 'http://memex.test', key: 'key' },
+            (async (url: string, init: RequestInit) => {
+                if (url.includes('/storage/v1/object/')) {
+                    if (storageDown) {
+                        return new Response('{}', { status: 500 })
+                    }
+                    removed.push(...JSON.parse(init.body as string).prefixes)
+                    return new Response('{}')
+                }
+                const found = rows
+                if (init.method === 'DELETE') {
+                    rows = []
+                }
+                return new Response(JSON.stringify(found))
+            }) as typeof globalThis.fetch,
+        )
+
+        await expect(
+            client.removePageVersion('token', 'copy-1'),
+        ).rejects.toThrow()
+        expect(rows).toHaveLength(1)
+
+        storageDown = false
+        await client.removePageVersion('token', 'copy-1')
+
+        expect(removed).toEqual(['user-1/version/copy-1'])
+        expect(rows).toEqual([])
     })
 })
