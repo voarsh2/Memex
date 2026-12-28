@@ -68,9 +68,32 @@ export default class ServerSync extends React.Component<{}, State> {
         if (!this.isMounted || this.state.saving) {
             return
         }
-        const { url, key, webUrl } = this.state
+        let { url, key, webUrl } = this.state
         this.setState({ saving: true })
         try {
+            if (webUrl.trim()) {
+                const base = webUrl.trim().replace(/\/+$/, '')
+                const response = await fetch(`${base}/server.json`)
+                if (!response.ok) {
+                    throw new Error(
+                        `Could not load server settings from ${base}`,
+                    )
+                }
+                const discovered = await response.json()
+                if (
+                    typeof discovered?.url !== 'string' ||
+                    typeof discovered?.key !== 'string' ||
+                    !discovered.url ||
+                    !discovered.key
+                ) {
+                    throw new Error(
+                        `${base}/server.json did not contain a server URL and publishable key`,
+                    )
+                }
+                url = discovered.url
+                key = discovered.key
+                this.setState({ url, key, webUrl: base })
+            }
             this.show(await serverSync.setSyncServer({ url, key, webUrl }))
         } catch (error) {
             if (this.isMounted) {

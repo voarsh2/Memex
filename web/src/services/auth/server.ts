@@ -82,9 +82,17 @@ export default class ServerAuthService extends AuthServiceBase {
         await this.signedIn(user.id, user.email!)
     }
 
-    async registerWithEmailPassword(): Promise<{ result: RegistrationResult }> {
-        // Accounts are made from the extension, where the data comes from
-        return { result: { status: 'error', reason: 'unknown' } }
+    async registerWithEmailPassword(
+        options: EmailPasswordCredentials,
+    ): Promise<{ result: RegistrationResult }> {
+        const result = await this.options.server.registerWithEmailAndPassword(
+            options.email,
+            options.password,
+        )
+        if (result.result.status === 'registered-and-authenticated') {
+            await this.takeUpSession()
+        }
+        return result
     }
 
     async loginWithProvider(): Promise<{ result: LoginResult }> {

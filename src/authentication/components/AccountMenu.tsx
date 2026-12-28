@@ -3,6 +3,7 @@ import styled from 'styled-components'
 import OverlayMenu from 'src/common-ui/components/design-library/overlay-menu/OverlayMenu'
 import { TypographyHeadingBig } from 'src/common-ui/components/design-library/typography'
 import { auth } from 'src/util/remote-functions-background'
+import { serverSync } from 'src/util/remote-functions-background'
 import { withCurrentUser } from 'src/authentication/components/AuthConnector'
 import { LOGIN_URL } from 'src/constants'
 import { ButtonSideMenu } from 'src/common-ui/components/design-library/buttons'
@@ -13,7 +14,12 @@ import { AuthContextInterface } from 'src/authentication/background/types'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import * as icons from 'src/common-ui/components/design-library/icons'
 
-const handleLoginClick = () => {
+const handleLoginClick = async () => {
+    const status = await serverSync.getServerSyncStatus()
+    if (status.server?.webUrl) {
+        await chrome.tabs.create({ url: status.server.webUrl })
+        return
+    }
     window.location.href = LOGIN_URL
 }
 
