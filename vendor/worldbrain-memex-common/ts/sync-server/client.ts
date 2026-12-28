@@ -104,6 +104,35 @@ export function checkServerUrl(input: string): string {
     return url.origin + url.pathname.replace(/\/+$/, '')
 }
 
+/**
+ * The server a web app shows, which it publishes as "server.json" beside itself.
+ * Null where it publishes none, or cannot be reached
+ */
+export async function loadPublishedServer(
+    webUrl: string,
+    fetchFn: typeof fetch,
+): Promise<{ url: string; key: string } | null> {
+    try {
+        const response = await fetchFn(`${webUrl}/server.json`, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(10000),
+        })
+        // A static server may answer a missing file with the app's own page
+        if (
+            !response.ok ||
+            !response.headers.get('content-type')?.includes('json')
+        ) {
+            return null
+        }
+        const { url, key } = await response.json()
+        return typeof url === 'string' && typeof key === 'string'
+            ? { url, key }
+            : null
+    } catch {
+        return null
+    }
+}
+
 /** Only linked to, so a plain address on one's own network will do */
 export function checkWebAppUrl(input: string): string {
     const url = new URL(input.trim())

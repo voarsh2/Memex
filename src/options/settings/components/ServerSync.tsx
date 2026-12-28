@@ -18,7 +18,7 @@ interface State {
 
 export default class ServerSync extends React.Component<{}, State> {
     state: State = {
-        url: 'http://localhost:54321',
+        url: '',
         key: '',
         webUrl: '',
         saving: false,
@@ -136,17 +136,17 @@ export default class ServerSync extends React.Component<{}, State> {
                 <SettingSection
                     title={'Sync server'}
                     description={
-                        'Your own server, to sync pages, notes and spaces through. Changing it signs you out.'
+                        'Your own server, to sync pages, notes and spaces through. With a web app, its address is all you need to enter. Changing server signs you out.'
                     }
                     icon={'reload'}
                 >
                     <Form>
-                        {this.renderField('url', 'Server address')}
-                        {this.renderField('key', 'Publishable (anon) key')}
                         {this.renderField(
                             'webUrl',
-                            'Web app address, for share links (optional)',
+                            'Web app address (optional)',
                         )}
+                        {this.renderField('url', 'Server address')}
+                        {this.renderField('key', 'Publishable (anon) key')}
                         <div id="server-sync-save">
                             <PrimaryAction
                                 type="forth"

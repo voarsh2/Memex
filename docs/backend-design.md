@@ -346,12 +346,17 @@ the extension.
 
 ## One sign-in for the extension and the web app
 
+The web app address is all that needs entering: it publishes the server's address
+and publishable key as `server.json`, which the extension reads on saving. That
+wins over anything typed, as both must be on one server. Without a web app, or
+one which publishes no such file, the server address and key are typed in.
+
 With a web app address set in the extension, signing in to either signs in both,
 as with memex.social, and the feed framed inside the extension is signed in.
 The extension can also be signed in without any web app.
 
 - The message flow is the original one (`src/authentication/background/
-  auth-sync.ts`, `web/src/services/auth/auth-sync.ts`): whichever is signed in
+auth-sync.ts`, `web/src/services/auth/auth-sync.ts`): whichever is signed in
   makes a one-time code and the other uses it for a session of its own. The
   `login-token` function makes the code.
 - The hosted web app messaged the extension directly. Chrome only allows that

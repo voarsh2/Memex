@@ -14,6 +14,7 @@ import type { ServerStateStore } from './store'
 import {
     checkServerUrl,
     checkWebAppUrl,
+    loadPublishedServer,
     ServerError,
     SupabaseClient,
 } from './client'
@@ -54,13 +55,31 @@ export class SupabaseAuthService implements AuthService {
         return new SupabaseClient(server, this.deps.fetch, this.now)
     }
 
-    /** Changing servers signs out, as accounts belong to one server */
+    /**
+     * A web app says which server it shows, so its address is enough. That wins
+     * over what was typed, as one sign-in for both needs one server.
+     * Changing servers signs out, as accounts belong to one server
+     */
     async setServer(input: { url: string; key: string; webUrl?: string }) {
         const webUrl = input.webUrl?.trim()
+            ? checkWebAppUrl(input.webUrl)
+            : undefined
+        const fetchFn = this.deps.fetch ?? fetch
+        const published = webUrl
+            ? await loadPublishedServer(webUrl, fetchFn)
+            : null
+        const { url, key } = published ?? input
+        if (!url.trim() || !key.trim()) {
+            throw new Error(
+                webUrl
+                    ? 'That web app gave no server details: enter the server address and key too'
+                    : 'Enter your web app address, or the server address and key',
+            )
+        }
         const server = {
-            url: checkServerUrl(input.url),
-            key: input.key.trim(),
-            ...(webUrl ? { webUrl: checkWebAppUrl(webUrl) } : {}),
+            url: checkServerUrl(url),
+            key: key.trim(),
+            ...(webUrl ? { webUrl } : {}),
         }
         const before = await this.deps.store.load()
         const same =
