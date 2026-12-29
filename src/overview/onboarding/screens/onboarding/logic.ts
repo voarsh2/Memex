@@ -12,7 +12,9 @@ import {
     getRemoteEventEmitter,
 } from 'src/util/webextensionRPC'
 
-const MEMEX_ONBOARDING_URL = 'https://links.memex.garden/onboarding/new-user'
+// TODO: replace the hosted Memex videos and tutorials for new users, which are
+// down. Then open them again, here and after the first sign-in
+// const MEMEX_ONBOARDING_URL = 'https://links.memex.garden/onboarding/new-user'
 
 type EventHandler<EventName extends keyof Event> = UIEventHandler<
     State,
@@ -208,7 +210,7 @@ export default class Logic extends UILogic<State, Event> {
                 await this.openLinkIfAvailable()
                 _window.close()
             } else {
-                _window.open(MEMEX_ONBOARDING_URL, '_blank')
+                // _window.open(MEMEX_ONBOARDING_URL, '_blank')
                 _window.close()
                 // // check if user has been coming from Google or Twitter login & if they account creation was in the last 10s
                 // if (!newSignUp) {

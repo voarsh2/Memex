@@ -71,14 +71,13 @@ export default class LoginOrSignupPageLogic extends UILogic<
                 }
             }
 
-            if (authEnforced.isNewUser || authEnforced.reactivatedUser) {
-                window.open(
-                    'https://links.memex.garden/onboarding/new-user',
-                    '_blank',
-                )
-            } else {
-                this.emitMutation({ signupLoadState: { $set: 'success' } })
-            }
+            // TODO: the videos and tutorials for new users are down: replace them
+            // if (authEnforced.isNewUser || authEnforced.reactivatedUser) {
+            //     window.open(
+            //         'https://links.memex.garden/onboarding/new-user',
+            //         '_blank',
+            //     )
+            // }
             this.emitMutation({ signupLoadState: { $set: 'success' } })
         })
     }
