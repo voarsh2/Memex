@@ -448,16 +448,13 @@ export class AnnotationsSidebarInPage extends AnnotationsSidebarContainer<Props>
                 {super.renderModals()}
                 {this.state.showLoginModal && (
                     <LoginModal
-                        routeToLoginBtn
                         ignoreReactPortal
-                        contentSharingBG={this.props.contentSharingBG}
                         contentScriptBG={this.props.contentScriptsBG}
                         onClose={() =>
                             this.processEvent('setLoginModalShown', {
                                 shown: false,
                             })
                         }
-                        browserAPIs={this.props.browserAPIs}
                     />
                 )}
                 {this.state.showDisplayNameSetupModal && (

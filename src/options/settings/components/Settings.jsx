@@ -6,7 +6,6 @@ import SearchInjection from './SearchInjectionContainer'
 import Tooltip from './Tooltip'
 import BookmarkSync from './BookmarkSync'
 import Ribbon from './Ribbon'
-import ServerSync from './ServerSync'
 import PageCopies from './PageCopies'
 import KeyboardShortcutsContainer from './keyboard-shortcuts-container'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
@@ -30,7 +29,6 @@ export default () => (
             <Tooltip />
             <Ribbon />
             <PageCopies />
-            <ServerSync />
         </SettingsContent>
     </React.Fragment>
 )

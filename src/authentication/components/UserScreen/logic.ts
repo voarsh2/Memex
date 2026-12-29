@@ -5,7 +5,7 @@ import {
     UIEventHandler,
 } from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 import type { Dependencies, State, Event } from './types'
-import { getWebLoginUrl } from 'src/authentication/web-login'
+import { serverSync } from 'src/util/remote-functions-background'
 import { checkStripePlan } from '@worldbrain/memex-common/ts/subscriptions/storage'
 import {
     DEFAULT_POWERUP_LIMITS,
@@ -61,6 +61,7 @@ export default class Logic extends UILogic<State, Event> {
         systemSelectMenuState: false,
         generateTokenDisplay: null,
         copyToClipBoardState: 'pristine',
+        server: null,
     })
 
     async init() {
@@ -76,14 +77,19 @@ export default class Logic extends UILogic<State, Event> {
                     currentUser: { $set: user },
                 })
             } else {
-                const webLogin = await getWebLoginUrl()
-                if (webLogin) {
-                    window.location.replace(webLogin)
-                    // Or the form would show while the page is left
-                    await new Promise(() => {})
+                // ServerSync, which shows the fields, says why if this fails
+                const status = await serverSync
+                    .getServerSyncStatus()
+                    .catch((err) => console.error(err))
+                const server = status ? status.server : null
+                this.emitMutation({
+                    server: { $set: server ?? null },
+                    mode: { $set: 'signup' },
+                })
+                // With a web app, sign up and login happen there
+                if (server?.webUrl) {
+                    await chrome.tabs.create({ url: `${server.webUrl}/auth` })
                 }
-                // Without a web app the form is shown here
-                this.emitMutation({ mode: { $set: 'signup' } })
             }
         })
     }
@@ -179,6 +185,11 @@ export default class Logic extends UILogic<State, Event> {
             previousState.currentUser.email,
         )
     }
+
+    signedOut: EventHandler<'signedOut'> = ({ event }) => ({
+        currentUser: { $set: null },
+        server: { $set: event.server ?? null },
+    })
 
     cleanup: EventHandler<'cleanup'> = () => {
         clearTimeout(this.copyResetTimer)

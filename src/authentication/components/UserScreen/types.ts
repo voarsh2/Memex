@@ -44,6 +44,7 @@ export interface State {
     generateTokenDisplay: string
     systemSelectMenuState: boolean
     copyToClipBoardState: UITaskState
+    server: { webUrl?: string } | null
 }
 
 export type Event = UIEvent<{
@@ -55,6 +56,7 @@ export type Event = UIEvent<{
     getCurrentUser: { currentUser: AuthenticatedUser }
     sendPasswordReset: null
     cleanup: null
+    signedOut: { server?: State['server'] }
     generateLoginToken: { system: string }
     setSubscriptionStatus: {
         email: string | null
