@@ -1,5 +1,9 @@
 import React from 'react'
-import { getFeedUrl, getWebAppUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
+import {
+    getFeedUrl,
+    getWebAppUrl,
+} from '@worldbrain/memex-common/ts/content-sharing/utils'
+import { SERVER_SYNC_STORAGE_KEY } from '@worldbrain/memex-common/ts/sync-server/store'
 import styled, { css, keyframes } from 'styled-components'
 
 import ListShareModal from '@worldbrain/memex-common/ts/content-sharing/ui/list-share-modal'
@@ -224,11 +228,36 @@ export class DashboardContainer extends StatefulUIElement<
         }
     }
 
+    async componentDidMount() {
+        this.props.browserAPIs.storage.onChanged.addListener(
+            this.handleSessionChange,
+        )
+        await super.componentDidMount()
+    }
+
     componentWillUnmount(): Promise<void> {
         super.componentWillUnmount()
 
+        this.props.browserAPIs.storage.onChanged.removeListener(
+            this.handleSessionChange,
+        )
         document.removeEventListener('keydown', this.handleChangeFocusItem)
         return
+    }
+
+    /** Signing in and out happen elsewhere, such as on the account page */
+    private handleSessionChange = (
+        changes: { [key: string]: chrome.storage.StorageChange },
+        area: string,
+    ) => {
+        const change = area === 'local' && changes[SERVER_SYNC_STORAGE_KEY]
+        if (
+            change &&
+            change.oldValue?.session?.userId !==
+                change.newValue?.session?.userId
+        ) {
+            this.processEvent('checkSharingAccess', null)
+        }
     }
 
     releaseLock = () => {
@@ -1682,22 +1711,11 @@ export class DashboardContainer extends StatefulUIElement<
                     positioning="centerCenter"
                 >
                     <LoginModal
-                        authBG={this.props.authBG}
-                        contentSharingBG={this.props.contentShareBG}
-                        onSuccess={() => {
+                        onClose={() =>
                             this.processEvent('setShowLoginModal', {
                                 isShown: false,
                             })
-                            setTimeout(
-                                () =>
-                                    this.processEvent(
-                                        'checkSharingAccess',
-                                        null,
-                                    ),
-                                1000,
-                            )
-                        }}
-                        browserAPIs={this.props.browserAPIs}
+                        }
                     />
                 </OverlayModals>
             )
