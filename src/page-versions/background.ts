@@ -5,6 +5,7 @@ import {
     removeHighlightMarks,
 } from '@worldbrain/memex-common/ts/page-versions/archive'
 import { blobToDataUrl } from '@worldbrain/memex-common/ts/utils/blob-to-data-url'
+import { isMissingFile } from '@worldbrain/memex-common/ts/sync-server/client'
 import { quoteText } from '@worldbrain/memex-common/ts/page-versions/find-quote'
 import { ARCHIVE_FORMAT } from '@worldbrain/memex-common/ts/page-versions/types'
 import { sha256 } from '@worldbrain/memex-common/ts/utils/sha256'
@@ -41,6 +42,8 @@ export interface PageVersionRemote {
     /** Newest first. Null when nobody is signed in to ask */
     list(normalizedUrl: string): Promise<PageVersionSummary[] | null>
     texts?(normalizedUrl: string): Promise<{ id: string; text: string }[]>
+    /** All there are, without their archives */
+    listAll?(): Promise<Omit<PageVersion, 'archive' | 'pending'>[]>
     /** False if it couldn't be asked */
     remove?(id: string): Promise<boolean>
 }
@@ -55,6 +58,8 @@ export class PageVersionsBackground {
     /** One version for each load of a page, however many notes are made */
     private loads = new Map<string, Promise<string | undefined>>()
     private uploading: Promise<void> | null = null
+    /** While what the server holds is being brought back */
+    private holdingUploads = false
     /** Copies whose files are still being added */
     private keeping = new Set<string>()
     /** Settles when the files of earlier captures have been added */
@@ -359,7 +364,7 @@ export class PageVersionsBackground {
     /** Sends what the server lacks; failed uploads remain pending */
     uploadPending(): Promise<void> {
         const { remote, storage } = this.deps
-        if (!remote) {
+        if (!remote || this.holdingUploads) {
             return Promise.resolve()
         }
         this.uploading ??= (async () => {
@@ -381,6 +386,47 @@ export class PageVersionsBackground {
             }
         })()
         return this.uploading
+    }
+
+    /**
+     * Brings back every archive which only the server has, then runs `remove`.
+     * Uploads wait meanwhile, or one would be sent there and dropped here. What
+     * is brought back is left to be sent to whichever account is next
+     */
+    async keepServerCopies(remove: () => Promise<void>): Promise<void> {
+        const { remote, storage } = this.deps
+        // A second call ending would let uploads go while the first still runs
+        if (this.holdingUploads) {
+            throw new Error('Your account is already being deleted')
+        }
+        this.holdingUploads = true
+        try {
+            await this.archiving
+            await this.uploading
+            for (const version of (await remote?.listAll?.()) ?? []) {
+                const local = await storage.getPageVersion(version.id)
+                let archive = local?.archive
+                try {
+                    archive ??= await remote.download(version.id)
+                } catch (err) {
+                    // Already lost on the server: nothing is left to keep
+                    if (isMissingFile(err)) {
+                        continue
+                    }
+                    throw err
+                }
+                if (archive) {
+                    await storage.putPageVersion({
+                        ...version,
+                        archive,
+                        pending: 1,
+                    })
+                }
+            }
+            await remove()
+        } finally {
+            this.holdingUploads = false
+        }
     }
 
     openPageVersion = async (args: PageVersionRef & { quote?: string }) => {

@@ -351,6 +351,11 @@ and publishable key as `server.json`, which the extension reads on saving. That
 wins over anything typed, as both must be on one server. Without a web app, or
 one which publishes no such file, the server address and key are typed in.
 
+With a web app, its `/auth` page is the one place the extension sends anyone to
+sign up or in, as with memex.social: saving the address opens it, and so does
+every "Login" in the extension. The extension's own form is only for use without
+a web app.
+
 With a web app address set in the extension, signing in to either signs in both,
 as with memex.social, and the feed framed inside the extension is signed in.
 The extension can also be signed in without any web app.
@@ -364,21 +369,35 @@ auth-sync.ts`, `web/src/services/auth/auth-sync.ts`): whichever is signed in
   `public/web-app-bridge.js` to its pages, frames included, to pass the messages.
 - Signing out of the web app is kept to: it is not signed back in by the
   extension until someone signs in there.
-- As in the original, signing out of the extension leaves the web app signed in,
-  and opening the web app signed in signs the extension in.
+- Logging out of the extension logs the web app out too, at once if it is open
+  and otherwise when next opened. Or a web tab would sign the extension back in.
 
 Without a web app address there is nowhere for the feed or a shared link to
 open, so the extension hides the feed button and the invite links.
 
-## To do: delete account
+## Delete account
 
-Self-service, from the extension's account page and the web frontend: a "Delete
-account" button calling a real server endpoint. The endpoint removes the
-signed-in user (records go with the user, and the `cleanup-files` function
-removes their stored files). It
-needs the service role key, so it runs on the server, e.g. as an Edge Function,
-and only ever deletes the caller. `scripts/delete-account.mjs` does the same
-for an administrator until then.
+"Delete Account" on the extension's account page removes the signed-in account
+through the `delete-account` function, which only ever deletes its caller.
+Records and shared data go with the user, and `cleanup-files` removes the stored
+files. `scripts/delete-account.mjs` does the same for an administrator.
+An open web app, or one opened later beside the extension, signs out too.
+
+The device keeps its data. Deleting is refused while the account holds changes
+or files which this device has yet to download. Page copies which only the
+server has are downloaded first, and nothing is deleted if that fails. The next
+account signed in to is sent everything, even one other devices already use.
+
+What may surprise:
+
+- **Shared spaces:** their links stop working, and other people's replies and
+  additions in them are lost. The device's own copies are still marked as shared,
+  so signing in to a new account should publish them again (not yet tested).
+- **Other devices:** they keep their data, but lose any page copy which only the
+  server had.
+- **Uploaded PDFs:** they are not downloaded first, so one uploaded from another
+  device is lost.
+- **Web app:** it has no delete button yet.
 
 ## Sharing and replies
 
@@ -407,6 +426,32 @@ readers without a second upload. A note is copied while its privacy level is
 `SHARED` or `SHARED_PROTECTED`, or while it is `PROTECTED` and in a shared list
 (shared to chosen lists only). Deleting the record, or unsharing, removes the
 copy.
+
+**Copying is done in parts.** A first upload shares every list in one push, and
+copying all they hold within that request ran past its time limit, so it was
+sent again for good. A list just shared now notes what it holds in
+`share_backlog`. After its push the client calls `share_continue` until none is
+left. A part is a fixed size however much there is, and is asked for smaller if
+it runs out of time. Copying is apart from the push, so failing at it holds up
+no upload. What remains is kept, and copied after a later push or when the
+extension reconnects. Where no app asks, as when the browser is closed, a
+pg_cron job (`finish_sharing`, every minute) copies the rest. Until it is done a
+reader sees part of the list.
+
+**How this differs from the original, and why.** Firebase copied a shared list in
+chunks of 100 pages, in functions which ran after each write, with no browser
+needed. If it was cut short, a retry skipped the list and left it partly filled.
+
+- Postgres rather than Firestore: the backend has to be self-hostable, and
+  Firebase is not.
+- A request has 8 seconds: Supabase's default for someone signed in, so that one
+  person cannot tie up the database. Raising it would only move the point at
+  which a large share fails.
+- Copying began inside the save: database triggers run within the request which
+  writes, unlike functions run afterwards. Hence the parts.
+- The app asks for each part, which fills a list within seconds. The scheduled
+  job covers an app which stops asking, so copying needs no browser open, as in
+  the original.
 
 **Other people's writes** (replies, and entries or notes added by a member) go
 straight into the shared tables through functions which check the role. They are

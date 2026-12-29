@@ -107,6 +107,12 @@ async function main() {
         getPersistentStorageManager: () => persistentStorageManager,
         getPersonalCloud: () => backgroundModules.personalCloud,
         onPushed: () => void pageVersions?.uploadPending(),
+        keepServerCopies: async (remove) => {
+            if (!pageVersions) {
+                throw new Error('Memex is still starting: try again')
+            }
+            await pageVersions.keepServerCopies(remove)
+        },
         onFeedChange: () => void copyFollowedLists(),
     })
     // One at a time, or two would each add what neither found there

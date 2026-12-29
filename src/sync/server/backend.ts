@@ -39,6 +39,10 @@ import { hasLocalAccountData, type LocalAccountStorage } from './local-data'
 const BATCH_SIZE = 500
 const PULL_SIZE = 200
 const RETRY_MS = 60 * 1000
+/** Postgres, on a statement which ran past its time limit */
+const TIMED_OUT = 'statement timeout'
+/** Noted when an account is deleted: the next one gets all this device has */
+const UPLOAD_ALL = 'upload-all'
 /** Which files of these pages and sites the engine should be asked to send */
 function fileInstructions(pageUrls: Set<string>, hostnames: Set<string>) {
     const instructions: PersonalCloudClientInstruction[] = []
@@ -214,6 +218,16 @@ export class SupabasePersonalCloudBackend
         })
     }
 
+    /**
+     * For when the account is deleted: what is on this device then belongs to
+     * nobody, and goes in full to whichever account signs in next
+     */
+    async forgetAccounts() {
+        await this.checkpoints.clear()
+        // Even one which other devices already sync with
+        await this.checkpoints.put({ consumer: UPLOAD_ALL, cursor: 0 })
+    }
+
     /** What is on this device goes to the account now signed in, all of it */
     async addDataToAccount() {
         const access = await this.deps.auth.getAccess()
@@ -268,6 +282,15 @@ export class SupabasePersonalCloudBackend
         // Signed in: start listening, and catch up
         this.triggerSyncContinuation()
         const started = `started:${marker}`
+        if (await this.checkpoints.get(UPLOAD_ALL)) {
+            await this.checkpoints.put({
+                consumer: started,
+                cursor: 0,
+                key: { status: 'in-progress' },
+            })
+            await this.checkpoints.delete(UPLOAD_ALL)
+            return true
+        }
         const row = await this.checkpoints.get(marker)
         const reset = row && lastSequence < row.cursor
         if (reset) {
@@ -390,9 +413,27 @@ export class SupabasePersonalCloudBackend
                 onListening: () => {
                     this.triggerSyncContinuation()
                     this.deps.onFeedChange?.()
+                    // Whatever was cut short while this was away
+                    void this.continueSharing()
                 },
                 onFeedChange: () => this.deps.onFeedChange?.(),
             }),
+        }
+    }
+
+    /**
+     * The server copies a newly shared space a part at a time. Failing at that
+     * holds up no upload: it is asked again after a later one, and on
+     * reconnecting
+     */
+    private async continueSharing(access?: ServerAccess) {
+        try {
+            access ??= await this.deps.auth.getAccess()
+            await access?.client.finishSharing(access.token)
+        } catch (err) {
+            await this.setError(
+                `A shared space is not fully copied yet: ${err.message}`,
+            )
         }
     }
 
@@ -527,6 +568,7 @@ export class SupabasePersonalCloudBackend
                 await client.pushTexts(token, texts)
             }
             await this.setError(undefined)
+            await this.continueSharing(connection.access)
             this.deps.onPushed?.()
         } catch (err) {
             // Thrown on, so that the engine keeps the changes and retries
@@ -799,16 +841,30 @@ export class SupabasePersonalCloudBackend
         connection: Connection,
         changes: UnsentChange[],
         after: number,
-    ) {
+    ): Promise<void> {
         const { client, token } = connection.access
-        const accepted = await client.push(token, {
-            deviceId: connection.deviceId,
-            schemaVersion: this.schemaVersion(),
-            changes: changes.map((change, i) => ({
-                ...change,
-                sequence: after + i + 1,
-            })),
-        })
+        let accepted: number
+        try {
+            accepted = await client.push(token, {
+                deviceId: connection.deviceId,
+                schemaVersion: this.schemaVersion(),
+                changes: changes.map((change, i) => ({
+                    ...change,
+                    sequence: after + i + 1,
+                })),
+            })
+        } catch (err) {
+            // More than the server can save in the time it gives a request,
+            // which sending the same again would never get past. Nothing of
+            // it was kept, so each half goes with the numbers it would have had
+            if (changes.length < 2 || !err.message.includes(TIMED_OUT)) {
+                throw err
+            }
+            const half = Math.ceil(changes.length / 2)
+            await this.send(connection, changes.slice(0, half), after)
+            await this.send(connection, changes.slice(half), after + half)
+            return
+        }
         if (await this.checkpoints.get(connection.marker)) {
             await this.checkpoints.put({
                 consumer: connection.marker,

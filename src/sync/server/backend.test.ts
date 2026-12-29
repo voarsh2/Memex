@@ -39,6 +39,14 @@ function fakeServer() {
         uploadError: null as { status: number; body: object } | null,
         pushError: null as { status: number; body: object } | null,
         pushDelayMs: 0,
+        /** More changes than this at once take too long to save */
+        pushLimit: Infinity,
+        /** Parts of a shared space still to copy. Null: an older server */
+        toShare: 0 as number | null,
+        shareRequests: 0,
+        /** A part larger than this takes too long to copy */
+        shareLimit: Infinity,
+        shareSizes: [] as number[],
         uploads: [] as string[],
         removed: [] as string[],
         listeners: [] as (() => void)[],
@@ -79,6 +87,12 @@ function fakeServer() {
                 const error = state.pushError
                 state.pushError = null
                 return reply(error.body, error.status)
+            }
+            if (body.p_changes.length > state.pushLimit) {
+                return reply(
+                    { message: 'canceling statement due to statement timeout' },
+                    500,
+                )
             }
             if (state.pushDelayMs) {
                 await new Promise((resolve) =>
@@ -164,6 +178,22 @@ function fakeServer() {
                         text: state.texts.get(page),
                     })),
             )
+        }
+        if (url.endsWith('/share_continue')) {
+            state.shareRequests++
+            if (state.toShare === null) {
+                return reply({ code: 'PGRST202', message: 'no function' }, 404)
+            }
+            const size = JSON.parse(init.body as string).p_size
+            state.shareSizes.push(size)
+            if (size > state.shareLimit) {
+                return reply(
+                    { message: 'canceling statement due to statement timeout' },
+                    500,
+                )
+            }
+            state.toShare = Math.max(state.toShare - 1, 0)
+            return reply(state.toShare)
         }
         if (url.endsWith('/sync_push_texts')) {
             for (const { url, text } of body.p_texts) {
@@ -405,6 +435,66 @@ describe('sync to a Supabase server', () => {
         await backgroundModules.personalCloud.actionQueue.forcePendingActionsRetry()
         await settle()
         expect(server.records.has('bookmarks "memex.test/old"')).toBe(true)
+        expect((await store.load()).error).toBeUndefined()
+    })
+
+    it('sends a push which the server cannot save in time in smaller parts', async () => {
+        const server = fakeServer()
+        server.state.pushLimit = 2
+        const { signInAndUpload, collection, queued, store } =
+            await setup(server)
+        const urls = [1, 2, 3, 4, 5].map((n) => `memex.test/${n}`)
+        for (const url of urls) {
+            await collection('bookmarks').createObject({ url, time: 1 })
+        }
+        await signInAndUpload()
+
+        for (const url of urls) {
+            expect(server.state.records.has(`bookmarks "${url}"`)).toBe(true)
+        }
+        expect(await queued()).toBe(0)
+        expect((await store.load()).error).toBeUndefined()
+    })
+
+    it('asks the server to finish copying what was shared', async () => {
+        const server = fakeServer()
+        server.state.toShare = 3
+        const { signInAndUpload } = await setup(server)
+        await signInAndUpload()
+
+        expect(server.state.toShare).toBe(0)
+        expect(server.state.shareRequests).toBeGreaterThanOrEqual(3)
+    })
+
+    it('asks for smaller parts where one takes too long', async () => {
+        const server = fakeServer()
+        server.state.toShare = 2
+        server.state.shareLimit = 200
+        const { signInAndUpload } = await setup(server)
+        await signInAndUpload()
+
+        expect(server.state.toShare).toBe(0)
+        expect(server.state.shareSizes).toContain(125)
+    })
+
+    it('uploads all the same where copying fails', async () => {
+        const server = fakeServer()
+        server.state.toShare = 1
+        server.state.shareLimit = 0
+        const { signInAndUpload, queued, store } = await setup(server)
+        await signInAndUpload()
+
+        expect(await queued()).toBe(0)
+        expect((await store.load()).error).toContain('not fully copied')
+    })
+
+    it('still sends to a server without that step', async () => {
+        const server = fakeServer()
+        server.state.toShare = null
+        const { signInAndUpload, queued, store } = await setup(server)
+        await signInAndUpload()
+
+        expect(await queued()).toBe(0)
         expect((await store.load()).error).toBeUndefined()
     })
 
@@ -873,6 +963,22 @@ describe('sync to a Supabase server', () => {
 
         expect(await backend.otherAccount()).toBeNull()
         expect(await backend.needsFirstUpload()).toBe(true)
+    })
+
+    it('sends everything to an account in use, after the old one is deleted', async () => {
+        const server = fakeServer()
+        const first = await setup(server)
+        await first.signInAndUpload()
+        // Another device's data is in the account
+        const second = await setup(server, { saved: false })
+        await second.signInAndUpload()
+        expect(await second.backend.needsFirstUpload()).toBe(false)
+
+        await second.backend.forgetAccounts()
+
+        expect(await second.backend.needsFirstUpload()).toBe(true)
+        await second.backend.markFirstUploadQueued()
+        expect(await second.backend.needsFirstUpload()).toBe(false)
     })
 
     it('resumes at startup, as the original did', async () => {

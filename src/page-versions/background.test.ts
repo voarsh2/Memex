@@ -170,3 +170,52 @@ describe('copies which have been deleted', () => {
         expect(deletePageVersion).toHaveBeenCalledWith('here')
     })
 })
+
+describe('keeping what the server holds before it is deleted', () => {
+    function setup(download: jest.Mock) {
+        const putPageVersion = jest.fn(async () => {})
+        const background = new PageVersionsBackground({
+            storage: {
+                getPageVersion: async () => null,
+                getPendingPageVersions: jest.fn(async () => []),
+                putPageVersion,
+            } as any,
+            captureTab: jest.fn(),
+            getLoadId: async () => 'load',
+            remote: {
+                listAll: async () => [{ id: 'only-there', title: 'Herons' }],
+                download,
+            } as any,
+        })
+        return { background, putPageVersion }
+    }
+
+    it('brings the copies back before removing anything', async () => {
+        const archive = new Blob(['page'])
+        const { background, putPageVersion } = setup(
+            jest.fn(async () => archive),
+        )
+        await background.keepServerCopies(async () => {
+            expect(putPageVersion).toHaveBeenCalledWith({
+                id: 'only-there',
+                title: 'Herons',
+                archive,
+                pending: 1,
+            })
+        })
+        expect(putPageVersion).toHaveBeenCalled()
+    })
+
+    it('removes nothing if a copy cannot be downloaded', async () => {
+        const { background } = setup(
+            jest.fn(async () => {
+                throw new Error('offline')
+            }),
+        )
+        const remove = jest.fn(async () => {})
+        await expect(background.keepServerCopies(remove)).rejects.toThrow(
+            'offline',
+        )
+        expect(remove).not.toHaveBeenCalled()
+    })
+})

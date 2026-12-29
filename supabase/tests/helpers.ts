@@ -52,12 +52,14 @@ export async function setup(userId?: string) {
     const device = randomUUID()
     await db.query('select register_device($1, $2)', [device, 'test'])
 
-    const push = async (changes: object[], as = db) => {
+    // As the apps do, unless told not to copy what a space shared holds
+    const push = async (changes: object[], as = db, copy = true) => {
         const { rows } = await as.query('select sync_push($1, $2, $3) as seq', [
             device,
             '2026-12-24',
             JSON.stringify(changes),
         ])
+        while (copy && (await shareContinue(as)) > 0) {}
         return Number(rows[0].seq)
     }
     const pull = async (after = 0, limit = 500) => {
@@ -68,6 +70,12 @@ export async function setup(userId?: string) {
         return rows
     }
     return { userId, db, device, push, pull }
+}
+
+/** Copies the next part, and says how much is left */
+export async function shareContinue(db: Client, size = 500) {
+    const { rows } = await db.query('select share_continue($1) as left', [size])
+    return Number(rows[0].left)
 }
 
 export const put = (

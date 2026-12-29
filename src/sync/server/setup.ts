@@ -4,6 +4,7 @@ import type { PersonalCloudBackground } from 'src/personal-cloud/background'
 import { SupabaseAuthService } from '@worldbrain/memex-common/ts/sync-server/auth'
 import { SupabasePersonalCloudBackend } from './backend'
 import { listenForChanges } from '@worldbrain/memex-common/ts/sync-server/live'
+import { keepWorkerAlive } from 'src/util/service-worker-utils'
 import { SupabaseMediaBackend, SupabasePdfUploads } from './media'
 import { createServerSyncRemoteFunctions } from './remote'
 import { ServerStateStore } from '@worldbrain/memex-common/ts/sync-server/store'
@@ -17,6 +18,7 @@ export function createServerSync(deps: {
     getPersonalCloud: () => PersonalCloudBackground
     onPushed: () => void
     onFeedChange: () => void
+    keepServerCopies: (remove: () => Promise<void>) => Promise<void>
 }) {
     const store = new ServerStateStore(chrome.storage.local)
     const auth = new SupabaseAuthService({ store })
@@ -70,6 +72,20 @@ export function createServerSync(deps: {
             getOtherAccount: () => backend.otherAccount(),
             addDataToAccount: () => backend.addDataToAccount(),
             invalidatePushes: () => backend.invalidatePushes(),
+            countPendingDownloads: async () =>
+                (await backend.countPendingUpdates({})) ?? 0,
+            keepServerCopies: (remove) =>
+                keepWorkerAlive(deps.keepServerCopies(remove), {
+                    runtimeAPI: chrome.runtime,
+                }),
+            forgetAccounts: async () => {
+                await backend.forgetAccounts()
+                const { settingStore } = deps.getPersonalCloud().options
+                // Or the next account's earlier changes would be skipped
+                for (const key of ['lastSeen', 'lastSyncUpload'] as const) {
+                    await settingStore.set(key, null)
+                }
+            },
         }),
     }
 }

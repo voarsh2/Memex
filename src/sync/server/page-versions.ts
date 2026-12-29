@@ -58,6 +58,18 @@ export class SupabasePageVersions implements PageVersionRemote {
         }))
     }
 
+    listAll: PageVersionRemote['listAll'] = async () => {
+        const { client, token } = await this.deps.auth.requireAccess()
+        return (await client.allPageVersions(token)).map((row) => ({
+            id: row.id,
+            normalizedUrl: row.page_url,
+            textHash: row.text_hash,
+            capturedAt: new Date(row.captured_at),
+            title: row.title,
+            text: row.text,
+        }))
+    }
+
     texts: PageVersionRemote['texts'] = async (normalizedUrl) => {
         const access = await this.deps.auth.getAccess()
         return access

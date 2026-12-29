@@ -7,6 +7,7 @@ import {
     put,
     release,
     setup,
+    shareContinue,
     signIn,
     start,
 } from './helpers'
@@ -221,6 +222,125 @@ describe('copying what is shared', () => {
         })
         const shared = await getList(null, first.listId)
         expect(shared.list.creator).toBe(first.owner.userId)
+    })
+})
+
+describe('copying a large space part by part', () => {
+    // Or the scheduled job copies parts while a test counts them
+    const scheduled = (active: boolean) =>
+        admin.query(
+            `select cron.alter_job(jobid, active := $1) from cron.job
+                where jobname = 'finish-sharing'`,
+            [active],
+        )
+    beforeAll(() => scheduled(false))
+    afterAll(() => scheduled(true))
+
+    /** 600 pages with 120 shared notes, shared but not yet copied */
+    async function shareLarge() {
+        const owner = await setup()
+        const listId = id()
+        let sequence = 0
+        const save = (changes: [string, any, any][]) =>
+            owner.push(
+                changes.map(([collection, key, value]) =>
+                    put(++sequence, collection, key, value),
+                ),
+                undefined,
+                false,
+            )
+        const url = (i: number) => `memex.test/${i}`
+        const range = (n: number) => Array.from({ length: n }, (_, i) => i)
+
+        await save([['customLists', 7, { id: 7, name: 'Large' }]])
+        await save(
+            range(600).map((i) => [
+                'pageListEntries',
+                [7, url(i)],
+                { listId: 7, pageUrl: url(i), fullUrl: `https://${url(i)}` },
+            ]),
+        )
+        await save(
+            range(120).flatMap((i): [string, any, any][] => {
+                const note = `${url(i)}/#1`
+                return [
+                    [
+                        'annotations',
+                        note,
+                        { url: note, pageUrl: url(i), comment: 'a note' },
+                    ],
+                    [
+                        'sharedAnnotationMetadata',
+                        note,
+                        { localId: note, remoteId: id() },
+                    ],
+                    [
+                        'annotationPrivacyLevels',
+                        [note],
+                        { annotation: note, privacyLevel: SHARED },
+                    ],
+                ]
+            }),
+        )
+        await save([
+            ['sharedListMetadata', 7, { localId: 7, remoteId: listId }],
+        ])
+
+        const copied = async (table: string) => {
+            const { rows } = await admin.query(
+                `select count(*)::int as n from ${table} where list_id = $1`,
+                [listId],
+            )
+            return rows[0].n
+        }
+        return { owner, url, copied, sequence: () => sequence }
+    }
+
+    it('copies a part for each request, until all is there', async () => {
+        const { owner, copied } = await shareLarge()
+        expect(await copied('shared_list_entries')).toBe(0)
+
+        expect(await shareContinue(owner.db)).toBe(120)
+        expect(await copied('shared_list_entries')).toBe(500)
+
+        expect(await shareContinue(owner.db)).toBe(0)
+        expect(await copied('shared_list_entries')).toBe(600)
+        expect(await copied('shared_annotation_list_entries')).toBe(120)
+    })
+
+    it('is finished by the server where nobody asks', async () => {
+        const { copied } = await shareLarge()
+
+        await admin.query('call finish_sharing()')
+
+        expect(await copied('shared_list_entries')).toBe(600)
+        expect(await copied('shared_annotation_list_entries')).toBe(120)
+    })
+
+    it('leaves out what is removed or unshared meanwhile', async () => {
+        const { owner, url, copied, sequence } = await shareLarge()
+        await shareContinue(owner.db, 100)
+        const { rows } = await admin.query(
+            `select url from share_backlog
+                where user_id = $1 and kind = 'page' limit 1`,
+            [owner.userId],
+        )
+        const waiting = rows[0].url
+        await owner.push(
+            [del(sequence() + 1, 'pageListEntries', [7, waiting])],
+            undefined,
+            false,
+        )
+        while ((await shareContinue(owner.db, 500)) > 0) {}
+        expect(await copied('shared_list_entries')).toBe(599)
+
+        await owner.push(
+            [del(sequence() + 2, 'sharedListMetadata', 7)],
+            undefined,
+            false,
+        )
+        expect(await copied('shared_list_entries')).toBe(0)
+        expect(await shareContinue(owner.db)).toBe(0)
     })
 })
 
