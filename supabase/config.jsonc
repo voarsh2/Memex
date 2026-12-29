@@ -470,6 +470,9 @@
       "verify_jwt": false
     },
     // Checks the caller's session itself
+    "delete-account": {
+      "verify_jwt": false
+    },
     "login-token": {
       "verify_jwt": false
     },

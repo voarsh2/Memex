@@ -33,6 +33,10 @@ const toUser = (session: ServerSession): AuthenticatedUser => ({
     emailVerified: true,
 })
 
+/** The session or account refused, rather than a server busy or broken */
+const isRefusal = (err: unknown) =>
+    err instanceof ServerError && [400, 401, 403, 404].includes(err.status)
+
 export class SupabaseAuthService implements AuthService {
     events = new EventEmitter() as TypedEventEmitter<AuthServiceEvents>
     private refreshing: Promise<ServerSession> | null = null
@@ -194,20 +198,47 @@ export class SupabaseAuthService implements AuthService {
             return next
         } catch (err) {
             // Refused rather than unreachable: the user has to sign in again
-            if (err instanceof ServerError && err.status < 500) {
+            if (isRefusal(err)) {
                 await this.clearSession()
             }
             throw err
         }
     }
 
-    private async clearSession() {
-        await this.deps.store.update(({ server }) => ({ server }))
+    private async clearSession(signedOutAt?: number) {
+        await this.deps.store.update(({ server }) => ({
+            server,
+            ...(signedOutAt ? { signedOutAt } : {}),
+        }))
         this.events.emit('changed', { user: null })
     }
 
     signOut() {
-        this.clearSession()
+        // Noted, so that the web app signs out too
+        return this.clearSession(this.now())
+    }
+
+    /**
+     * False once the server says the account signed in is no more, as after it
+     * is deleted from another device. A refused session says nothing of that
+     */
+    async accountExists() {
+        try {
+            const access = await this.getAccess()
+            await access?.client.getUser(access.token)
+        } catch (err) {
+            return !(
+                err instanceof ServerError && err.code === 'user_not_found'
+            )
+        }
+        return true
+    }
+
+    /** Removes the account from the server, and signs out */
+    async deleteAccount() {
+        const { client, token } = await this.requireAccess()
+        await client.deleteAccount(token)
+        await this.clearSession()
     }
 
     async resetPassword(email: string) {

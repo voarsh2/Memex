@@ -21,6 +21,8 @@ export interface ServerSyncInterface {
     getServerSyncStatus(): Promise<ServerSyncStatus>
     setSyncServer(server: ServerAddress): Promise<ServerSyncStatus>
     resolveAccountSwitch(choice: AccountSwitchChoice): Promise<void>
+    /** Deletes the account on the server. What is on the device stays */
+    deleteAccount(): Promise<{ error?: string }>
 }
 
 export function createServerSyncRemoteFunctions(deps: {
@@ -30,6 +32,11 @@ export function createServerSyncRemoteFunctions(deps: {
     getOtherAccount: () => Promise<{ email?: string } | null>
     addDataToAccount: () => Promise<void>
     invalidatePushes: () => void
+    /** How much the account holds which is not on this device yet */
+    countPendingDownloads: () => Promise<number>
+    /** Brings server-only page copies here, then runs `remove` */
+    keepServerCopies: (remove: () => Promise<void>) => Promise<void>
+    forgetAccounts: () => Promise<void>
     /** Empties the device, to be filled from the account. Restarts */
     replaceDeviceData: () => Promise<void>
 }): ServerSyncInterface {
@@ -59,6 +66,39 @@ export function createServerSyncRemoteFunctions(deps: {
             }
             await deps.addDataToAccount()
             await deps.getPersonalCloud().startSync()
+        },
+        deleteAccount: async () => {
+            try {
+                if (await deps.getOtherAccount()) {
+                    throw new Error(
+                        'Choose what to do with the data on this device first',
+                    )
+                }
+                const waiting = await deps.countPendingDownloads()
+                if (waiting) {
+                    await deps.getPersonalCloud().invokeSyncDownload()
+                    throw new Error(
+                        `Still downloading ${waiting} changes from your account: try again once sync has finished`,
+                    )
+                }
+                await deps.keepServerCopies(async () => {
+                    try {
+                        await deps.auth.deleteAccount()
+                    } catch (err) {
+                        // Deleted, with only the answer lost?
+                        if (await deps.auth.accountExists()) {
+                            throw err
+                        }
+                        await deps.auth.signOut()
+                    }
+                    // Only now: a dropped push counts as sent
+                    deps.invalidatePushes()
+                    await deps.forgetAccounts()
+                })
+                return {}
+            } catch (err) {
+                return { error: err.message }
+            }
         },
         setSyncServer: async (server) => {
             try {

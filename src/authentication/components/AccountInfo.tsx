@@ -19,6 +19,7 @@ import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-fie
 import UpgradeModal from '../upgrade-modal'
 import type { RemoteBGScriptInterface } from 'src/background-script/types'
 
+import DeleteAccount from './DeleteAccount'
 import styles from './styles.module.css'
 
 const DisplayNameBox = styled.div`
@@ -32,8 +33,6 @@ export interface Props extends Dependencies {
     browserAPIs: typeof chrome
 }
 
-// TODO(backend): offer "Delete account" here, calling a server endpoint which
-// removes the user's files and then the user. See docs/backend-design.md
 export default class UserScreen extends StatefulUIElement<Props, State, Event> {
     static defaultProps: Pick<
         Props,
@@ -392,6 +391,9 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                                         type={'secondary'}
                                     />
                                 )}
+                                <DeleteAccount
+                                    email={this.state.currentUser.email}
+                                />
                             </FieldsContainer>
                         </SettingSection>
                     </>

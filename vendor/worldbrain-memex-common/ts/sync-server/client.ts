@@ -342,6 +342,16 @@ export class SupabaseClient {
         return (await this.post('/functions/v1/login-token', {}, token)).token
     }
 
+    /** Fails once the account has gone, though its token has yet to expire */
+    getUser(token: string) {
+        return this.json('/auth/v1/user', token)
+    }
+
+    /** The account signed in, with all the server holds for it */
+    deleteAccount(token: string) {
+        return this.post('/functions/v1/delete-account', {}, token)
+    }
+
     async signInWithToken(code: string) {
         return this.toSession(
             await this.post('/auth/v1/verify', {
@@ -386,6 +396,36 @@ export class SupabaseClient {
     }
 
     /**
+     * The server copies what a space just shared holds a part at a time: asks
+     * for parts until none is left
+     */
+    async finishSharing(token: string) {
+        let size = 500
+        while (true) {
+            try {
+                const left = await this.rpc(
+                    'share_continue',
+                    { p_size: size },
+                    token,
+                )
+                if (!(Number(left) > 0)) {
+                    return
+                }
+            } catch (err) {
+                // A server not yet migrated copies it all as changes arrive
+                if (err instanceof ServerError && err.code === 'PGRST202') {
+                    return
+                }
+                // Nothing of the part was kept: a smaller one may be in time
+                if (size === 1 || !err.message.includes('statement timeout')) {
+                    throw err
+                }
+                size = Math.floor(size / 2)
+            }
+        }
+    }
+
+    /**
      * Sends new changes as this device, numbering them after those the server
      * has. Callers must not overlap for one device, or changes are ignored
      */
@@ -405,6 +445,9 @@ export class SupabaseClient {
                 sequence: after + i + 1,
             })),
         })
+        // The changes are saved: failing now would have them made again. What
+        // is left is copied after a later push
+        await this.finishSharing(token).catch((err) => console.error(err))
     }
 
     /** Changes after the given version, oldest first */
@@ -554,6 +597,23 @@ export class SupabaseClient {
                 `id=eq.${encodeURIComponent(id)}`,
                 'DELETE',
             )
+        }
+    }
+
+    /** Every version the account holds, apart from the archives */
+    async allPageVersions(token: string) {
+        const all: Omit<PageVersionRow, 'archive_path' | 'archive_format'>[] =
+            []
+        while (true) {
+            const rows = await this.pageVersions<(typeof all)[number]>(
+                token,
+                'id,page_url,text_hash,captured_at,title,text',
+                `order=id&limit=1000&offset=${all.length}`,
+            )
+            if (!rows.length) {
+                return all
+            }
+            all.push(...rows)
         }
     }
 
