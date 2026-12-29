@@ -100,6 +100,7 @@ async function loginWithAppTokenHandler(
  * public/web-app-bridge.js
  */
 function addBridgeListener(
+    authService: AuthService,
     listener: Parameters<typeof addListener>[0],
     runtimeAPI: typeof chrome.runtime,
     localStorageAPI: LimitedBrowserStorage,
@@ -114,6 +115,12 @@ function addBridgeListener(
             const state = stored[SERVER_SYNC_STORAGE_KEY] as ServerState
             const webUrl = state?.server?.webUrl
             const origins = webUrl ? [new URL(webUrl).origin] : []
+            // Logging out of the web app. See the TODO on its logout()
+            if (packed === 'logout' && validSender(sender, origins)) {
+                await authService.signOut()
+                sendResponse(null)
+                return
+            }
             const messageObj = getMessage(packed, sender, origins)
             // Every message is answered, or the sender waits for good
             if (!messageObj || listener(sendResponse, messageObj) === false) {
@@ -221,7 +228,7 @@ export async function listenToWebAppMessage(
         return true
     }
     // Before any waiting, so that a message which starts the extension is heard
-    addBridgeListener(react, runtimeAPI, localStorageAPI)
+    addBridgeListener(authService, react, runtimeAPI, localStorageAPI)
     await authService.waitForAuthReady()
     addListener(react, expectedOrigins, runtimeAPI)
 }

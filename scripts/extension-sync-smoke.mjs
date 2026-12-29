@@ -156,6 +156,8 @@ const someoneElsesSpace = async (page) => {
             { localId: 7, remoteId: listId, private: false },
         ],
     ])
+    // What the space held when shared is copied when asked, as the apps ask
+    await api('/rest/v1/rpc/share_continue', {}, token)
     const invite = () =>
         api(
             '/rest/v1/rpc/create_list_key',
@@ -198,6 +200,11 @@ try {
 
     // Fails here if startup broke
     await start(ext)
+    // The tab opened on install would otherwise take over from the page later
+    await ext.background.waitFor(
+        "chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.pendingUrl || t.url).includes('options.html#/account')))",
+        30000,
+    )
     const page = await ext.open(pageUrl, 'page')
     await page.waitFor("document.readyState === 'complete'")
     await page.send('Page.bringToFront')
@@ -258,36 +265,30 @@ try {
     await ctrlEnter()
     await delay(3000)
 
-    const options = await openSettings(ext)
-    await options.waitFor(
-        // Locked until the saved settings have loaded
-        "Boolean(document.querySelector('#server-sync-url:not([disabled])'))",
-        20000,
+    // The server is set up, and signed in to, on My Account
+    const options = await ext.open(
+        `chrome-extension://${ext.extensionId}/options.html#/account`,
+        'options',
     )
     await options.send('Page.bringToFront')
-    const type = async (field, value) => {
-        await options.evaluate(
-            `(() => { const e = document.querySelector('#server-sync-${field}'); e.focus(); e.select() })()`,
+    const saveServer = async (fields) => {
+        await options.waitFor(
+            // Locked until the saved settings have loaded
+            "Boolean(document.querySelector('#server-sync-url:not([disabled])'))",
+            20000,
         )
-        await options.send('Input.insertText', { text: value })
+        for (const [field, value] of Object.entries(fields)) {
+            await options.evaluate(
+                `(() => { const e = document.querySelector('#server-sync-${field}'); e.focus(); e.select() })()`,
+            )
+            await options.send('Input.insertText', { text: value })
+        }
+        await options.evaluate(
+            "document.querySelector('#server-sync-save > *').click()",
+        )
     }
-    await type('url', apiUrl)
-    await type('key', key)
-    await type('weburl', 'http://memex-web.test:5199/')
-    await options.evaluate(
-        "document.querySelector('#server-sync-save > *').click()",
-    )
-    // "Login to Memex" is in the menu all along: this shows the server is saved
-    await options.waitFor(onScreen('Now sign in with'), 20000)
-
-    // The extension's own sign-in screen
-    const visible = (text) =>
-        `[...document.querySelectorAll('body *')].find(e => e.childElementCount === 0 && e.textContent.trim() === ${JSON.stringify(text)} && e.getBoundingClientRect().width)`
-    const press = async (text) => {
-        await options.waitFor(`Boolean(${visible(text)})`, 20000)
-        await options.evaluate(`${visible(text)}.click(), true`)
-        await delay(1000)
-    }
+    // Without a web app, so that the extension shows its own form
+    await saveServer({ url: apiUrl, key })
     const fill = async (placeholder, value) => {
         await options.waitFor(
             `Boolean(document.querySelector('input[placeholder="${placeholder}"]'))`,
@@ -299,14 +300,14 @@ try {
         await options.send('Input.insertText', { text: value })
         await delay(300)
     }
-    await press('Login to Memex')
-    await options.screenshot(`${out}/dialog.png`).catch(() => {})
     await fill('E-mail', email)
     await fill('Password', password)
     await fill('Confirm Password', password)
     await fill('Display Name', 'Smoke Test')
     await options.screenshot(`${out}/filled.png`).catch(() => {})
-    await press('Sign Up')
+    const signUp = `[...document.querySelectorAll('body *')].find(e => e.childElementCount === 0 && e.textContent.trim() === 'Sign Up' && e.getBoundingClientRect().width)`
+    await options.waitFor(`Boolean(${signUp})`, 20000)
+    await options.evaluate(`${signUp}.click(), true`)
     const rows = async (sql) => (await db.query(sql, [email])).rows
     const texts = () =>
         rows(
@@ -327,6 +328,19 @@ try {
     // The sidebar learns of it without the page being loaded again
     await assertSignedIn(options, 'sidebar still offers sign-in')
     console.log('ok sidebar-signed-in')
+
+    // Shared links lead to the web app, set up once signed in
+    await saveServer({ weburl: 'http://memex-web.test:5199/' })
+    assert.ok(
+        await eventually(
+            () =>
+                ext.background.evaluate(
+                    "chrome.storage.local.get('@Sync-server').then((s) => Boolean(s['@Sync-server'].server.webUrl))",
+                ),
+            20,
+        ),
+        'web app address not saved',
+    )
 
     const records = () =>
         rows(
@@ -615,6 +629,8 @@ try {
         `[...document.querySelectorAll('[contenteditable="true"]')].at(-1)`,
         'reply from the friend',
     )
+    // The editor takes in what is typed before it can be sent
+    await delay(500)
     for (const type of ['rawKeyDown', 'keyUp']) {
         await web.send('Input.dispatchKeyEvent', {
             type,

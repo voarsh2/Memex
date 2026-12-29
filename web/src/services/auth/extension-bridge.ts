@@ -44,6 +44,10 @@ export function connectToExtension(auth: ServerAuthService) {
 
     const sync = async () => {
         await auth.waitForAuthReady()
+        // The extension's sign-out is this app's own doing, which finishes it
+        if (auth.loggingOut) {
+            return
+        }
         if (auth.getCurrentUserReference()) {
             // The extension may have logged out, or deleted the account
             if (
@@ -82,6 +86,14 @@ export function connectToExtension(auth: ServerAuthService) {
             syncNext()
         }
     })
+    auth.logoutExtension = async () => {
+        if (present) {
+            const id = ++nextId
+            const done = new Promise((resolve) => waiting.set(id, resolve))
+            toExtension({ id, body: 'logout' })
+            await done
+        }
+    }
     auth.events.on('changed', syncNext)
     // In case the extension's script was here first
     toExtension({ type: 'hello' })

@@ -29,6 +29,18 @@ export async function bridgeWebApp(api: typeof chrome = chrome) {
                     runAt: 'document_start',
                 },
             ])
+            // Registering only covers pages loaded from now on. A tab already
+            // open would not share a sign-in or a logout until reloaded, which
+            // memex.social, messaging the extension itself, never needed
+            const open = await api.tabs.query({ url: `${webUrl}/*` })
+            for (const { id } of open) {
+                await api.scripting
+                    .executeScript({
+                        target: { tabId: id, allFrames: true },
+                        files: ['web-app-bridge.js'],
+                    })
+                    .catch((err) => console.error(err))
+            }
         }
     }
     // One at a time, as the same script can't be registered twice

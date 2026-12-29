@@ -142,7 +142,18 @@ export default class ServerAuthService extends AuthServiceBase {
         return true
     }
 
+    /** Set where there is an extension to log out along with this app */
+    logoutExtension?: () => Promise<unknown>
+
+    /** Set by logout(), and stays so as the page is left */
+    loggingOut = false
+
+    // TODO: Review whether logging out should be shared. Logging out here logs
+    // the extension out, and the other way round (leaveIfSignedOutSince). It is
+    // mostly convenience for now, and may well be unwanted coupling
     async logout() {
+        this.loggingOut = true
+        await this.logoutExtension?.()
         window.localStorage.setItem(SIGNED_OUT_KEY, 'true')
         await this.options.server.signOut()
         // The library is in this page's memory: leaving it drops it

@@ -3,6 +3,13 @@
 // messages the extension directly, but Chrome only lets the sites named in the
 // manifest do that
 ;(() => {
+    // Once in a page. One left by a reloaded extension no longer counts
+    if (window.memexWebAppBridge?.()) {
+        return
+    }
+    const extension = chrome.runtime
+    window.memexWebAppBridge = () => Boolean(extension?.id)
+
     const SERVER_KEY = '@Sync-server'
     const toPage = (message) =>
         window.postMessage(
@@ -19,8 +26,16 @@
         })
     }
 
-    window.addEventListener('message', async (event) => {
+    const onMessage = async (event) => {
         const { data } = event
+        // Reloading the extension adds another of these scripts. Once that one
+        // speaks, leave the page to it, or this one would answer first
+        if (data?.from === 'memex-extension' && data.type === 'ready') {
+            if (!extension?.id) {
+                window.removeEventListener('message', onMessage)
+            }
+            return
+        }
         if (event.source !== window || data?.to !== 'memex-extension') {
             return
         }
@@ -28,11 +43,17 @@
             await ready()
             return
         }
-        const response = await chrome.runtime.sendMessage({
-            memexWebApp: data.body,
-        })
-        toPage({ type: 'response', id: data.id, response })
-    })
+        let response = null
+        try {
+            response = await chrome.runtime.sendMessage({
+                memexWebApp: data.body,
+            })
+        } finally {
+            // The page waits for an answer, even from a reloaded extension
+            toPage({ type: 'response', id: data.id, response })
+        }
+    }
+    window.addEventListener('message', onMessage)
 
     // Says when someone else is signed in, and not when a session is renewed
     chrome.storage.onChanged.addListener((changes, area) => {
