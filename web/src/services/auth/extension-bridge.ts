@@ -13,6 +13,8 @@ import type ServerAuthService from './server'
 
 /** Kept while signed out here on purpose, so as not to be signed back in */
 export const SIGNED_OUT_KEY = 'memex.signedOutHere'
+/** When this app was last signed in, to compare with the extension's log out */
+export const SIGNED_IN_AT_KEY = 'memex.signedInAt'
 
 /**
  * One sign-in for this app and the extension, whichever is signed in first, as
@@ -38,9 +40,18 @@ export function connectToExtension(auth: ServerAuthService) {
         return validMessage(packed) ? unpackMessage(packed) : null
     }
 
+    let signedOutAt: number | undefined
+
     const sync = async () => {
         await auth.waitForAuthReady()
         if (auth.getCurrentUserReference()) {
+            // The extension may have logged out, or deleted the account
+            if (
+                (await auth.leaveIfSignedOutSince(signedOutAt)) ||
+                (await auth.leaveIfAccountGone())
+            ) {
+                return
+            }
             await sendTokenToExtHandler(auth, '', send)
         } else if (!window.localStorage.getItem(SIGNED_OUT_KEY)) {
             await loginWithExtTokenHandler(auth, '', send)
@@ -65,7 +76,11 @@ export function connectToExtension(auth: ServerAuthService) {
             return
         }
         present = true
-        syncNext()
+        signedOutAt = data.signedOutAt
+        // Nothing is handed over while the extension has just signed out
+        if (!data.signedOut || auth.getCurrentUserReference()) {
+            syncNext()
+        }
     })
     auth.events.on('changed', syncNext)
     // In case the extension's script was here first

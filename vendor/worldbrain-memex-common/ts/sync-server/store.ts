@@ -10,6 +10,8 @@ export interface ServerState {
     server?: ServerAddress
     /** Absent when signed out. The password is never stored */
     session?: ServerSession
+    /** When last signed out on purpose */
+    signedOutAt?: number
     error?: string
 }
 

@@ -11,73 +11,6 @@ import type { Services } from '../../services/types'
 import type { Space } from '../../services/server/library'
 import type { FollowedSharedList } from '@worldbrain/memex-common/ts/sync-server/follows'
 
-/** Email and password, the only sign-in a server of one's own has here */
-function SignIn({ services }: { services: Services }) {
-    const [email, setEmail] = useState('')
-    const [password, setPassword] = useState('')
-    const [status, setStatus] = useState('')
-    const [busy, setBusy] = useState(false)
-
-    const signIn = async () => {
-        if (busy) {
-            return
-        }
-        setBusy(true)
-        setStatus('Signing in…')
-        try {
-            const { result } = await services.auth.loginWithEmailPassword({
-                email,
-                password,
-            })
-            setStatus(
-                result.status === 'error'
-                    ? result.reason === 'wrong-password'
-                        ? 'Wrong email or password'
-                        : 'Could not sign in'
-                    : '',
-            )
-        } catch {
-            setStatus('Could not sign in')
-        } finally {
-            setBusy(false)
-        }
-    }
-    const signInOnEnter = (event: React.KeyboardEvent) => {
-        if (event.key === 'Enter') {
-            signIn()
-        }
-    }
-
-    return (
-        <>
-            <TextField
-                type="email"
-                icon="mail"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={signInOnEnter}
-            />
-            <TextField
-                type="password"
-                icon="lock"
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={signInOnEnter}
-            />
-            <PrimaryAction
-                type="primary"
-                size="medium"
-                label="Sign in"
-                onClick={signIn}
-                disabled={busy}
-            />
-            <p>{status}</p>
-        </>
-    )
-}
-
 interface Props {
     services: Services
     storage: Pick<StorageModules, 'activityStreams'>
@@ -166,7 +99,15 @@ export default function LibraryPage({
             <Page>
                 <h1>Memex</h1>
                 <p>Sign in with your sync account to see your library.</p>
-                <SignIn services={services} />
+                <PrimaryAction
+                    type="primary"
+                    size="medium"
+                    label="Sign in or sign up"
+                    onClick={() =>
+                        // The one sign-in dialog, as "Login" opens
+                        auth.requestAuth({ reason: 'login-requested' })
+                    }
+                />
             </Page>,
         )
     }

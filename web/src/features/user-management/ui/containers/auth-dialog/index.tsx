@@ -202,37 +202,39 @@ export default class AuthDialog extends UIElement<
                 <AuthBox top="medium">
                     <AuthenticationMethods>
                         <EmailPasswordLogin>
-                            {(this.state.mode === 'login' ||
-                                this.state.mode === 'register') && (
-                                <>
-                                    <SocialLogins>
-                                        <SocialLogin
-                                            icon={'googleLogo'}
-                                            provider="google"
-                                            onClick={() =>
-                                                this.processEvent(
-                                                    'socialSignIn',
-                                                    {
-                                                        provider: 'google',
-                                                    },
-                                                )
-                                            }
-                                            mode={state.mode}
-                                        />
-                                        <SocialLogin
-                                            icon={'blueskyLogo'}
-                                            provider="bluesky"
-                                            onClick={() =>
-                                                this.processEvent(
-                                                    'socialSignIn',
-                                                    {
-                                                        provider: 'bluesky',
-                                                    },
-                                                )
-                                            }
-                                            mode={state.mode}
-                                        />
-                                        {/* <SocialLogin
+                            {this.props.services.auth.getSupportedMethods()
+                                .length > 0 &&
+                                (this.state.mode === 'login' ||
+                                    this.state.mode === 'register') && (
+                                    <>
+                                        <SocialLogins>
+                                            <SocialLogin
+                                                icon={'googleLogo'}
+                                                provider="google"
+                                                onClick={() =>
+                                                    this.processEvent(
+                                                        'socialSignIn',
+                                                        {
+                                                            provider: 'google',
+                                                        },
+                                                    )
+                                                }
+                                                mode={state.mode}
+                                            />
+                                            <SocialLogin
+                                                icon={'blueskyLogo'}
+                                                provider="bluesky"
+                                                onClick={() =>
+                                                    this.processEvent(
+                                                        'socialSignIn',
+                                                        {
+                                                            provider: 'bluesky',
+                                                        },
+                                                    )
+                                                }
+                                                mode={state.mode}
+                                            />
+                                            {/* <SocialLogin
                                             icon={'path to icon'}
                                             provider="twitter"
                                             onClick={() =>
@@ -245,10 +247,10 @@ export default class AuthDialog extends UIElement<
                                             }
                                             mode={state.mode}
                                         /> */}
-                                    </SocialLogins>
-                                    <HorizontalLine />
-                                </>
-                            )}
+                                        </SocialLogins>
+                                        <HorizontalLine />
+                                    </>
+                                )}
                             {this.state.mode !== 'ConfirmResetPassword' && (
                                 <TextField
                                     icon={'mail'}
@@ -257,8 +259,9 @@ export default class AuthDialog extends UIElement<
                                     value={this.state.email}
                                     onChange={(e) =>
                                         this.processEvent('editEmail', {
-                                            value: (e.target as HTMLInputElement)
-                                                .value,
+                                            value: (
+                                                e.target as HTMLInputElement
+                                            ).value,
                                         })
                                     }
                                     onKeyDown={this.handleEnter(() => {
@@ -279,8 +282,9 @@ export default class AuthDialog extends UIElement<
                                         value={this.state.password}
                                         onChange={(e) =>
                                             this.processEvent('editPassword', {
-                                                value: (e.target as HTMLInputElement)
-                                                    .value,
+                                                value: (
+                                                    e.target as HTMLInputElement
+                                                ).value,
                                             })
                                         }
                                         onKeyDown={this.handleEnter(() => {
@@ -311,8 +315,9 @@ export default class AuthDialog extends UIElement<
                                         value={this.state.password}
                                         onChange={(e) =>
                                             this.processEvent('editPassword', {
-                                                value: (e.target as HTMLInputElement)
-                                                    .value,
+                                                value: (
+                                                    e.target as HTMLInputElement
+                                                ).value,
                                             })
                                         }
                                         onKeyDown={this.handleEnter(() => {
@@ -332,13 +337,15 @@ export default class AuthDialog extends UIElement<
                                                 this.processEvent(
                                                     'passwordRepeat',
                                                     {
-                                                        value: (e.target as HTMLInputElement)
-                                                            .value,
+                                                        value: (
+                                                            e.target as HTMLInputElement
+                                                        ).value,
                                                     },
                                                 )
                                                 this.checkPasswordMatch(
-                                                    (e.target as HTMLInputElement)
-                                                        .value,
+                                                    (
+                                                        e.target as HTMLInputElement
+                                                    ).value,
                                                 )
                                             }}
                                             onKeyDown={this.handleEnter(() => {
@@ -359,8 +366,9 @@ export default class AuthDialog extends UIElement<
                                                 onChange={(event) =>
                                                     this.processEvent(
                                                         'editDisplayName',
-                                                        (event.target as HTMLInputElement)
-                                                            .value,
+                                                        (
+                                                            event.target as HTMLInputElement
+                                                        ).value,
                                                     )
                                                 }
                                                 onKeyDown={this.handleEnter(

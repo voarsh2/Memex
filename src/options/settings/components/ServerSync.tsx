@@ -6,6 +6,7 @@ import SettingSection from '@worldbrain/memex-common/ts/common-ui/components/set
 import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
 import AccountSwitch from 'src/authentication/components/AccountSwitch'
 import type { ServerSyncStatus } from 'src/sync/server/remote'
+import { SERVER_SYNC_STORAGE_KEY } from '@worldbrain/memex-common/ts/sync-server/store'
 
 interface State {
     status?: ServerSyncStatus
@@ -26,8 +27,24 @@ export default class ServerSync extends React.Component<{}, State> {
     }
     private isMounted = false
 
+    /** Signing in happens elsewhere: show it once it has */
+    private handleStorageChange = async (
+        changes: { [key: string]: chrome.storage.StorageChange },
+        area: string,
+    ) => {
+        const change = area === 'local' && changes[SERVER_SYNC_STORAGE_KEY]
+        if (
+            change &&
+            change.oldValue?.session?.userId !==
+                change.newValue?.session?.userId
+        ) {
+            this.show(await serverSync.getServerSyncStatus())
+        }
+    }
+
     async componentDidMount() {
         this.isMounted = true
+        chrome.storage.onChanged.addListener(this.handleStorageChange)
         try {
             this.show(await serverSync.getServerSyncStatus())
         } catch (error) {
@@ -50,6 +67,7 @@ export default class ServerSync extends React.Component<{}, State> {
 
     componentWillUnmount() {
         this.isMounted = false
+        chrome.storage.onChanged.removeListener(this.handleStorageChange)
     }
 
     private show(status: ServerSyncStatus) {
@@ -68,33 +86,17 @@ export default class ServerSync extends React.Component<{}, State> {
         if (!this.isMounted || this.state.saving) {
             return
         }
-        let { url, key, webUrl } = this.state
+        const { url, key, webUrl } = this.state
         this.setState({ saving: true })
         try {
-            if (webUrl.trim()) {
-                const base = webUrl.trim().replace(/\/+$/, '')
-                const response = await fetch(`${base}/server.json`)
-                if (!response.ok) {
-                    throw new Error(
-                        `Could not load server settings from ${base}`,
-                    )
-                }
-                const discovered = await response.json()
-                if (
-                    typeof discovered?.url !== 'string' ||
-                    typeof discovered?.key !== 'string' ||
-                    !discovered.url ||
-                    !discovered.key
-                ) {
-                    throw new Error(
-                        `${base}/server.json did not contain a server URL and publishable key`,
-                    )
-                }
-                url = discovered.url
-                key = discovered.key
-                this.setState({ url, key, webUrl: base })
+            const status = await serverSync.setSyncServer({ url, key, webUrl })
+            this.show(status)
+            // Saving a web app is all the setting up there is: on to signing in
+            if (status.server?.webUrl && !status.email && !status.error) {
+                await chrome.tabs.create({
+                    url: `${status.server.webUrl}/auth`,
+                })
             }
-            this.show(await serverSync.setSyncServer({ url, key, webUrl }))
         } catch (error) {
             if (this.isMounted) {
                 this.setState({

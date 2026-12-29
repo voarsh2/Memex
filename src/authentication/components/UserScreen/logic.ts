@@ -5,6 +5,7 @@ import {
     UIEventHandler,
 } from '@worldbrain/memex-common/ts/main-ui/classes/logic'
 import type { Dependencies, State, Event } from './types'
+import { getWebLoginUrl } from 'src/authentication/web-login'
 import { checkStripePlan } from '@worldbrain/memex-common/ts/subscriptions/storage'
 import {
     DEFAULT_POWERUP_LIMITS,
@@ -75,8 +76,13 @@ export default class Logic extends UILogic<State, Event> {
                     currentUser: { $set: user },
                 })
             } else {
-                // Accounts are on the user's own server, so there is no web
-                // page to sign in on: the form is shown here
+                const webLogin = await getWebLoginUrl()
+                if (webLogin) {
+                    window.location.replace(webLogin)
+                    // Or the form would show while the page is left
+                    await new Promise(() => {})
+                }
+                // Without a web app the form is shown here
                 this.emitMutation({ mode: { $set: 'signup' } })
             }
         })

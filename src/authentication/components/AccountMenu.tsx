@@ -3,7 +3,6 @@ import styled from 'styled-components'
 import OverlayMenu from 'src/common-ui/components/design-library/overlay-menu/OverlayMenu'
 import { TypographyHeadingBig } from 'src/common-ui/components/design-library/typography'
 import { auth } from 'src/util/remote-functions-background'
-import { serverSync } from 'src/util/remote-functions-background'
 import { withCurrentUser } from 'src/authentication/components/AuthConnector'
 import { LOGIN_URL } from 'src/constants'
 import { ButtonSideMenu } from 'src/common-ui/components/design-library/buttons'
@@ -14,12 +13,7 @@ import { AuthContextInterface } from 'src/authentication/background/types'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import * as icons from 'src/common-ui/components/design-library/icons'
 
-const handleLoginClick = async () => {
-    const status = await serverSync.getServerSyncStatus()
-    if (status.server?.webUrl) {
-        await chrome.tabs.create({ url: status.server.webUrl })
-        return
-    }
+const handleLoginClick = () => {
     window.location.href = LOGIN_URL
 }
 
@@ -27,9 +21,13 @@ const handleAccountClick = () => {
     window.location.href = LOGIN_URL
 }
 
-const handleLogOutClick = () => {
+const handleLogOutClick = async () => {
+    await auth.signOut()
+    // The account page signs in whoever opens it, which is not wanted here
+    if (window.location.hash.startsWith('#/account')) {
+        window.location.hash = '#/settings'
+    }
     window.location.reload()
-    return auth.signOut()
 }
 
 const AccountMenu = (

@@ -10,13 +10,22 @@
             location.origin,
         )
 
+    // With when the extension was signed out, as a tab may open long after
+    const ready = async () => {
+        const stored = await chrome.storage.local.get(SERVER_KEY)
+        toPage({
+            type: 'ready',
+            signedOutAt: stored[SERVER_KEY]?.signedOutAt,
+        })
+    }
+
     window.addEventListener('message', async (event) => {
         const { data } = event
         if (event.source !== window || data?.to !== 'memex-extension') {
             return
         }
         if (data.type === 'hello') {
-            toPage({ type: 'ready' })
+            await ready()
             return
         }
         const response = await chrome.runtime.sendMessage({
@@ -33,9 +42,14 @@
             change.oldValue?.session?.userId !==
                 change.newValue?.session?.userId
         ) {
-            toPage({ type: 'changed' })
+            // The web app must not answer a sign-out by signing back in
+            toPage({
+                type: 'changed',
+                signedOut: !change.newValue?.session,
+                signedOutAt: change.newValue?.signedOutAt,
+            })
         }
     })
 
-    toPage({ type: 'ready' })
+    ready()
 })()

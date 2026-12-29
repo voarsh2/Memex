@@ -6,7 +6,7 @@ import type {
 } from '@worldbrain/memex-common/ts/web-interface/types/users'
 import type { Storage } from '../../storage/types'
 import { AuthServiceBase } from './base'
-import { SIGNED_OUT_KEY } from './extension-bridge'
+import { SIGNED_IN_AT_KEY, SIGNED_OUT_KEY } from './extension-bridge'
 import type {
     AuthLoginFlow,
     AuthMethod,
@@ -79,6 +79,7 @@ export default class ServerAuthService extends AuthServiceBase {
     private async takeUpSession() {
         window.localStorage.removeItem(SIGNED_OUT_KEY)
         const user = (await this.options.server.getCurrentUser())!
+        window.localStorage.setItem(SIGNED_IN_AT_KEY, String(Date.now()))
         await this.signedIn(user.id, user.email!)
     }
 
@@ -117,6 +118,28 @@ export default class ServerAuthService extends AuthServiceBase {
 
     getLoginFlow(): AuthLoginFlow | null {
         return null
+    }
+
+    /** Logging out of the extension logs out here too, if signed in before */
+    async leaveIfSignedOutSince(signedOutAt?: number) {
+        const since = Number(window.localStorage.getItem(SIGNED_IN_AT_KEY))
+        if (!signedOutAt || !this.user || signedOutAt <= since) {
+            return false
+        }
+        await this.options.server.signOut()
+        // Stays on the page, which may be where one is about to log in again
+        window.location.reload()
+        return true
+    }
+
+    /** Signs out, without keeping the extension from signing back in */
+    async leaveIfAccountGone() {
+        if (await this.options.server.accountExists()) {
+            return false
+        }
+        await this.options.server.signOut()
+        window.location.assign('/')
+        return true
     }
 
     async logout() {

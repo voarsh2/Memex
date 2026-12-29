@@ -13,8 +13,7 @@
         "matches": [
             "http://localhost:3000/*",
             "https://staging.memex.social/*",
-            "https://memex.social/*",
-            "https://memex-social.hosttweb.com/*"
+            "https://memex.social/*"
         ]
     },
     "background": {

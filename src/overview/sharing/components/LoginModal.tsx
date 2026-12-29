@@ -7,6 +7,8 @@ import { runInBackground } from 'src/util/webextensionRPC'
 import { ContentSharingInterface } from 'src/content-sharing/background/types'
 import { AuthRemoteFunctionsInterface } from 'src/authentication/background/types'
 import AuthDialog from 'src/authentication/components/AuthDialog'
+import { getWebLoginUrl } from 'src/authentication/web-login'
+import { SERVER_SYNC_STORAGE_KEY } from '@worldbrain/memex-common/ts/sync-server/store'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 
 export interface Props extends Pick<
@@ -31,6 +33,31 @@ export default class LoginModal extends React.PureComponent<Props> {
         contentSharingBG: runInBackground(),
         contentScriptBG: runInBackground(),
         authBG: runInBackground(),
+    }
+
+    async componentDidMount() {
+        // With a web app there is nothing to fill in here
+        if (await getWebLoginUrl()) {
+            this.awaitWebLogin()
+            this.handleGoToClick()
+            this.props.onClose?.({} as any)
+        }
+    }
+
+    /** Signing in happens in another tab, after this has closed */
+    private awaitWebLogin() {
+        const { onChanged } = this.props.browserAPIs.storage
+        const listener = (
+            changes: { [key: string]: chrome.storage.StorageChange },
+            area: string,
+        ) => {
+            const change = changes[SERVER_SYNC_STORAGE_KEY]
+            if (area === 'local' && change?.newValue?.session) {
+                onChanged.removeListener(listener)
+                this.props.onSuccess?.()
+            }
+        }
+        onChanged.addListener(listener)
     }
 
     private handleLoginSuccess = async () => {
