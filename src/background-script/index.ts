@@ -16,6 +16,7 @@ import { STORAGE_KEYS } from 'src/analytics/constants'
 import insertDefaultTemplates from 'src/copy-paster/background/default-templates'
 import {
     OVERVIEW_URL,
+    LOGIN_URL,
     __OLD_INSTALL_TIME_KEY,
     OPTIONS_URL,
 } from 'src/constants'
@@ -109,7 +110,16 @@ class BackgroundScript {
         const isFirefox = browserName === 'firefox'
         const isStaging = process.env.NODE_ENV === 'development'
 
-        if (isFirefox || isStaging || !MEMEX_SERVERS_AVAILABLE) {
+        if (!MEMEX_SERVERS_AVAILABLE) {
+            // One's own server: the account page, which every sign-in goes by
+            await this.deps.tabsAPI.create({ url: LOGIN_URL })
+            // TODO: once there are videos and tutorials again, mark this tab so
+            // that the first sign-in in it goes on to onboarding (see also
+            // UserScreen). Needs OPTIONS_URL in place of LOGIN_URL
+            // await this.deps.tabsAPI.create({
+            //     url: `${OPTIONS_URL}?${ONBOARDING_QUERY_PARAMS.NEW_USER}#/account`,
+            // })
+        } else if (isFirefox || isStaging) {
             await this.deps.tabsAPI.create({
                 url: `${OVERVIEW_URL}?${ONBOARDING_QUERY_PARAMS.NEW_USER}`,
             })
