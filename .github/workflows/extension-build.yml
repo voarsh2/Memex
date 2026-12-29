@@ -1,0 +1,52 @@
+name: Extension build
+
+on:
+    push:
+        branches:
+            - '**'
+        paths:
+            - 'src/**'
+            - 'public/**'
+            - 'vendor/**'
+            - 'package.json'
+            - 'package-lock.json'
+            - 'tsconfig.json'
+            - 'vite.aliases.ts'
+            - 'vite.config.ts'
+            - '.github/workflows/extension-build.yml'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out source
+              uses: actions/checkout@v4
+
+            - name: Set up Node
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci --legacy-peer-deps
+
+            - name: Build extension
+              run: npm run build
+
+            - name: Package extension directory
+              run: |
+                  cd extension
+                  zip -qr -9 "../memex-extension-${GITHUB_SHA}.zip" .
+
+            - name: Upload extension zip
+              uses: actions/upload-artifact@v4
+              with:
+                  name: memex-extension-${{ github.sha }}
+                  path: memex-extension-${{ github.sha }}.zip
+                  if-no-files-found: error
+                  retention-days: 30
