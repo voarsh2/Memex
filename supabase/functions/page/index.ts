@@ -7,6 +7,8 @@
 // and visitor can fetch. A name could also be made to resolve elsewhere between
 // being checked and being fetched: connect to the checked address to close that
 
+import { withCors } from '../_shared/cors.ts'
+
 declare const Deno: any
 
 const MAX_BYTES = 10 * 1024 * 1024
@@ -147,21 +149,23 @@ async function fetchPage(address: string) {
     throw new Error('Too many redirects')
 }
 
-Deno.serve(async (req: Request) => {
-    if (req.method !== 'POST') {
-        return problem(405, 'Only POST is accepted')
-    }
-    const body = await req.json().catch(() => null)
-    const url = body?.url
-    if (typeof url !== 'string') {
-        return problem(400, 'Give the url of a page')
-    }
-    if (!(await isSignedIn(req)) && !(await isShared(url, req))) {
-        return problem(401, 'Sign in to read this page')
-    }
-    try {
-        return reply(200, await fetchPage(url))
-    } catch (error) {
-        return problem(502, (error as Error).message)
-    }
-})
+Deno.serve(
+    withCors(async (req: Request) => {
+        if (req.method !== 'POST') {
+            return problem(405, 'Only POST is accepted')
+        }
+        const body = await req.json().catch(() => null)
+        const url = body?.url
+        if (typeof url !== 'string') {
+            return problem(400, 'Give the url of a page')
+        }
+        if (!(await isSignedIn(req)) && !(await isShared(url, req))) {
+            return problem(401, 'Sign in to read this page')
+        }
+        try {
+            return reply(200, await fetchPage(url))
+        } catch (error) {
+            return problem(502, (error as Error).message)
+        }
+    }),
+)
