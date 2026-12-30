@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $vendor = Join-Path $root 'vendor'
-$viteConfigPath = Join-Path $root 'vite.config.ts'
+$viteConfigPath = Join-Path $root 'vite.aliases.ts'
 $tsconfigPath = Join-Path $root 'tsconfig.json'
 
 $canonical = @(
