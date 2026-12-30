@@ -37,7 +37,10 @@ import {
 
 import { TipTapCustomImage } from './extensions/imageUpload'
 import { NoNewLine } from './extensions/noNewLine'
-import { interceptLinks } from '../common-ui/utils/interceptVideoLinks'
+import {
+    ContextLocation,
+    interceptLinks,
+} from '../common-ui/utils/interceptVideoLinks'
 import debounce from 'lodash/debounce'
 import replaceImgSrcWithFunctionOutputBrowser, {
     replaceImgSrcWithRemoteIdBrowser,
@@ -91,7 +94,7 @@ interface Props {
     spaceSearchSuggestions?: SpaceSearchSuggestion[]
     selectSpace?: (spaceId: number) => void
     addNewSpaceViaWikiLinks?: (spaceName: string) => void
-    contextLocation?: 'in-page' | 'webUI' | 'dashboard'
+    contextLocation?: ContextLocation
     defaultMinimized?: boolean
     searchTerms?: string[]
     openImageInPreview: (imageSource: string) => Promise<void>
@@ -459,15 +462,6 @@ const MemexEditor = (props: Props) => {
         },
         onUpdate: handleUpdate,
         editorProps: {
-            // handleClick: (view, pos, event) => {
-            //     if ((event.target as HTMLElement).nodeName === 'A') {
-            //         event.stopPropagation()
-            //         event.preventDefault()
-            //         interceptLinks(event, 'in-page', props.getYoutubePlayer)
-            //     }
-
-            //     return null
-            // },
             handleKeyDown: (view, event) => {
                 const metaKeyPressed =
                     navigator.platform === 'MacIntel'
@@ -814,6 +808,15 @@ const MemexEditor = (props: Props) => {
         resetSpaceSelector()
     }
 
+    const addImage = async (src: string) => {
+        const remoteid = await getUniqueRemoteImageId()
+        editor
+            .chain()
+            .setImage({ src, remoteid } as any)
+            .focus()
+            .run()
+    }
+
     useEffect(() => {
         memexEditorRef.current = {
             addVideoSnapshotToEditor: async (imageData) => {
@@ -822,8 +825,6 @@ const MemexEditor = (props: Props) => {
                         youtubePlayer: props.getYoutubePlayer(),
                     }),
                 )
-
-                const remoteid = await getUniqueRemoteImageId()
 
                 editor
                     .chain()
@@ -835,47 +836,9 @@ const MemexEditor = (props: Props) => {
                     )
                     .run()
 
-                // Get the current position of the cursor
-                editor
-                    .chain()
-                    .setImage({
-                        src: imageData,
-                        remoteid: remoteid,
-                    } as any)
-                    .run()
-
-                // Calculate the new position of the cursor
-                const newPosition = editor.state.selection.anchor
-
-                // editor.view.dispatch(
-                editor
-                    .chain()
-                    .setTextSelection(newPosition + 2)
-                    .focus()
-                    .run()
+                await addImage(imageData)
             },
-            addImageToEditor: async (imageData) => {
-                const remoteid = await getUniqueRemoteImageId()
-
-                // Get the current position of the cursor
-                await editor
-                    .chain()
-                    .setImage({
-                        src: imageData,
-                        remoteid: remoteid,
-                    } as any)
-                    .run()
-
-                // Calculate the new position of the cursor
-                const newPosition = editor.state.selection.anchor
-
-                // editor.view.dispatch(
-                editor
-                    .chain()
-                    .setTextSelection(newPosition + 2)
-                    .focus()
-                    .run()
-            },
+            addImageToEditor: addImage,
             resetState: () => {
                 setTimeout(() => {
                     clearEditorContent(editor)

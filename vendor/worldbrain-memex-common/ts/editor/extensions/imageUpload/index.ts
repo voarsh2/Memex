@@ -1,4 +1,5 @@
 import { Node, nodeInputRule } from '@tiptap/core'
+import { NodeSelection, TextSelection } from 'prosemirror-state'
 
 import { uploadImagePlugin, UploadFn, getRemoteIdFn } from './upload_image'
 import {
@@ -112,23 +113,25 @@ export const TipTapCustomImage = (
                     alt?: string
                     title?: string
                     remoteid?: string
-                }) => ({ state, dispatch, editor }) => {
-                    const { selection, doc } = state
-                    let position = selection.$head
-                        ? selection.$head.pos
-                        : selection.$to.pos
-
-                    // Check if the editor's innerText is empty
-                    if (editor.getCharacterCount() === 0) {
-                        editor.commands.clearNodes()
-                        position = 0 // Set position to the very first if editor is empty
-                    } else if (position > 1) {
-                        // Adjust position if not at the start of the document and not empty
-                        position -= 1
+                }) => ({ state, dispatch }) => {
+                    const transaction = state.tr.replaceSelectionWith(
+                        this.type.create(attrs),
+                    )
+                    // A picture at the end is left selected, so what comes
+                    // next would replace it: put the cursor after it instead
+                    if (transaction.selection instanceof NodeSelection) {
+                        const after = transaction.selection.to
+                        const next = transaction.doc.resolve(after).nodeAfter
+                        if (!next?.isTextblock) {
+                            transaction.insert(
+                                after,
+                                state.schema.nodes.paragraph.create(),
+                            )
+                        }
+                        transaction.setSelection(
+                            TextSelection.create(transaction.doc, after + 1),
+                        )
                     }
-
-                    const node = this.type.create(attrs)
-                    const transaction = state.tr.insert(position, node)
 
                     uploadFn({
                         id: attrs.remoteid,
