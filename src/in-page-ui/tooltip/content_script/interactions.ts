@@ -1,5 +1,7 @@
 import analytics from 'src/analytics'
-import { delayed, getPositionState } from '../utils'
+import debounce from 'lodash/debounce'
+import { getAutoHighlightState } from '../utils'
+import { checkPageBlacklisted } from 'src/blacklist/utils'
 import { setupUIContainer, destroyUIContainer } from './components'
 import {
     conditionallyRemoveOnboardingSelectOption,
@@ -254,48 +256,10 @@ export const removeTooltip = (options?: { override?: boolean }) => {
  * Should either be called through the RPC, or pass the `toolbarNotifications`
  * wrapped in an object.
  */
-// const insertOrRemoveTooltip = async (params: {
-//     toolbarNotifications: any
-//     inPageUI: InPageUIInterface
-//     annotationsManager: AnnotationsManagerInterface
-// }) => {
-//     if (manualOverride) {
-//         return
-//     }
-
-//     const isTooltipEnabled = await getTooltipState()
-//     const isTooltipPresent = !!target
-
-//     if (isTooltipEnabled && !isTooltipPresent) {
-//         insertTooltip(params)
-//     } else if (!isTooltipEnabled && isTooltipPresent) {
-//         removeTooltip()
-//     }
-// }
 
 /**
  * Sets up RPC functions to insert and remove Tooltip from Popup.
  */
-// export const setupRPC = (params: {
-//     toolbarNotifications: any
-//     inPageUI: InPageUIInterface
-// }) => {
-// makeRemotelyCallableType<TooltipInteractionInterface>({
-//     showContentTooltip: async () => {
-//     },
-//     insertTooltip: async ({ override } = {}) => {
-//         manualOverride = !!override
-//         await insertTooltip(params)
-//     },
-//     removeTooltip: async ({ override } = {}) => {
-//         manualOverride = !!override
-//         await removeTooltip()
-//     },
-//     insertOrRemoveTooltip: async () => {
-//         await insertOrRemoveTooltip(params)
-//     },
-// })
-// }
 
 export const showContentTooltip = async (params: TooltipInsertDependencies) => {
     if (showTooltip == null) {
@@ -336,7 +300,7 @@ export const showContentTooltip = async (params: TooltipInsertDependencies) => {
  * page has loaded. So we don't need to check for condition ii) since the
  * tooltip wouldn't have popped up yet.
  */
-export const conditionallyTriggerTooltip = delayed(
+export const conditionallyTriggerTooltip = debounce(
     async (
         {
             callback,
@@ -351,19 +315,16 @@ export const conditionallyTriggerTooltip = delayed(
             return
         }
 
-        /*
-    If all the conditions passed, then this returns the position to anchor the
-    tooltip. The positioning is based on the user's preferred method. But in the
-    case of tooltip popping up before page load, it resorts to text based method
-    */
-        // const positioning = await getPositionState()
-        let position: TooltipPosition
-        // if (positioning === 'text' || !event) {
-        //     position = calculateTooltipPostion()
-        // } else if (positioning === 'mouse' && event) {
-        //     position = calculateTooltipPostion()
-        // }
-        position = calculateTooltipPosition()
+        // Selecting has already made a highlight, so offer nothing more
+        if (
+            event &&
+            (await getAutoHighlightState()) &&
+            !(await checkPageBlacklisted(window.location.href))
+        ) {
+            return
+        }
+
+        const position = calculateTooltipPosition()
         analytics.trackEvent({
             category: 'InPageTooltip',
             action: 'showTooltip',

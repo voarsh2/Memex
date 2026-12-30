@@ -56,6 +56,9 @@ import type { RemoteCollectionsInterface } from 'src/custom-lists/background/typ
 import type { RemoteBGScriptInterface } from 'src/background-script/types'
 import { createSyncSettingsStore } from 'src/sync-settings/util'
 import { checkPageBlacklisted } from 'src/blacklist/utils'
+import { setupAutoHighlighter } from 'src/in-page-ui/tooltip/content_script/auto-highlight'
+import { userSelectedText } from 'src/in-page-ui/tooltip/content_script/interactions'
+import { setupUndoHighlight } from 'src/in-page-ui/undo-highlight'
 import type { RemotePageActivityIndicatorInterface } from 'src/page-activity-indicator/background/types'
 import type { AuthRemoteFunctionsInterface } from 'src/authentication/background/types'
 import type { UserReference } from '@worldbrain/memex-common/ts/web-interface/types/users'
@@ -64,7 +67,7 @@ import type {
     ContentSharingInterface,
     RemoteContentSharingByTabsInterface,
 } from 'src/content-sharing/background/types'
-import { UNDO_HISTORY } from 'src/constants'
+import type { UndoHistoryEntry } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/types'
 import type { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import { isUrlPDFViewerUrl } from 'src/pdf/util'
 import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
@@ -194,73 +197,40 @@ export async function main(
         injectMemexExtDetectionEl()
     }
 
-    let keysPressed = []
-
     ////////////////////////////////////////////
     // INITIALISE ALL VARIABLES AND FUNCTIONS
     ////////////////////////////////////////////
-    const undoAnnotationHistory = async (event) => {
-        if (
-            event.target.nodeName === 'INPUT' ||
-            event.target.nodeName === 'TEXTAREA'
-        ) {
-            return
-        }
-
-        if (event.key === 'Meta') {
-            keysPressed.push(event.key)
-        }
-        if (event.key === 'z') {
-            if (keysPressed.includes('Meta')) {
-                let lastActions = await chrome.storage.local.get(
-                    `${UNDO_HISTORY}`,
-                )
-
-                lastActions = lastActions[`${UNDO_HISTORY}`]
-
-                let lastAction = lastActions[0]
-
-                if (lastAction.url !== window.location.href) {
-                    await chrome.storage.local.remove([`${UNDO_HISTORY}`])
-                    return
-                } else {
-                    highlightRenderer.removeAnnotationHighlight({
-                        id: lastAction.id,
-                    })
-                    lastActions.shift()
-                    await chrome.storage.local.set({
-                        [`${UNDO_HISTORY}`]: lastActions,
-                    })
-                }
-
-                const existing =
-                    annotationsCache.annotations.byId[lastAction.id]
-                annotationsCache.removeAnnotation({
-                    unifiedId: existing.unifiedId,
-                })
-
-                if (existing?.localId != null) {
-                    await annotationsBG.deleteAnnotation(existing.localId)
-                }
-            }
-        }
-    }
-
     const deleteAnnotation = async (annotationId: string) => {
-        const annotation = annotationsCache.annotations.byId[annotationId]
-        const { localId } = annotation
-
         highlightRenderer.removeAnnotationHighlight({
             id: annotationId,
         })
 
+        // Undo can name one which has since been deleted
+        const annotation = annotationsCache.annotations.byId[annotationId]
+        if (annotation == null) {
+            return
+        }
         annotationsCache.removeAnnotation({
             unifiedId: annotation.unifiedId,
         })
-        if (localId != null) {
-            await annotationsBG.deleteAnnotation(localId)
+        if (annotation.localId != null) {
+            await annotationsBG.deleteAnnotation(annotation.localId)
         }
     }
+
+    const highlightSelection = (
+        action: 'createFromTooltip' | 'createFromContextMenu',
+        shouldShare = false,
+        shouldCopyLink = false,
+    ) =>
+        annotationsFunctions.createHighlight({
+            category: 'Highlights',
+            action,
+        })(
+            cloneSelectionAsPseudoObject(window.getSelection()),
+            shouldShare,
+            shouldCopyLink,
+        )
 
     const pageInfo = new PageInfo(params)
 
@@ -359,6 +329,9 @@ export async function main(
         },
     })
 
+    // Kept in memory, so that another visit or tab can't be undone from here
+    let undoHistory: UndoHistoryEntry[] = []
+
     const highlightRenderer = new HighlightRenderer({
         getDocument: () => document,
         isToolTipShown: () => {
@@ -366,10 +339,7 @@ export async function main(
         },
         icons: (iconName) => theme({ variant: 'dark' }).icons[iconName],
         captureException,
-        getUndoHistory: async () => {
-            const storage = await chrome.storage.local.get(UNDO_HISTORY)
-            return storage[UNDO_HISTORY] ?? []
-        },
+        getUndoHistory: async () => [...undoHistory],
         createHighlight: async (
             createHighlightselection,
             shouldShare,
@@ -383,10 +353,11 @@ export async function main(
                 drawRectangle,
             )
         },
-        setUndoHistory: async (undoHistory) =>
-            chrome.storage.local.set({
-                [UNDO_HISTORY]: undoHistory,
-            }),
+        setUndoHistory: async ([newest, ...rest]) => {
+            // The cache's IDs are reassigned when it reloads; local IDs stay
+            const { localId } = annotationsCache.annotations.byId[newest.id]
+            undoHistory = [{ ...newest, id: localId }, ...rest]
+        },
         getHighlightColorSettings: async () => {
             const colorSettings = await getHighlightColorSettings()
 
@@ -748,8 +719,6 @@ export async function main(
                     await results.createPromise
                 }
 
-                // await inPageUI.hideTooltip()
-
                 if (preventHideTooltip) {
                     const styleSheet = document.createElement('style')
                     styleSheet.type = 'text/css'
@@ -927,7 +896,6 @@ export async function main(
                     })
                 }
 
-                // await inPageUI.hideTooltip()
                 if (analyticsBG) {
                     // tracking highlight here too bc I determine annotations by them having content added, tracked elsewhere
                     try {
@@ -1390,11 +1358,8 @@ export async function main(
         analyseImageAsWithAI: (imageData) =>
             annotationsFunctions.analyseImageAsWithAI(imageData),
         createHighlight: (shouldShare, shouldCopyLink) =>
-            annotationsFunctions.createHighlight({
-                category: 'Highlights',
-                action: 'createFromContextMenu',
-            })(
-                cloneSelectionAsPseudoObject(window.getSelection()),
+            highlightSelection(
+                'createFromContextMenu',
                 shouldShare,
                 shouldCopyLink,
             ),
@@ -1478,9 +1443,6 @@ export async function main(
     // The background holds requests for this tab until it hears this
     runInBackground<ContentScriptsInterface<'caller'>>().contentScriptReady()
 
-    // 6. Setup other interactions with this page (things that always run)
-    // setupScrollReporter()
-
     // 7. check if highlights are enabled
     const areHighlightsEnabled = await tooltipUtils.getHighlightsState()
 
@@ -1534,23 +1496,13 @@ export async function main(
         }
     }
 
-    if (isSidebarEnabled && !isPageBlacklisted) {
+    if ((isSidebarEnabled && !isPageBlacklisted) || hasActivity) {
         await inPageUI.loadComponent('ribbon', {
             keepRibbonHidden: !isSidebarEnabled,
             showPageActivityIndicator: hasActivity,
         })
         if (await tooltipUtils.getTooltipState()) {
             await inPageUI.loadComponent('tooltip')
-        }
-    } else {
-        if (hasActivity) {
-            await inPageUI.loadComponent('ribbon', {
-                keepRibbonHidden: !isSidebarEnabled,
-                showPageActivityIndicator: hasActivity,
-            })
-            if (await tooltipUtils.getTooltipState()) {
-                await inPageUI.loadComponent('tooltip')
-            }
         }
     }
 
@@ -1564,12 +1516,26 @@ export async function main(
     ////////////////////////////////////////////
     // ADD ANY LISTENERS
     ////////////////////////////////////////////
-    document.addEventListener('keydown', (event) => {
-        undoAnnotationHistory(event)
+    setupUndoHighlight({
+        document,
+        getHistory: () => undoHistory,
+        setHistory: (history) => (undoHistory = history),
+        getPageUrl: () => window.location.href,
+        deleteAnnotation: async (localId) => {
+            const annotation = annotationsCache.getAnnotationByLocalId(localId)
+            if (annotation) {
+                await deleteAnnotation(annotation.unifiedId)
+            }
+        },
     })
 
-    document.addEventListener('keyup', (event) => {
-        keysPressed.filter((item) => item != event.key)
+    setupAutoHighlighter({
+        document,
+        isEnabled: async () =>
+            (await tooltipUtils.getAutoHighlightState()) &&
+            !(await checkPageBlacklisted(window.location.href)),
+        hasHighlightableSelection: userSelectedText,
+        createHighlight: () => highlightSelection('createFromTooltip'),
     })
 
     ////////////////////////////////////////////
@@ -2115,17 +2081,6 @@ export async function injectCustomUIperPage(
     pageInfo,
     inPageUI,
 ) {
-    // if (window.location.hostname === 'www.youtube.com') {
-    //     const existingButtons = document.getElementsByClassName(
-    //         'memex-youtube-buttons',
-    //     )[0]
-
-    //     if (existingButtons) {
-    //         existingButtons.remove()
-    //     }
-    //     loadYoutubeButtons(annotationsFunctions)
-    // }
-
     const checkIfSubstackHeader = () => {
         const headerLinks = document.head.getElementsByTagName('link')
         for (let link of headerLinks) {

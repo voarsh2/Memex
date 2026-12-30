@@ -1,25 +1,6 @@
 import { getLocalStorage, setLocalStorage } from 'src/util/storage'
 import * as constants from './constants'
 
-export const delayed = (f, delay) => {
-    let timeout = null
-    const clear = () => {
-        timeout && clearTimeout(timeout)
-        timeout = null
-    }
-
-    return (...args) => {
-        clear()
-        timeout = setTimeout(() => {
-            f(...args)
-            clear()
-        }, delay)
-    }
-}
-
-export const getExtURL = (location) =>
-    chrome.runtime ? chrome.runtime.getURL(location) : location
-
 export const getTooltipState: () => Promise<boolean> = async () =>
     await getLocalStorage(
         constants.TOOLTIP_STORAGE_NAME,
@@ -40,14 +21,14 @@ export const setHighlightsState = async (
 export const setTooltipState = async (tooltipValue: boolean): Promise<void> =>
     setLocalStorage(constants.TOOLTIP_STORAGE_NAME, tooltipValue)
 
-export const getPositionState = async () =>
+export const getAutoHighlightState = async (): Promise<boolean> =>
     getLocalStorage(
-        constants.POSITION_STORAGE_NAME,
-        constants.POSITION_DEFAULT_OPTION,
+        constants.AUTO_HIGHLIGHT_STORAGE_NAME,
+        constants.AUTO_HIGHLIGHT_DEFAULT_OPTION,
     )
 
-export const setPositionState = async (positionValue) =>
-    setLocalStorage(constants.POSITION_STORAGE_NAME, positionValue)
+export const setAutoHighlightState = async (value: boolean): Promise<void> =>
+    setLocalStorage(constants.AUTO_HIGHLIGHT_STORAGE_NAME, value)
 
 /**
  * Sets up a callback to run on content script shutdown (when a new script starts up).

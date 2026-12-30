@@ -9,28 +9,31 @@ import CheckBoxRow from './CheckBoxRow'
 class Tooltip extends React.Component {
     state = {
         tooltip: tooltipConstants.TOOLTIP_DEFAULT_OPTION,
-        position: tooltipConstants.POSITION_DEFAULT_OPTION,
+        autoHighlight: tooltipConstants.AUTO_HIGHLIGHT_DEFAULT_OPTION,
     }
 
     async componentDidMount() {
-        const tooltip = await utils.getTooltipState()
-        const position = await utils.getPositionState()
         this.setState({
-            tooltip,
-            position,
+            tooltip: await utils.getTooltipState(),
+            autoHighlight: await utils.getAutoHighlightState(),
         })
     }
 
-    toggleTooltip = async () => {
-        const tooltip = !this.state.tooltip
-        await utils.setTooltipState(tooltip)
-        this.setState({ tooltip })
-    }
-
-    togglePosition = async (e) => {
-        const position = e.target.value
-        await utils.setPositionState(position)
-        this.setState({ position })
+    renderToggle(id, key, save, label) {
+        return (
+            <CheckBoxRow>
+                <Checkbox
+                    id={id}
+                    isChecked={this.state[key]}
+                    handleChange={async () => {
+                        const value = !this.state[key]
+                        await save(value)
+                        this.setState({ [key]: value })
+                    }}
+                    label={label}
+                />
+            </CheckBoxRow>
+        )
     }
 
     render() {
@@ -42,32 +45,18 @@ class Tooltip extends React.Component {
                 }
                 icon={'highlight'}
             >
-                <CheckBoxRow>
-                    <Checkbox
-                        id="show-memex-link"
-                        isChecked={this.state.tooltip}
-                        handleChange={this.toggleTooltip}
-                        label={'Show Tooltip'}
-                    />
-                </CheckBoxRow>
-
-                {/*
-
-                //needs to be fixed. setting removed until then
-
-                <div className={styles.extraSettings}>
-                    Position tooltip below
-                    <select
-                        className={styles.dropdown}
-                        value={this.state.position}
-                        onChange={this.togglePosition}
-                        disabled={!this.state.tooltip}
-                    >
-                        <option value="mouse">mouse pointer</option>
-                        <option value="text">selected text</option>
-                    </select>
-                </div>
-                */}
+                {this.renderToggle(
+                    'show-memex-link',
+                    'tooltip',
+                    utils.setTooltipState,
+                    'Show Tooltip',
+                )}
+                {this.renderToggle(
+                    'auto-highlight',
+                    'autoHighlight',
+                    utils.setAutoHighlightState,
+                    'Highlight text as soon as I select it',
+                )}
             </SettingSection>
         )
     }
