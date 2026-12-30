@@ -32,3 +32,4 @@ deploy/supabase/values.yaml
 /*.log
 # Where this checkout runs Supabase (see supabase/README.md)
 dev-up.local.json
+AGENTS.md
