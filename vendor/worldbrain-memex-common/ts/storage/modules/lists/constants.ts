@@ -32,6 +32,8 @@ export const COLLECTION_DEFINITIONS: StorageModuleCollections = {
             isDeletable: { type: 'boolean', optional: true },
             isNestable: { type: 'boolean', optional: true },
             createdAt: { type: 'datetime' },
+            // Set while changes to its pages are wanted: { lookFor?: string }
+            watch: { type: 'json', optional: true },
         },
         indices: [
             { field: 'id', pk: true },

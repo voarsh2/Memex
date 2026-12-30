@@ -25,6 +25,8 @@ export const COLLECTION_DEFINITIONS: StorageModuleCollections = {
             lang: { type: 'string', optional: true },
             canonicalUrl: { type: 'string', optional: true },
             description: { type: 'text', optional: true },
+            // Set while its changes are wanted: { lookFor?: string }
+            watch: { type: 'json', optional: true },
         },
         indices: [
             { field: 'url', pk: true },
