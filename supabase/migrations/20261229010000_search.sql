@@ -208,14 +208,10 @@ language sql security definer set search_path = '' as $$
 $$;
 
 revoke execute on function public.claim_embedding(uuid),
-    public.release_embedding(uuid),
-    public.chunks_to_embed(text, int),
-    public.save_page_chunks(uuid, text, timestamptz, text, jsonb)
+    public.release_embedding(uuid)
     from public, anon, authenticated;
 grant execute on function public.claim_embedding(uuid),
-    public.release_embedding(uuid),
-    public.chunks_to_embed(text, int),
-    public.save_page_chunks(uuid, text, timestamptz, text, jsonb)
+    public.release_embedding(uuid)
     to service_role;
 
 -- One's own pages nearest in meaning, the nearest first
@@ -407,6 +403,15 @@ language sql security definer set search_path = '' as $$
         and t.user_id = c.user_id and t.url_hash = c.url_hash
         and t.embedded_model = p_model and c.model <> p_model;
 $$;
+
+revoke execute on function
+    public.chunks_to_embed(text, int),
+    public.save_page_chunks(uuid, text, timestamptz, text, jsonb)
+    from public, anon, authenticated;
+grant execute on function
+    public.chunks_to_embed(text, int),
+    public.save_page_chunks(uuid, text, timestamptz, text, jsonb)
+    to service_role;
 
 
 -- A device is told of new page copies, so that it can fetch their text
