@@ -68,6 +68,8 @@ import {
 } from '@worldbrain/memex-common/ts/utils/item-ordering'
 import { analyticsBG } from 'src/util/remote-functions-background'
 import { getUnderlyingResourceUrl } from 'src/util/uri-utils'
+import { originalOfArchived } from 'src/page-versions/web-archive'
+import type { OldContent } from 'src/page-versions/old-content'
 import { pageActionAllowed } from '@worldbrain/memex-common/ts/subscriptions/storage'
 import CustomListBackground from 'src/custom-lists/background'
 
@@ -124,8 +126,11 @@ export class PageIndexingBackground {
                 fullUrl: string,
                 highlightedText?: string,
             ) => Promise<string | undefined>
-            /** The stored copy a tab is showing, if it shows one */
-            getViewedCopy?: (tabId: number) => Promise<string | null>
+            /** What a tab shows in place of the page being saved from it */
+            findOldContent?: (
+                tabId: number,
+                savingUrl: string,
+            ) => Promise<OldContent | null>
             getNow: () => number
             fetch: typeof fetch
         },
@@ -273,6 +278,27 @@ export class PageIndexingBackground {
     }
 
     /**
+     * The saved page which an address is a Web Archive capture of. Only for
+     * showing and adding notes there: a capture is old content, so is never
+     * copied or read from as the page
+     */
+    async findArchivedPage(fullUrl: string): Promise<ContentIdentifier | null> {
+        const original = originalOfArchived(fullUrl)
+        // A capture saved in its own right stands for itself
+        if (
+            !original ||
+            (await this.storage.pageExists(normalizeUrl(fullUrl)))
+        ) {
+            return null
+        }
+        const normalizedUrl = normalizeUrl(original)
+        const page = await this.storage.getPage(normalizedUrl)
+        return page
+            ? { normalizedUrl, fullUrl: page.fullUrl }
+            : this.findMovedPage(normalizedUrl)
+    }
+
+    /**
      * The server sent the browser from one address to another. If the first
      * is a saved page, it has moved: remember the new address as also being it
      */
@@ -332,6 +358,9 @@ export class PageIndexingBackground {
             // This is where regular, non-PDF pages leave
             const identifier =
                 (await this.findMovedPage(regularNormalizedUrl)) ??
+                (await this.findArchivedPage(
+                    params.locator.originalLocation,
+                )) ??
                 regularIdentifier
             resolvable?.resolve?.()
             return identifier
@@ -722,13 +751,16 @@ export class PageIndexingBackground {
         //     so we don't have to do this dance
 
         const isPdf = isMemexPageAPdf({ url: props.fullUrl })
-        // What is done on a stored copy belongs to it: nothing is to be read
-        // from that tab, and no new copy taken
-        const viewedCopy =
+        // What is done on old content (a stored copy, an archived capture)
+        // belongs to the page, but nothing is to be read or copied from it
+        const oldContent =
             props.tabId != null
-                ? await this.options.getViewedCopy?.(props.tabId)
+                ? await this.options.findOldContent?.(
+                      props.tabId,
+                      props.fullUrl,
+                  )
                 : null
-        if (viewedCopy) {
+        if (oldContent) {
             delete props.tabId
         }
         if (!isPdf && !props.tabId) {
@@ -741,9 +773,12 @@ export class PageIndexingBackground {
         }
 
         // Saving or annotating what is on screen keeps a copy of it
-        const pageVersion = viewedCopy
-            ? Promise.resolve(viewedCopy)
-            : !isPdf && props.tabId != null && props.visitTime === '$now'
+        const pageVersion = oldContent?.copyId
+            ? Promise.resolve(oldContent.copyId)
+            : !oldContent &&
+                !isPdf &&
+                props.tabId != null &&
+                props.visitTime === '$now'
               ? this.options.keepPageVersion?.(
                     props.tabId,
                     props.fullUrl,
@@ -807,10 +842,6 @@ export class PageIndexingBackground {
                 pageData.url,
                 this._getTime(props.visitTime),
             )
-            // await this.markTabPageAsIndexed({
-            //     tabId: props.tabId,
-            //     fullPageUrl: processedPageData.fullUrl,
-            // })
         }
 
         if (isPdf) {

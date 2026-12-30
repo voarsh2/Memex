@@ -20,6 +20,46 @@ async function setup() {
     return { pages, identify }
 }
 
+const CAPTURE = 'https://web.archive.org/web/20240102030405/'
+
+describe('Web Archive captures of saved pages', () => {
+    const SAVED = {
+        normalizedUrl: 'memex.test/old-name',
+        fullUrl: 'https://memex.test/old-name',
+    }
+
+    it('takes a capture as the saved page, also after it moved', async () => {
+        const { pages, identify } = await setup()
+        expect(await identify(CAPTURE + SAVED.fullUrl)).toEqual(SAVED)
+        await pages.recordRedirect(SAVED.fullUrl, 'https://memex.test/new-name')
+        expect(await identify(CAPTURE + 'https://memex.test/new-name')).toEqual(
+            SAVED,
+        )
+    })
+
+    it('leaves a capture of a page not saved as itself', async () => {
+        const { identify } = await setup()
+        const url = CAPTURE + 'https://memex.test/other'
+        expect((await identify(url)).fullUrl).toEqual(url)
+    })
+
+    it('takes no copy from a capture when the page is annotated', async () => {
+        const { pages } = await setup()
+        const copied: string[] = []
+        pages.options.keepPageVersion = async (_tabId, url) => {
+            copied.push(url)
+            return undefined
+        }
+        pages.options.findOldContent = async () => ({ copyId: null })
+        await pages.indexPage({
+            tabId: 1,
+            fullUrl: SAVED.fullUrl,
+            visitTime: '$now',
+        })
+        expect(copied).toEqual([])
+    })
+})
+
 describe('saved pages which have moved', () => {
     it('knows the page at the address it was redirected to', async () => {
         const { pages, identify } = await setup()
