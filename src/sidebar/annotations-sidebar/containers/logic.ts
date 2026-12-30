@@ -1,6 +1,11 @@
+import type { TaskState } from 'ui-logic-core/ts/types'
 import fromPairs from 'lodash/fromPairs'
 import clone from 'lodash/cloneDeep'
 
+import {
+    extractIdFromUrl,
+    videoTime,
+} from '@worldbrain/memex-common/ts/utils/youtube-url'
 import {
     UILogic,
     UIEventHandler,
@@ -108,8 +113,7 @@ import analytics from 'src/analytics'
 import MarkdownIt from 'markdown-it'
 import { replaceImgSrcWithRemoteIdBrowser } from '@worldbrain/memex-common/ts/annotations/replaceImgSrcWithCloudAddressBrowser'
 import { PromptData } from '@worldbrain/memex-common/ts/summarization/types'
-import { fetchYoutubeTranscript } from 'src/util/fetch-youtube-transcript'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
+import { fetchWatchPage, readChapters } from 'src/util/youtube-watch-page'
 import { DEF_HIGHLIGHT_CSS_CLASS } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/constants'
 import type { HighlightColor } from '@worldbrain/memex-common/ts/common-ui/components/highlightColorPicker/types'
 
@@ -182,7 +186,6 @@ export class SidebarContainerLogic extends UILogic<
     // NOTE: this mirrors the state key of the same name. Only really exists as the cache's `updatedPageData` event listener can't access state :/
     private fullPageUrl: string
     private youtubeTranscriptSummary: string = ''
-    private chapterSummaries
 
     constructor(private options: SidebarLogicOptions) {
         super()
@@ -297,7 +300,6 @@ export class SidebarContainerLogic extends UILogic<
             users: {},
             currentUserId: null,
             pillVisibility: 'unhover',
-            videoDetails: null,
             summaryModeActiveTab: 'Answer',
             isAutoAddEnabled: null,
             pageAlreadySaved: false,
@@ -376,7 +378,6 @@ export class SidebarContainerLogic extends UILogic<
             renameListErrorMessage: null,
             sidebarRightBorderPosition: null,
             youtubeTranscriptSummaryloadState: 'pristine',
-            youtubeTranscriptJSON: null,
             showChapters: false,
             chapterSummaries: [],
             chapterList: [],
@@ -594,26 +595,15 @@ export class SidebarContainerLogic extends UILogic<
 
                 // Check if the buffer has balanced brackets and all markdown links are closed
                 if (this.bracketsAreBalanced(this.tokenBufferEditor)) {
-                    let executed = false
-                    let retries = 0
-                    const maxRetries = 100
-
-                    while (!executed && retries < maxRetries) {
-                        executed = this.options.events.emit(
-                            'triggerYoutubeTimestampSummary',
-                            {
-                                text: convertLinksInAIResponse(
-                                    this.tokenBufferEditor,
-                                    true,
-                                ),
-                            },
-                            (success) => {
-                                executed = success
-                            },
-                        )
-                        retries++
-                        await sleepPromise(20)
-                    }
+                    await this.emitUntilTaken(
+                        'triggerYoutubeTimestampSummary',
+                        {
+                            text: convertLinksInAIResponse(
+                                this.tokenBufferEditor,
+                                true,
+                            ),
+                        },
+                    )
                     this.tokenBuffer = '' // Clear the buffer after processing
                 }
             },
@@ -621,22 +611,9 @@ export class SidebarContainerLogic extends UILogic<
         this.summarisePageEvents.on(
             'newChapterSummaryToken',
             ({ token, chapterSummaryIndex }) => {
-                let newToken = token
-                if (this.chapterSummaries[chapterSummaryIndex] == null) {
-                    newToken = newToken.trimStart() // Remove the first two characters
-                }
-
-                this.emitMutation({
-                    chapterSummaries: {
-                        [chapterSummaryIndex]: {
-                            chapterIndex: { $set: chapterSummaryIndex },
-                            summary: {
-                                $apply: (prev) => (prev || '') + newToken,
-                            },
-                            loadingState: { $set: 'success' },
-                        },
-                    },
-                })
+                this.updateChapterSummary(chapterSummaryIndex, (summary) =>
+                    (summary + token).trimStart(),
+                )
             },
         )
     }
@@ -1228,32 +1205,6 @@ export class SidebarContainerLogic extends UILogic<
         })
     }
 
-    private async getYoutubeDetails(url) {
-        const videoId = new URL(url).searchParams.get('v')
-        const isStaging =
-            process.env.REACT_APP_FIREBASE_PROJECT_ID?.includes('staging') ||
-            process.env.NODE_ENV === 'development'
-
-        const baseUrl = isStaging
-            ? CLOUDFLARE_WORKER_URLS.staging
-            : CLOUDFLARE_WORKER_URLS.production
-
-        const normalisedYoutubeURL =
-            'https://www.youtube.com/watch?v=' + videoId
-
-        const response = await fetch(baseUrl + '/youtube-details', {
-            method: 'POST',
-            body: JSON.stringify({
-                originalUrl: normalisedYoutubeURL,
-                getRawTranscript: true,
-            }),
-            headers: { 'Content-Type': 'application/json' },
-        })
-
-        let responseContent = await response.text()
-
-        return responseContent
-    }
     sortAnnotations: EventHandler<'sortAnnotations'> = ({
         event: { sortingFn },
     }) => this.options.annotationsCache.sortAnnotations(sortingFn)
@@ -3044,6 +2995,9 @@ export class SidebarContainerLogic extends UILogic<
         return nextState
     }
 
+    // TODO: does nothing, as its body is commented out. Rewrite or remove what
+    // still calls it, if still useful: the summary tab on a change of page, and
+    // older 'ask AI' routes. The chat and chapter summaries don't use it
     async queryAI(
         fullPageUrl,
         highlightedText,
@@ -3155,6 +3109,31 @@ export class SidebarContainerLogic extends UILogic<
     }
 
     private ongoingRequests: Map<string, { cancel: () => void }> = new Map()
+
+    /**
+     * What is to take these may still be loading, so they are sent until
+     * something says it has them
+     */
+    private async emitUntilTaken(
+        event: Parameters<
+            SidebarContainerLogic['options']['events']['emit']
+        >[0],
+        ...args: unknown[]
+    ) {
+        // Each event has its own arguments, which the emitter's types can't
+        // follow through here
+        const emit: (...sent: unknown[]) => boolean =
+            this.options.events.emit.bind(this.options.events)
+        let taken = false
+        for (let tries = 0; !taken && tries < 100; tries++) {
+            try {
+                taken = emit(event, ...args, (success: boolean) => {
+                    taken = success
+                })
+            } catch (e) {}
+            await sleepPromise(20)
+        }
+    }
 
     queryAIService: EventHandler<'queryAIService'> = async ({
         event,
@@ -3396,17 +3375,6 @@ export class SidebarContainerLogic extends UILogic<
             return
         }
 
-        if (previousState.queryMode === 'chapterSummary') {
-            this.emitMutation({
-                prompt: { $set: event.prompt },
-                showAISuggestionsDropDown: {
-                    $set: false,
-                },
-                showChapters: { $set: true },
-            })
-            return
-        }
-
         this.emitMutation({
             prompt: { $set: event.prompt },
             showAISuggestionsDropDown: {
@@ -3538,45 +3506,21 @@ export class SidebarContainerLogic extends UILogic<
             }
 
             if (event.textToProcess) {
-                let executed = false
-                let retries = 0
-                const maxRetries = 100
-                while (!executed && retries < maxRetries) {
-                    try {
-                        executed = this.options.events.emit(
-                            'addSelectedTextToAIquery',
-                            event.textToProcess,
-                            prompt,
-                            event.instaExecutePrompt,
-                            (success) => {
-                                executed = success
-                            },
-                        )
-                    } catch (e) {}
-                    retries++
-                    await sleepPromise(20)
-                }
+                await this.emitUntilTaken(
+                    'addSelectedTextToAIquery',
+                    event.textToProcess,
+                    prompt,
+                    event.instaExecutePrompt,
+                )
                 return
             }
             if (!event.textToProcess) {
-                let executed = false
-                let retries = 0
-                const maxRetries = 100
-                while (!executed && retries < maxRetries) {
-                    try {
-                        executed = this.options.events.emit(
-                            'addPageUrlToEditor',
-                            event.url ?? this.options.windowAPI.location.href,
-                            prompt,
-                            event.instaExecutePrompt,
-                            (success) => {
-                                executed = success
-                            },
-                        )
-                    } catch (e) {}
-                    retries++
-                    await sleepPromise(20)
-                }
+                await this.emitUntilTaken(
+                    'addPageUrlToEditor',
+                    event.url ?? this.options.windowAPI.location.href,
+                    prompt,
+                    event.instaExecutePrompt,
+                )
 
                 return
             }
@@ -3604,25 +3548,13 @@ export class SidebarContainerLogic extends UILogic<
             }
 
             if (previousState.activeTab === 'summary') {
-                let executed = false
-                let retries = 0
-                const maxRetries = 100
-                while (!executed && retries < maxRetries) {
-                    try {
-                        executed = this.options.events.emit(
-                            'addMediaRangeToEditor',
-                            event.range.from,
-                            event.range.to,
-                            prompt,
-                            event.instaExecutePrompt,
-                            (success) => {
-                                executed = success
-                            },
-                        )
-                    } catch (e) {}
-                    retries++
-                    await sleepPromise(20)
-                }
+                await this.emitUntilTaken(
+                    'addMediaRangeToEditor',
+                    event.range.from,
+                    event.range.to,
+                    prompt,
+                    event.instaExecutePrompt,
+                )
             }
         }
     AddYTTimestampToEditor: EventHandler<'AddYTTimestampToEditor'> = async ({
@@ -3632,22 +3564,10 @@ export class SidebarContainerLogic extends UILogic<
         this.setActiveSidebarTabEvents('annotations')
 
         await sleepPromise(10)
-        let executed = false
-        let retries = 0
-        const maxRetries = 100
-        while (!executed && retries < maxRetries) {
-            try {
-                executed = this.options.events.emit(
-                    'addYouTubeTimestampToEditor',
-                    event.commentText,
-                    (success) => {
-                        executed = success
-                    },
-                )
-            } catch (e) {}
-            retries++
-            await sleepPromise(20)
-        }
+        await this.emitUntilTaken(
+            'addYouTubeTimestampToEditor',
+            event.commentText,
+        )
     }
 
     private handleMouseUpToTriggerRabbitHole = (event) => {
@@ -3739,6 +3659,7 @@ export class SidebarContainerLogic extends UILogic<
 
         this.emitMutation({
             activeTab: { $set: event.tab },
+            showChapters: { $set: false },
             showFeedSourcesMenu: { $set: false },
             existingSourcesOption: { $set: 'pristine' },
         })
@@ -4526,25 +4447,9 @@ export class SidebarContainerLogic extends UILogic<
             })
             this.options.focusCreateForm()
 
-            let executed = false
-            let retries = 0
-            const maxRetries = 100
-            while (!executed && retries < maxRetries) {
-                try {
-                    executed = this.options.events.emit(
-                        'addVideoSnapshotToEditor',
-                        {
-                            imageData: event.imageData,
-                        },
-                        (success) => {
-                            executed = success
-                        },
-                    )
-                } catch (e) {}
-
-                retries++
-                await sleepPromise(20)
-            }
+            await this.emitUntilTaken('addVideoSnapshotToEditor', {
+                imageData: event.imageData,
+            })
 
             return
         }
@@ -4557,22 +4462,9 @@ export class SidebarContainerLogic extends UILogic<
             activeTab: { $set: 'annotations' },
         })
         this.options.focusCreateForm()
-        let executed = false
-        let retries = 0
-        const maxRetries = 100
-        while (!executed && retries < maxRetries) {
-            executed = this.options.events.emit(
-                'addImageToEditor',
-                {
-                    imageData: event.imageData,
-                },
-                (success) => {
-                    executed = success
-                },
-            )
-            retries++
-            await sleepPromise(20)
-        }
+        await this.emitUntilTaken('addImageToEditor', {
+            imageData: event.imageData,
+        })
     }
     addImageToChat: EventHandler<'addImageToChat'> = async ({
         previousState,
@@ -4582,193 +4474,84 @@ export class SidebarContainerLogic extends UILogic<
             loadState: { $set: 'success' },
         })
         this.options.focusCreateForm()
-        let executed = false
-        let retries = 0
-        const maxRetries = 100
-        while (!executed && retries < maxRetries) {
-            executed = this.options.events.emit(
-                'addImageToChat',
-                {
-                    imageData: event.imageData,
-                },
-                (success) => {
-                    executed = success
-                },
-            )
-            retries++
-            await sleepPromise(20)
-        }
+        await this.emitUntilTaken('addImageToChat', {
+            imageData: event.imageData,
+        })
     }
 
-    getVideoChapters: EventHandler<'getVideoChapters'> = async ({
-        previousState,
-    }) => {
+    // TODO: chapter summaries might be better reworked. They overlap with
+    // summarising a range and asking the chat, and are not saved
+    getVideoChapters: EventHandler<'getVideoChapters'> = async () => {
         this.emitMutation({
-            loadState: { $set: 'running' },
-            queryMode: { $set: 'chapterSummary' },
-        })
-        let videoDetails = null
-        if (previousState.videoDetails == null) {
-            videoDetails = JSON.parse(
-                await this.getYoutubeDetails(
-                    this.options.windowAPI.location.href,
-                ),
-            )
-            if (videoDetails.details.chapters.length === 0) {
-                this.emitMutation({
-                    loadState: { $set: 'success' },
-                    showChapters: { $set: true },
-                    videoDetails: { $set: null },
-                })
-                return
-            } else {
-                this.emitMutation({
-                    videoDetails: { $set: videoDetails },
-                })
-            }
-        } else {
-            videoDetails = previousState.videoDetails
-        }
-
-        const chapters = videoDetails.details.chapters
-
-        let chapterListClean = []
-        chapters.map((chapter) => {
-            const chapterStart = chapter.startingMs / 1000
-            const chapterTitle = chapter.title
-
-            const timestampElementsReadable = this.secondsToHMS(chapterStart)
-
-            const videoURLWithTime = constructVideoURLwithTimeStamp(
-                this.options.windowAPI.location.href,
-                chapterStart,
-            )
-
-            chapterListClean.push({
-                start: chapterStart,
-                humanReadableTimestamp: timestampElementsReadable,
-                linktoSection: videoURLWithTime,
-                title: chapterTitle,
-            })
-        })
-
-        this.emitMutation({
-            chapterList: { $set: chapterListClean },
             showChapters: { $set: true },
-            loadState: { $set: 'success' },
+            // Null until it is known which there are
+            chapterList: { $set: null },
+            chapterSummaries: { $set: [] },
+        })
+        const videoId = extractIdFromUrl(this.options.windowAPI.location.href)
+        let chapterList = []
+        try {
+            chapterList = videoId
+                ? readChapters(await fetchWatchPage(videoId))
+                : []
+        } catch (err) {
+            console.error('Could not get the chapters of the video', err)
+        }
+        this.emitMutation({
+            chapterList: { $set: chapterList },
+        })
+    }
+
+    /** Does nothing for a summary from before the list was loaded again */
+    private updateChapterSummary(
+        chapterIndex: number,
+        change: (summary: string) => string,
+        loadingState: TaskState = 'success',
+    ) {
+        this.emitMutation({
+            chapterSummaries: {
+                [chapterIndex]: {
+                    $apply: (chapter) =>
+                        chapter && {
+                            summary: change(chapter.summary),
+                            loadingState,
+                        },
+                },
+            },
         })
     }
 
     summariseChapter: EventHandler<'summariseChapter'> = async ({
         previousState,
-        event,
+        event: { chapterIndex },
     }) => {
-        let chapterSummaries =
-            previousState.chapterSummaries ??
-            previousState.chapterList.map((item, i) => {
-                return null
-            })
-
-        chapterSummaries[event.chapterIndex] = {
-            chapterIndex: event.chapterIndex,
-            summary: '',
-            loadingState: 'running',
-        }
-
-        this.chapterSummaries = chapterSummaries
-
+        const { title, start, end } = previousState.chapterList[chapterIndex]
         this.emitMutation({
             chapterSummaries: {
-                $set: chapterSummaries,
+                [chapterIndex]: {
+                    $set: { summary: '', loadingState: 'running' },
+                },
             },
         })
-        let transcript = null
-        if (previousState.youtubeTranscriptJSON == null) {
-            transcript = await fetchYoutubeTranscript(
-                new URL(
-                    this.options.windowAPI.location.href,
-                ).searchParams.get('v'),
-            )
-            this.emitMutation({
-                youtubeTranscriptJSON: { $set: transcript },
-            })
-        } else {
-            transcript = previousState.youtubeTranscriptJSON
-        }
-
-        let transcriptChunkedByChapter = []
-        let chapters = previousState.chapterList
-        let videoLength = previousState.videoDetails
-            ? /* @ts-ignore */
-              previousState.videoDetails?.details?.lengthSeconds
-            : null
-
-        if (chapters) {
-            let currentChapterStart = chapters[event.chapterIndex]?.start
-            let nextChapterStart
-            if (event.chapterIndex === chapters.length - 1) {
-                nextChapterStart = videoLength
-            } else {
-                nextChapterStart =
-                    chapters[event.chapterIndex + 1].start ?? videoLength - 1
-            }
-            let chapterTranscript = transcript.filter(
-                (item) =>
-                    item.start >= currentChapterStart - 2 &&
-                    item.start < nextChapterStart,
-            )
-            transcriptChunkedByChapter.push(chapterTranscript)
-        }
-
-        const chapterToSummarise = transcriptChunkedByChapter[0]
-
-        const textToSummarise = this.chapterGroupPrepare(chapterToSummarise)
-
-        let userPrompt =
-            previousState.prompt ?? 'Summarise this concisely and briefly'
-
-        let prompt = `You are given the content of a in a YouTube video. Provide a concise summary and do not introduce the summary by referring to it as "video sections", "text", "transcript", or "content". Ensure your answer is complete sentences. Please apply the prompt "${userPrompt}". Here is the excerpt for your review:`
-
-        await this.queryAI(
-            undefined,
-            textToSummarise,
-            userPrompt,
-            previousState,
-            null,
-            'chapterSummary',
-            event.chapterIndex,
-        )
-    }
-
-    chapterGroupPrepare(jsonArray: Object[]) {
-        const text = jsonArray
-            .map((item: any) => item.text)
-            .join(' ')
-            .replace(/<[^>]+>/g, '') // Remove HTML tags
-            .replace(/&#39;/g, "'") // Replace &#39; with an apostrophe
-            .replace(/\n/g, ' ') // Remove new lines
-            .trim()
-
-        return text
-    }
-
-    secondsToHMS(seconds: number) {
-        const hrs = Math.floor(seconds / 3600)
-        const mins = Math.floor((seconds % 3600) / 60)
-        const secs = Math.floor(seconds % 60)
-
-        const formattedHrs = hrs > 0 ? String(hrs).padStart(2, '0') + ':' : ''
-        const formattedMins =
-            mins > 0 || hrs > 0 ? String(mins).padStart(2, '0') + ':' : '00:'
-        const formattedSecs = String(secs).padStart(2, '0')
-
-        return formattedHrs + formattedMins + formattedSecs
-    }
-
-    createHumanTimestamp(startTime) {
-        const minutes = Math.floor(startTime / 60)
-        const seconds = startTime % 60
-        return `${minutes}:${seconds.toString().padStart(2, '0')}`
+        // The same request a chat makes about part of a video
+        await this.options.summarizeBG.startPageSummaryStream({
+            promptData: {
+                chatId: null,
+                context: {
+                    mediaRanges: {
+                        url: this.options.windowAPI.location.href,
+                        ranges: [{ from: start, to: end }],
+                    },
+                },
+                userPrompt: `Summarise the chapter "${title}" of this video concisely, in complete sentences and without introducing the summary.`,
+                model: previousState.AImodel ?? DEFAULT_AI_MODEL,
+            },
+            outputLocation: 'chapterSummary',
+            chapterSummaryIndex: chapterIndex,
+            AImodel: previousState.AImodel,
+        })
+        // Also ends the wait when the model said nothing
+        this.updateChapterSummary(chapterIndex, (summary) => summary)
     }
 
     createYoutubeTimestampWithAISummary: EventHandler<'createYoutubeTimestampWithAISummary'> =
@@ -4792,12 +4575,12 @@ export class SidebarContainerLogic extends UILogic<
             const from = event.range.from
             const to = event.range.to
 
-            const humanTimestampStart = this.createHumanTimestamp(from)
+            const humanTimestampStart = videoTime(from)
             const videoURLWithTimeStart = constructVideoURLwithTimeStamp(
                 this.options.windowAPI.location.href,
                 from,
             )
-            const humanTimestampEnd = this.createHumanTimestamp(to)
+            const humanTimestampEnd = videoTime(to)
 
             const videoURLWithTimeEnd = constructVideoURLwithTimeStamp(
                 this.options.windowAPI.location.href,
@@ -4811,42 +4594,10 @@ export class SidebarContainerLogic extends UILogic<
             const initialText = `[${humanTimestampStart}](${videoURLWithTimeStart}) to [${humanTimestampEnd}](${videoURLWithTimeEnd}) `
             this.tokenBufferEditor = initialText
 
-            let executed = false
-            let retries = 0
-            const maxRetries = 100
-
-            while (!executed && retries < maxRetries) {
-                executed = this.options.events.emit(
-                    'triggerYoutubeTimestampSummary',
-                    {
-                        text: `[${humanTimestampStart}](${videoURLWithTimeStart}) to [${humanTimestampEnd}](${videoURLWithTimeEnd}) `,
-                        showLoadingSpinner: true,
-                    },
-                    (success) => {
-                        executed = success
-                    },
-                )
-                retries++
-                await sleepPromise(20)
-            }
-
-            // for (let i = 0; i < maxRetries; i++) {
-            //     if (
-            //         this.options.events.emit(
-            //             'triggerYoutubeTimestampSummary',
-            //             {
-            //                 text: `[${humanTimestampStart}](${videoURLWithTimeStart}) to [${humanTimestampEnd}](${videoURLWithTimeEnd}) `,
-            //                 showLoadingSpinner: true,
-            //             },
-            //             (success) => {
-            //                 handledSuccessfully = success
-            //             },
-            //         )
-            //     ) {
-            //         break
-            //     }
-            //     await sleepPromise(50) // wait for half a second before trying again
-            // }
+            await this.emitUntilTaken('triggerYoutubeTimestampSummary', {
+                text: `[${humanTimestampStart}](${videoURLWithTimeStart}) to [${humanTimestampEnd}](${videoURLWithTimeEnd}) `,
+                showLoadingSpinner: true,
+            })
 
             let prompt = event.prompt ?? 'Summarise this concisely and briefly'
 

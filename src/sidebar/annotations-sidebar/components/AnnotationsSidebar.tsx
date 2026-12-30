@@ -112,7 +112,11 @@ import { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import PromptTemplatesComponent from 'src/common-ui/components/prompt-templates/index'
 import { COUNTER_STORAGE_KEY } from '@worldbrain/memex-common/ts/subscriptions/constants'
 
-import { isUrlYTVideo } from '@worldbrain/memex-common/ts/utils/youtube-url'
+import {
+    isUrlYTVideo,
+    videoTime,
+} from '@worldbrain/memex-common/ts/utils/youtube-url'
+import type { Chapter } from 'src/util/youtube-watch-page'
 import debounce from 'lodash/debounce'
 import { PremiumPlans } from '@worldbrain/memex-common/ts/subscriptions/availablePowerups'
 import type { HighlightColor } from '@worldbrain/memex-common/ts/common-ui/components/highlightColorPicker/types'
@@ -230,8 +234,7 @@ export interface AnnotationsSidebarProps extends SidebarContainerState {
         queryMode?: string,
     ) => void
     getVideoChapters: any
-    chapterList: any
-    videoDetails: any
+    chapterList: Chapter[]
     summariseChapter: any
     chapterSummaries: any
     selectAISuggestion: any
@@ -736,6 +739,7 @@ export class AnnotationsSidebar extends React.Component<
                     openImageInPreview={this.props.openImageInPreview}
                     ref={this.annotationCreateRef}
                     getYoutubePlayer={this.props.getYoutubePlayer}
+                    contextLocation={this.props.sidebarContext}
                     autoFocus={this.state.autoFocusCreateForm}
                     sidebarEvents={this.props.events && this.props.events}
                     imageSupport={this.props.imageSupport}
@@ -1876,12 +1880,25 @@ export class AnnotationsSidebar extends React.Component<
         }
     }
     private showChapterList() {
-        if (this.props.videoDetails == null) {
+        if (!this.props.chapterList) {
+            return this.renderLoader('chapters')
+        }
+        const backButton = (
+            <PrimaryAction
+                size={'small'}
+                label={'Back to chat'}
+                icon={'arrowLeft'}
+                type="tertiary"
+                onClick={() => this.props.setActiveTab('summary')}
+            />
+        )
+        if (!this.props.chapterList.length) {
             return (
                 <AIContainerNotif>
                     <AIContainerNotifTitle>
                         No chapters available for this video
                     </AIContainerNotifTitle>
+                    {backButton}
                 </AIContainerNotif>
             )
         }
@@ -1889,13 +1906,17 @@ export class AnnotationsSidebar extends React.Component<
         return (
             <ChapterSection>
                 <ChapterContainer>
-                    {this.props.chapterList?.map((chapter, i) => {
+                    {backButton}
+                    {this.props.chapterList.map((chapter, i) => {
                         const hasSummary =
                             this.props.chapterSummaries != null &&
                             this.props.chapterSummaries[i] != null &&
                             this.props.chapterSummaries[i]?.summary.length > 0
                         return (
-                            <ChapterItem showButtons={hasSummary}>
+                            <ChapterItem
+                                key={chapter.start}
+                                showButtons={hasSummary}
+                            >
                                 <ChapterItemTopBox>
                                     <ChapterTitleContent>
                                         <ChapterTitle hasSummary={hasSummary}>
@@ -1914,7 +1935,7 @@ export class AnnotationsSidebar extends React.Component<
                                                 `&t=${chapter.start}`
                                             }
                                         >
-                                            {chapter.humanReadableTimestamp}
+                                            {videoTime(chapter.start)}
                                         </ChapterTimestamp>
                                     </ChapterTitleContent>
                                     <ActionButton>
@@ -1980,76 +2001,128 @@ export class AnnotationsSidebar extends React.Component<
                             : 'Your trial is over. Upgrade to use the AI features'}
                     </TrialBanner>
                 )}
-                <AIChatComponent
-                    getRootElement={this.props.getRootElement}
-                    imageSupport={this.props.imageSupport}
-                    queryAIservice={this.props.queryAIservice}
-                    currentAIResponse={this.props.pageSummary}
-                    isTrial={this.props.remainingTrialDays > 0}
-                    getLocalContent={() => this.getLocalContent()}
-                    updateAIChatHistoryState={
-                        this.props.updateAIChatHistoryState
-                    }
-                    analyticsBG={this.props.analyticsBG}
-                    updateEditorContentState={
-                        this.props.updateAIChatEditorState
-                    }
-                    createNewNoteFromAISummary={
-                        this.props.createNewNoteFromAISummary
-                    }
-                    openImageInPreview={this.props.openImageInPreview}
-                    renderAIKeyEntry={() => (
-                        <AIKeyEntry
-                            addedKey={this.props.addedKey}
-                            getRootElement={this.props.getRootElement}
-                            syncSettingsBG={this.props.syncSettingsBG}
-                            isKeyValid={this.props.isKeyValid}
-                            checkIfKeyValid={this.props.checkIfKeyValid}
-                            authBG={this.props.authBG}
-                            browserAPIs={this.props.browserAPIs}
-                        />
-                    )}
-                    getYoutubePlayer={this.props.getYoutubePlayer}
-                    sidebarEvents={this.props.events}
-                    aiChatStateExternal={{
-                        loadState: this.props.loadState,
-                        selectedModel: this.props.AImodel,
-                        fetchLocalSetting: this.props.fetchLocalHTML,
-                        editorContent: this.props.aiQueryEditorState,
-                        chatHistory: this.props.AIChatHistoryState,
-                        currentChatId: this.props.currentChatId,
-                        currentAIresponse: this.props.pageSummary,
-                    }}
-                    signupDate={this.props.signupDate}
-                    hasKey={this.props.hasKey}
-                    syncSettingsBG={this.props.syncSettingsBG}
-                    browserAPIs={this.props.browserAPIs}
-                    isKeyValid={this.props.isKeyValid}
-                    checkIfKeyValid={this.props.checkIfKeyValid}
-                    renderOptionsContainer={() => this.renderOptionsContainer()}
-                    setAIModel={this.props.setAIModel}
-                    listAIModels={this.props.listAIModels}
-                    createCheckOutLink={this.props.createCheckOutLink}
-                    renderPromptTemplates={() => {
-                        return (
-                            <PromptTemplatesComponent
-                                syncSettingsBG={this.props.syncSettingsBG}
+                {this.props.showChapters ? (
+                    this.showChapterList()
+                ) : (
+                    <AIChatComponent
+                        getRootElement={this.props.getRootElement}
+                        imageSupport={this.props.imageSupport}
+                        queryAIservice={this.props.queryAIservice}
+                        currentAIResponse={this.props.pageSummary}
+                        isTrial={this.props.remainingTrialDays > 0}
+                        getLocalContent={() => this.getLocalContent()}
+                        updateAIChatHistoryState={
+                            this.props.updateAIChatHistoryState
+                        }
+                        analyticsBG={this.props.analyticsBG}
+                        updateEditorContentState={
+                            this.props.updateAIChatEditorState
+                        }
+                        createNewNoteFromAISummary={
+                            this.props.createNewNoteFromAISummary
+                        }
+                        openImageInPreview={this.props.openImageInPreview}
+                        renderAIKeyEntry={() => (
+                            <AIKeyEntry
+                                addedKey={this.props.addedKey}
                                 getRootElement={this.props.getRootElement}
-                                onTemplateSelect={(text: string) =>
-                                    this.props.events.emit(
-                                        'addTextToEditor',
-                                        text,
-                                        () => {},
-                                    )
-                                }
+                                syncSettingsBG={this.props.syncSettingsBG}
+                                isKeyValid={this.props.isKeyValid}
+                                checkIfKeyValid={this.props.checkIfKeyValid}
+                                authBG={this.props.authBG}
+                                browserAPIs={this.props.browserAPIs}
                             />
-                        )
-                    }}
-                    omitLocalContentFeature={
-                        this.props.sidebarContext === 'dashboard'
-                    }
-                />
+                        )}
+                        getYoutubePlayer={this.props.getYoutubePlayer}
+                        sidebarEvents={this.props.events}
+                        aiChatStateExternal={{
+                            loadState: this.props.loadState,
+                            selectedModel: this.props.AImodel,
+                            fetchLocalSetting: this.props.fetchLocalHTML,
+                            editorContent: this.props.aiQueryEditorState,
+                            chatHistory: this.props.AIChatHistoryState,
+                            currentChatId: this.props.currentChatId,
+                            currentAIresponse: this.props.pageSummary,
+                        }}
+                        signupDate={this.props.signupDate}
+                        hasKey={this.props.hasKey}
+                        syncSettingsBG={this.props.syncSettingsBG}
+                        browserAPIs={this.props.browserAPIs}
+                        isKeyValid={this.props.isKeyValid}
+                        checkIfKeyValid={this.props.checkIfKeyValid}
+                        renderOptionsContainer={() =>
+                            this.renderOptionsContainer()
+                        }
+                        setAIModel={this.props.setAIModel}
+                        listAIModels={this.props.listAIModels}
+                        createCheckOutLink={this.props.createCheckOutLink}
+                        renderPromptTemplates={() => {
+                            return (
+                                <PromptTemplatesComponent
+                                    syncSettingsBG={this.props.syncSettingsBG}
+                                    getRootElement={this.props.getRootElement}
+                                    onTemplateSelect={(text: string) =>
+                                        this.props.events.emit(
+                                            'addTextToEditor',
+                                            text,
+                                            () => {},
+                                        )
+                                    }
+                                />
+                            )
+                        }}
+                        omitLocalContentFeature={
+                            this.props.sidebarContext === 'dashboard'
+                        }
+                    />
+                )}
             </AISidebarContainer>
+        )
+    }
+
+    private renderLocalContentToggle() {
+        // The dashboard's own text is its list, not the page asked about
+        if (this.props.sidebarContext === 'dashboard') {
+            return null
+        }
+        const isVideo = this.props.fullPageUrl.includes('youtube.com/watch')
+        return (
+            <SummaryActionButtonBox>
+                <TooltipBox
+                    tooltipText={
+                        <>
+                            Fetches the locally visible content instead of a
+                            faster cloud fetch. <br />
+                            {isVideo
+                                ? 'Not available on YouTube videos.'
+                                : 'Useful if you are behind a paywall or members restricted area.'}
+                        </>
+                    }
+                    placement="bottom"
+                    width="200px"
+                    getPortalRoot={this.props.getRootElement}
+                >
+                    <SummaryActionsButton disabled={isVideo}>
+                        <Checkbox
+                            id={'Local'}
+                            isChecked={this.props.fetchLocalHTML}
+                            handleChange={(event) => {
+                                event.stopPropagation()
+                                this.props.changeFetchLocalHTML(
+                                    !this.props.fetchLocalHTML,
+                                )
+                            }}
+                            name={'Local'}
+                            size={14}
+                            label={'Local Content'}
+                            fontSize={14}
+                            checkBoxColor="black"
+                            borderColor="greyScale3"
+                            fontColor="greyScale5"
+                        />
+                    </SummaryActionsButton>
+                </TooltipBox>
+            </SummaryActionButtonBox>
         )
     }
 
@@ -2104,57 +2177,7 @@ export class AnnotationsSidebar extends React.Component<
                         </SummaryActionsButton>
                     </TooltipBox>
                 </SummaryActionButtonBox>
-                <SummaryActionButtonBox>
-                    <TooltipBox
-                        tooltipText={
-                            this.props.fullPageUrl.includes(
-                                'youtube.com/watch',
-                            ) ? (
-                                <>
-                                    Fetches the locally visible content instead
-                                    of a faster cloud fetch. <br />
-                                    Not available on YouTube videos.
-                                </>
-                            ) : (
-                                <>
-                                    Fetches the locally visible content instead
-                                    of a faster cloud fetch. <br />
-                                    Useful if you are behind a paywall or
-                                    members restricted area.
-                                </>
-                            )
-                        }
-                        placement="bottom"
-                        width="200px"
-                        getPortalRoot={this.props.getRootElement}
-                    >
-                        <SummaryActionsButton
-                            disabled={this.props.fullPageUrl.includes(
-                                'youtube.com/watch',
-                            )}
-                        >
-                            <Checkbox
-                                key={34534453}
-                                id={'Local'}
-                                isChecked={this.props.fetchLocalHTML}
-                                handleChange={(event) => {
-                                    event.stopPropagation()
-                                    this.props.fetchLocalHTML
-                                        ? this.props.changeFetchLocalHTML(false)
-                                        : this.props.changeFetchLocalHTML(true)
-                                }}
-                                // isDisabled={!this.state.shortcutsEnabled}
-                                name={'Local'}
-                                size={14}
-                                label={'Local Content'}
-                                fontSize={14}
-                                checkBoxColor="black"
-                                borderColor="greyScale3"
-                                fontColor="greyScale5"
-                            />
-                        </SummaryActionsButton>
-                    </TooltipBox>
-                </SummaryActionButtonBox>
+                {this.renderLocalContentToggle()}
             </OptionsContainer>
         )
     }

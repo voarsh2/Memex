@@ -1099,7 +1099,6 @@ export class AnnotationsSidebarContainer<
                             showChapters={this.state.showChapters}
                             chapterList={this.state.chapterList}
                             chapterSummaries={this.state.chapterSummaries}
-                            videoDetails={this.state.videoDetails}
                             bgScriptBG={this.props.bgScriptBG}
                             saveHighlightColor={(
                                 noteId: UnifiedAnnotation['unifiedId'],

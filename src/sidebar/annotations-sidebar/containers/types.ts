@@ -1,3 +1,4 @@
+import type { Chapter } from 'src/util/youtube-watch-page'
 import type { UIEvent } from 'ui-logic-core/ts'
 import type { TaskState } from 'ui-logic-core/ts/types'
 import type {
@@ -165,7 +166,6 @@ export interface SidebarContainerState extends AnnotationConversationsState {
     hasKey: boolean
     isKeyValid: boolean
     AIsuggestions: { prompt: string; focused: boolean | null }[]
-    youtubeTranscriptJSON: string
     highlightColors: HighlightColor[]
     spaceSearchSuggestions?: SpaceSearchSuggestion[]
     suggestionsResults: SuggestionCard[]
@@ -307,16 +307,9 @@ export interface SidebarContainerState extends AnnotationConversationsState {
      */
     hasListDataBeenManuallyPulled?: boolean
     annotationCreateEditorRef?: any
-    videoDetails: null
-    chapterList: {
-        start: number
-        humanReadableTimestamp: string
-        videoURLWithTime: string
-        title: string
-    }[]
+    chapterList: Chapter[]
     chapterSummaries: {
         [chapterIndex: number]: {
-            chapterIndex: number
             summary: string
             loadingState: TaskState
         }
@@ -396,7 +389,6 @@ interface SidebarEvents {
         feedUrl: string
     }
     loadFeedSources: null
-    youtubeTranscriptJSON: null
     saveImageAsNewNote: {
         imageData: string
     }
