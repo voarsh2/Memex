@@ -4,6 +4,7 @@
     "homepage": "https://memex.garden",
     "repository": "https://github.com/WorldBrain/Memex",
     "scripts": {
+        "test": "jest",
         "web:dev": "vite build -c web/vite.config.ts --watch",
         "web:preview": "vite preview -c web/vite.config.ts",
         "web:build": "vite build -c web/vite.config.ts",
