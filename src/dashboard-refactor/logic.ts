@@ -3698,6 +3698,26 @@ export class DashboardLogic extends UILogic<State, Events> {
         }
     }
 
+    setSearchOptions: EventHandler<'setSearchOptions'> = async ({
+        event,
+        previousState,
+    }) => {
+        await this.mutateAndTriggerSearch(previousState, {
+            searchFilters: {
+                bestMatchFirst: {
+                    $set:
+                        event.bestMatchFirst ??
+                        previousState.searchFilters.bestMatchFirst,
+                },
+                deviceOnly: {
+                    $set:
+                        event.deviceOnly ??
+                        previousState.searchFilters.deviceOnly,
+                },
+            },
+        })
+    }
+
     setSearchFiltersOpen: EventHandler<'setSearchFiltersOpen'> = async ({
         event,
         previousState,
@@ -4983,10 +5003,6 @@ export class DashboardLogic extends UILogic<State, Events> {
     }
 
     switchToFeed: EventHandler<'switchToFeed'> = async ({ previousState }) => {
-        if (!(await this.ensureLoggedIn())) {
-            return
-        }
-
         this.emitMutation({
             listsSidebar: {
                 selectedListId: { $set: SPECIAL_LIST_STRING_IDS.FEED },
@@ -5004,6 +5020,10 @@ export class DashboardLogic extends UILogic<State, Events> {
             })
             await this.options.activityIndicatorBG.markActivitiesAsSeen()
         }
+    }
+    /** Changes to pages are listed without an account; shared spaces are not */
+    openSharedSpaces: EventHandler<'openSharedSpaces'> = async () => {
+        await this.ensureLoggedIn()
     }
     /* END - lists sidebar event handlers */
 

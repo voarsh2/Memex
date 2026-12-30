@@ -89,6 +89,7 @@ export type Events = UIEvent<{
     updateSelectedListDescription: { description: string }
     toggleTheme: null
     switchToFeed: null
+    openSharedSpaces: null
 }>
 
 export type DragPageToListAction = {
