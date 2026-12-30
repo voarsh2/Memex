@@ -1,3 +1,4 @@
+import { videoTime } from '../utils/youtube-url'
 import { YoutubePlayer } from '../services/youtube/types'
 import { extractIdFromUrl } from '../utils/youtube-url'
 
@@ -87,12 +88,7 @@ export const getHTML5VideoTimestamp = (): [string, string] => {
 
     // return the videoURLwithTime and the human readable timestamp
 
-    const timestampSecs = Math.trunc(timeStamp ?? 0)
-    const humanTimestamp = `${Math.floor(timestampSecs / 60)}:${(
-        timestampSecs % 60
-    )
-        .toString()
-        .padStart(2, '0')}`
+    const humanTimestamp = videoTime(timeStamp ?? 0)
 
     return [videoURLWithTime, humanTimestamp]
 }

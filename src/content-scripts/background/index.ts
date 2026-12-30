@@ -1,16 +1,11 @@
 import type { ContentScriptsInterface } from './types'
 import { makeRemotelyCallable, runInTab } from 'src/util/webextensionRPC'
 import type { InPageUIContentScriptRemoteInterface } from 'src/in-page-ui/content_script/types'
-import {
-    announceTabClosed,
-    announceTabReady,
-    whenTabReady,
-} from './tab-ready'
+import { announceTabClosed, announceTabReady, whenTabReady } from './tab-ready'
 import { openPDFInViewer } from 'src/pdf/util'
 import { doesUrlPointToPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import { sleepPromise } from 'src/util/promises'
 import type { ContentSharingClientStorage } from 'src/content-sharing/background/storage'
-import { isUrlYTVideo } from '@worldbrain/memex-common/ts/utils/youtube-url'
 import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
 import { isUrlSupported } from 'src/page-indexing/utils'
 import { updateTabAISessions } from '@worldbrain/memex-common/ts/subscriptions/storage'
@@ -95,12 +90,6 @@ export class ContentScriptsBackground {
                     runInTab<InPageUIContentScriptRemoteInterface>(tabId)
                         .handleHistoryStateUpdate(tabId)
                         .catch((error) => {}) // Swallow this error as it seems arise in uninteresting situations, creating a lot of noise in sentry
-                }
-                if (isUrlYTVideo(changeInfo?.url)) {
-                    this.options.browserAPIs.tabs.sendMessage(tabId, {
-                        type: 'URL_CHANGE',
-                        url: changeInfo?.url,
-                    })
                 }
                 updateTabAISessions(this.options.browserAPIs, tabId)
             },

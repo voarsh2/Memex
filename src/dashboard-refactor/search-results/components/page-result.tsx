@@ -1006,6 +1006,10 @@ export default class PageResultView extends PureComponent<Props> {
                             favIcon={this.props.favIconURI}
                             showVideoFullScreen={this.state.showVideoFullSize}
                             inPageMode={this.props.inPageMode}
+                            // The overlay on web pages can't hold the player
+                            contextLocation={
+                                this.props.inPageMode ? undefined : 'dashboard'
+                            }
                             youtubeService={this.props.youtubeService}
                             mainContentHover={
                                 this.props.hoverState != null

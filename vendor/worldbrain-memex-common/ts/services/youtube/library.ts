@@ -2,7 +2,7 @@ import { YoutubeServiceOptions } from './types'
 
 export function createYoutubeServiceOptions(): YoutubeServiceOptions {
     let scriptInjected: Promise<void> | null = null
-    const injectYoutubeScript: YoutubeServiceOptions['injectYoutubeScript'] = async () => {
+    const injectYoutubeScript = async () => {
         if (scriptInjected) {
             return scriptInjected
         }
@@ -17,7 +17,6 @@ export function createYoutubeServiceOptions(): YoutubeServiceOptions {
         return scriptInjected
     }
     return {
-        injectYoutubeScript,
         async createYoutubePlayer(elementId, options) {
             await injectYoutubeScript()
             const yt = (globalThis as any)['YT']

@@ -394,7 +394,8 @@ export default function BlockContent(props: BlockContentProps) {
                         {props.renderSpacePicker && props.renderSpacePicker()}
                     </TwitterAuthorBox>
                 </PageContentBox>
-                {props.contextLocation === 'webUI' && (
+                {(props.contextLocation === 'webUI' ||
+                    props.contextLocation === 'dashboard') && (
                     <>
                         <VideoFrameWrapper
                             viewportBreakPoint={props.viewportBreakpoint}

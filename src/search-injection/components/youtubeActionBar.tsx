@@ -42,12 +42,11 @@ import {
     createSyncSettingsStore,
 } from 'src/sync-settings/util'
 import { renderNudgeTooltip, updateNudgesCounter } from 'src/util/nudges-utils'
-import { sleepPromise } from 'src/util/promises'
 import styled from 'styled-components'
+import { videoTime } from '@worldbrain/memex-common/ts/utils/youtube-url'
 import { TaskState } from 'ui-logic-core/ts/types'
 
 interface Props {
-    runtime: any
     annotationsFunctions: any
     getRootElement: (() => HTMLElement) | null
     syncSettingsBG: RemoteSyncSettingsInterface
@@ -60,17 +59,12 @@ interface Props {
 
 interface State {
     videoElement: HTMLVideoElement
-    YTChapterContainerVisible: boolean
-    existingMemexButtons: boolean
-    smartNoteSeconds: string
-    noteSeconds: string
     showSummarizeTooltip: boolean
     showAINoteTooltip: boolean
     summarizePrompt: string
     fromSecondsPosition: number
     toSecondsPosition: number
     videoDuration: number
-    adsRunning: boolean
     showYoutubeSummaryNudge: boolean
     showTranscript: TaskState
     transcript: TranscriptLine[] | null
@@ -99,6 +93,10 @@ interface TranscriptLine {
     index: number
 }
 
+/** A note's link to a time in the video */
+export const timestampLink = (url: string, time: string) =>
+    `<a href="${url}">${time}</a><span> </span>`
+
 export default class YoutubeButtonMenu extends React.Component<Props, State> {
     static defaultProps: Pick<Props, 'shortcutsData'> = {
         shortcutsData: shortcuts,
@@ -113,7 +111,6 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
     parentContainerRef = React.createRef<HTMLDivElement>() // Assuming you have a ref to the parent container
     summarizeButtonRef = React.createRef<HTMLDivElement>() // Assuming you have a ref to the parent container
     AIButtonRef = React.createRef<HTMLDivElement>() // Assuming you have a ref to the parent container
-    summarizePromptRef = React.createRef<HTMLInputElement>() // Assuming you have a ref to the parent container
     syncSettings: SyncSettingsStore<'openAI'>
 
     constructor(props) {
@@ -131,17 +128,12 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
         )
 
         this.state = {
-            YTChapterContainerVisible: false,
-            existingMemexButtons: false,
-            smartNoteSeconds: '',
-            noteSeconds: '',
             showSummarizeTooltip: false,
             showAINoteTooltip: false,
             summarizePrompt: '',
             fromSecondsPosition: 0,
             toSecondsPosition: 100,
             videoDuration: 0,
-            adsRunning: false,
             showYoutubeSummaryNudge: false,
             showTranscript: 'pristine',
             transcript: null,
@@ -158,7 +150,7 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
     }
 
     async componentDidMount() {
-        this.getYoutubeVideoDuration()
+        this.watchVideoDuration()
 
         this.keyboardShortcuts = await getKeyboardShortcutsState()
         if (this.syncSettings != null) {
@@ -185,26 +177,19 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
             })
         }
 
-        // Logic to check for YTChapterContainer and existingMemexButtons
-        // Logic to retrieve smartNoteSeconds and noteSeconds from storage
         this.adjustScaleToFitParent()
-        const resizeObserver = new ResizeObserver((entries) => {
-            for (let entry of entries) {
-                this.adjustScaleToFitParent()
-            }
+        const resizeObserver = new ResizeObserver(() => {
+            this.adjustScaleToFitParent()
         })
-        if (this.parentContainerRef.current) {
-            resizeObserver.observe(this.parentContainerRef.current)
+        // The buttons' own size is only known once their styles are in
+        for (const { current } of [
+            this.parentContainerRef,
+            this.memexButtonContainerRef,
+        ]) {
+            if (current) {
+                resizeObserver.observe(current)
+            }
         }
-        chrome.runtime.onMessage.addListener((message) => {
-            if (message.type === 'URL_CHANGE') {
-                this.getYoutubeVideoDuration()
-            }
-        })
-
-        await sleepPromise(1000)
-        this.adjustScaleToFitParent()
-
         const shouldShow = await updateNudgesCounter(
             'youtubeSummaryCount',
             this.props.browserAPIs,
@@ -215,11 +200,6 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
                 showYoutubeSummaryNudge: true,
             })
         }
-        this.getYoutubeVideoDuration()
-        await sleepPromise(2000)
-        this.getYoutubeVideoDuration()
-        await sleepPromise(2000)
-        this.getYoutubeVideoDuration()
     }
 
     private getHotKey(
@@ -250,13 +230,16 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
         )
     }
 
-    async getYoutubeVideoDuration() {
+    /** YouTube reuses the video element, for adverts and the next video */
+    async watchVideoDuration() {
         const videoElement = await getYoutubeVideoElement(document)
-
-        this.setState({
-            videoDuration: videoElement.duration,
-            videoElement: videoElement,
-        })
+        const update = () =>
+            this.setState({
+                videoDuration: videoElement.duration,
+                videoElement: videoElement,
+            })
+        videoElement.addEventListener('durationchange', update)
+        update()
     }
 
     calculateRangeInSeconds(
@@ -324,20 +307,6 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
         this.parentContainerRef.current.style.height =
             this.memexButtonContainerRef.current.offsetHeight * scaleFactor +
             'px'
-    }
-
-    getTimestampNoteContentForYoutubeNotes() {
-        let videoTimeStampForComment: string | null
-
-        const [videoURLWithTime, humanTimestamp] = getHTML5VideoTimestamp()
-
-        if (videoURLWithTime != null) {
-            videoTimeStampForComment = `<a href="${videoURLWithTime}">${humanTimestamp}</a><span>${` `}</span>`
-
-            return videoTimeStampForComment
-        } else {
-            return null
-        }
     }
 
     startScrollLoop = () => {
@@ -475,7 +444,7 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
                     currentUrl,
                     currentTime,
                 )
-                timestampToSend = this.createAhref(
+                timestampToSend = timestampLink(
                     currentTimeStamp[1],
                     currentTimeStamp[0],
                 )
@@ -496,28 +465,18 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
             )
 
             timestampToSend = (
-                this.createAhref(fromTimestampInfo[1], fromTimestampInfo[0]) +
+                timestampLink(fromTimestampInfo[1], fromTimestampInfo[0]) +
                 'to ' +
-                this.createAhref(toTimestampInfo[1], toTimestampInfo[0])
+                timestampLink(toTimestampInfo[1], toTimestampInfo[0])
             ).toString()
         }
         // Logic for annotate button click
         this.props.annotationsFunctions.createYoutubeTimestamp(timestampToSend)
     }
 
-    createAhref = (videoURLWithTime, humanTimestamp) => {
-        return `<a href="${videoURLWithTime}">${humanTimestamp}</a><span>${` `}</span>`
-    }
-
     createTimestampAndURL = (url, timeStamp) => {
         const videoURLWithTime = constructVideoURLwithTimeStamp(url, timeStamp)
-        const minutes = Math.floor(timeStamp / 60)
-        const seconds = timeStamp % 60
-        const humanTimestamp = `${minutes}:${seconds
-            .toString()
-            .padStart(2, '0')}`
-
-        return [humanTimestamp, videoURLWithTime]
+        return [videoTime(timeStamp), videoURLWithTime]
     }
 
     handleSummarizeButtonClick = async (event) => {
@@ -565,29 +524,7 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
         this.props.annotationsFunctions.createTimestampWithAISummary(
             rangeInSeconds,
             this.state.summarizePrompt,
-        )(
-            false,
-            false,
-            false,
-            false,
-            this.getTimestampNoteContentForYoutubeNotes(),
         )
-    }
-
-    handleSmartNoteTimeInput = (event) => {
-        if (isNaN(event.target.value)) {
-            return
-        }
-        // Logic for text field input
-        this.setState({ smartNoteSeconds: event.target.value })
-    }
-
-    handleTimestampNoteTimeInput = (event) => {
-        if (isNaN(event.target.value)) {
-            return
-        }
-        // Logic for text field input
-        this.setState({ noteSeconds: event.target.value })
     }
 
     hideYTNudge = async () => {
@@ -910,20 +847,13 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
     }
 
     render() {
-        const { runtime } = this.props
         return (
-            <ParentContainer
-                ref={this.parentContainerRef}
-                onMouseEnter={() => this.getYoutubeVideoDuration()}
-            >
+            <ParentContainer ref={this.parentContainerRef}>
                 <InnerContainer
                     id={'MemexButtonContainer'}
                     ref={this.memexButtonContainerRef}
                 >
                     <MemexButtonInnerContainer>
-                        {/* {this.state.YTChapterContainerVisible && (
-                            <YTChapterContainer />
-                        )} */}
                         <TopArea>
                             <Icon
                                 filePath={chrome.runtime.getURL(
@@ -1182,13 +1112,6 @@ export default class YoutubeButtonMenu extends React.Component<Props, State> {
     }
 }
 
-const InfoText = styled.div`
-    align-self: center;
-    justify-self: center;
-    width: 100%;
-    justify-content: center;
-`
-
 const TextFieldContainerPrompt = styled.div`
     display: flex;
     flex-direction: column;
@@ -1215,12 +1138,6 @@ const ParentContainer = styled.div`
     min-height: fit-content;
 `
 
-const YTChapterContainer = styled.div`
-    display: flex;
-    flex: 1;
-    width: 250px;
-`
-
 const MemexButtonInnerContainer = styled.div`
     display: flex;
     align-items: center;
@@ -1233,13 +1150,6 @@ const MemexButtonInnerContainer = styled.div`
         display: none;
     }
 
-    scrollbar-width: none;
-`
-
-const NoScrollbar = styled.div`
-    ::-webkit-scrollbar {
-        display: none;
-    }
     scrollbar-width: none;
 `
 
@@ -1284,46 +1194,6 @@ const YTPMenuItemLabel = styled.div`
     justify-content: center;
     white-space: nowrap;
     display: flex;
-`
-
-const TextFieldContainer = styled.div`
-    display: flex;
-    align-items: center;
-    margin: 0 10px;
-    border-radius: 6px;
-    outline: 1px solid
-        ${(props) =>
-            props.theme.variant === 'light'
-                ? props.theme.colors.greyScale3
-                : props.theme.colors.greyScale2};
-    overflow: hidden;
-    background: ${(props) =>
-        props.theme.variant === 'light'
-            ? props.theme.colors.greyScale1
-            : props.theme.colors.greyScale3};
-    width: 55px;
-    height: 24px;
-    position: relative;
-    padding-right: 5px;
-`
-
-const TextFieldSmall = styled.input`
-    height: 100%;
-    width: 44px;
-    border-radius: 6px;
-    padding: 5px 10px 5px 10px;
-    overflow: hidden;
-    background: transparent;
-    outline: none;
-    font-size: 12px;
-    color: ${(props) =>
-        props.theme.variant === 'light'
-            ? props.theme.colors.greyScale5
-            : props.theme.colors.greyScale7};
-
-    text-align: right;
-    position: absolute;
-    border: none;
 `
 
 const TutorialButtonContainer = styled.div`
@@ -1470,14 +1340,6 @@ const LanguageSearchBox = styled.div`
     padding: 10px;
 `
 
-const ToolTipTextBox = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    grid-gap: 10px;
-    flex-direction: column;
-`
-
 const TooltipSubTitle = styled.div`
     font-size: 13px;
     color: ${(props) => props.theme.colors.greyScale6};
@@ -1485,35 +1347,6 @@ const TooltipSubTitle = styled.div`
     align-items: center;
     justify-content: center;
     grid-gap: 5px;
-`
-
-const TranscriptSearchField = styled.div`
-    display: flex;
-    align-items: center;
-    margin-left: 10px;
-    flex: 0 0 auto;
-
-    > div {
-        background-color: ${(props) =>
-            props.theme.variant === 'light'
-                ? props.theme.colors.greyScale2
-                : props.theme.colors.greyScale1_5} !important;
-        border: 1px solid
-            ${(props) =>
-                props.theme.variant === 'light'
-                    ? props.theme.colors.greyScale3
-                    : props.theme.colors.greyScale2} !important;
-
-        &:focus-within {
-            outline: 2px solid ${(props) => props.theme.colors.prime1} !important;
-            outline-offset: -2px;
-            border-color: ${(props) => props.theme.colors.prime1} !important;
-            background-color: ${(props) =>
-                props.theme.variant === 'light'
-                    ? props.theme.colors.greyScale1
-                    : props.theme.colors.greyScale1} !important;
-        }
-    }
 `
 
 const ToolTipContainer = styled.div`

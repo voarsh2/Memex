@@ -38,7 +38,7 @@ import {
 import analytics from './analytics'
 import { createServerSync } from './sync/server/setup'
 import { GRAB_ALARM, setupPageVersions } from './page-versions/setup'
-import { allowYoutubeCaptionRequests } from './util/allow-youtube-captions'
+import { allowYoutubeRequests } from './util/allow-youtube-requests'
 import type { PageVersionsBackground } from './page-versions/background'
 import { listenForRedirects } from './page-indexing/background/redirect-listener'
 import { setStorageMiddleware } from './storage/middleware'
@@ -235,7 +235,7 @@ async function main() {
         serverFollowedListBackend(serverSync.auth),
     )
 
-    await allowYoutubeCaptionRequests(chrome).catch(captureException)
+    await allowYoutubeRequests(chrome).catch(captureException)
 
     const backgroundModules = createBackgroundModules({
         onInstalled: {

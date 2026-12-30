@@ -61,7 +61,7 @@ import ExpandAllNotes from './search-results/components/expand-all-notes'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { PageAnnotationsCache } from 'src/annotations/cache'
 import { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
-import { createYoutubeServiceOptions } from '@worldbrain/memex-common/ts/services/youtube/library'
+import { createEmbedYoutubeServiceOptions } from '@worldbrain/memex-common/ts/services/youtube/embed'
 import { normalizedStateToArray } from '@worldbrain/memex-common/ts/common-ui/utils/normalized-state'
 import * as cacheUtils from 'src/annotations/cache/utils'
 import type { UserReference } from '@worldbrain/memex-common/ts/web-interface/types/users'
@@ -198,7 +198,9 @@ export class DashboardContainer extends StatefulUIElement<
             }),
         )
 
-        this.youtubeService = new YoutubeService(createYoutubeServiceOptions())
+        this.youtubeService = new YoutubeService(
+            createEmbedYoutubeServiceOptions(),
+        )
         ;(window as any)['_state'] = () => ({ ...this.state })
         document.addEventListener('keydown', this.handleChangeFocusItem)
     }

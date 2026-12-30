@@ -48,6 +48,7 @@ import type {
 import type { ListDetailsGetter } from 'src/annotations/types'
 import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
+import { getBlockContentYoutubePlayerId } from '@worldbrain/memex-common/ts/common-ui/components/block-content'
 import type { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
 import { SPECIAL_LIST_NAMES } from '@worldbrain/memex-common/ts/storage/modules/lists/constants'
 import type { SpacePickerDependencies } from 'src/custom-lists/ui/CollectionPicker/types'
@@ -385,6 +386,13 @@ export default class SearchResultsContainer extends React.Component<
                     onGoToAnnotation={interactionProps.onGoToHighlightClick}
                     pageVersionId={noteData.pageVersionId}
                     contextLocation={'dashboard'}
+                    getYoutubePlayer={() =>
+                        this.props.youtubeService.getPlayerByElementId(
+                            getBlockContentYoutubePlayerId(
+                                pageData.normalizedUrl,
+                            ),
+                        )
+                    }
                     getRootElement={this.props.getRootElement}
                     lastEdited={
                         noteData.isEdited

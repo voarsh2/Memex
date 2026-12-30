@@ -1,6 +1,13 @@
 import { extractIdFromUrl, isUrlYTVideo } from '../../utils/youtube-url'
 
-export function interceptLinks(e, contextLocation, getYoutubePlayer) {
+/** Where a link was clicked, which says what can play the video it is to */
+export type ContextLocation = 'in-page' | 'webUI' | 'dashboard' | 'pdf-viewer'
+
+export function interceptLinks(
+    e,
+    contextLocation: ContextLocation,
+    getYoutubePlayer,
+) {
     if (e.target.nodeName === 'A') {
         e.stopPropagation()
         // take the target url and strip the video ID
@@ -19,22 +26,19 @@ export function interceptLinks(e, contextLocation, getYoutubePlayer) {
         if (contextLocation === 'dashboard' || contextLocation === 'webUI') {
             // check if there is iframe video class with attribute embed src and that ID
             if (isUrlYTVideo(targetURL) && targetParams.get('t')) {
-                const youtubePlayer = getYoutubePlayer()
+                const youtubePlayer = getYoutubePlayer?.()
 
-                if (youtubePlayer) {
-                    let targetVideoID = extractIdFromUrl(targetURL)
-                    let targetVideoTimestamp = targetParams.get('t').toString()
-                    if (targetVideoTimestamp.includes('s')) {
-                        let withoutS = targetVideoTimestamp.replace('s', '')
-                        targetVideoTimestamp = withoutS
-                    }
-                    const playerVideoID =
-                        youtubePlayer.playerInfo.videoData.video_id
-
-                    if (playerVideoID === targetVideoID) {
-                        youtubePlayer.seekTo(targetVideoTimestamp)
-                        e.preventDefault()
-                    }
+                const playing = youtubePlayer?.getVideoUrl()
+                if (
+                    playing &&
+                    extractIdFromUrl(playing) === extractIdFromUrl(targetURL)
+                ) {
+                    youtubePlayer.seekTo(
+                        targetParams.get('t').replace('s', ''),
+                    )
+                    e.preventDefault()
+                } else {
+                    window.open(targetURL, '_blank')
                 }
             } else if (
                 targetURL.includes('https://vimeo.com/') &&
@@ -66,7 +70,7 @@ export function interceptLinks(e, contextLocation, getYoutubePlayer) {
             } else {
                 window.open(targetURL, '_blank')
             }
-        } else if (contextLocation === 'in-page') {
+        } else {
             let currentURL = e.target.baseURI
 
             const urlParams = new URLSearchParams(new URL(currentURL).search)

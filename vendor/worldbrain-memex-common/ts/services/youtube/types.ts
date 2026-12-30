@@ -1,5 +1,4 @@
 export interface YoutubeServiceOptions {
-    injectYoutubeScript(): Promise<void>
     createYoutubePlayer(
         elementId: string,
         options: YoutubePlayerOptions,

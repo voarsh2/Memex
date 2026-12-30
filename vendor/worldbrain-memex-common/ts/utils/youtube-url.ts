@@ -53,3 +53,10 @@ export const isSupportedVideoDomain = (url: string): boolean => {
 export const isUrlMemexSupportedVideo = (url: string): boolean => {
     return isUrlYTVideo(url) || isSupportedVideoDomain(url)
 }
+
+/** A time in a video as players show it, like 75:09 */
+export const videoTime = (seconds: number) =>
+    `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(
+        2,
+        '0',
+    )}`

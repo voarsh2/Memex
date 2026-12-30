@@ -2,7 +2,7 @@
 DOM manipulation helper functions
 */
 import React from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, Root as ReactRoot } from 'react-dom/client'
 import { StyleSheetManager, ThemeProvider } from 'styled-components'
 
 import {
@@ -12,8 +12,7 @@ import {
 import type { SyncSettingsStoreInterface } from 'src/sync-settings/types'
 import type { MemexThemeVariant } from '@worldbrain/memex-common/ts/common-ui/styles/types'
 import { getHTML5VideoTimestamp } from '@worldbrain/memex-common/ts/editor/utils'
-import YoutubeButtonMenu from './components/youtubeActionBar'
-import { sleepPromise } from 'src/util/promises'
+import YoutubeButtonMenu, { timestampLink } from './components/youtubeActionBar'
 import { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import { SyncSettingsStore } from 'src/sync-settings/util'
 import * as constants from './constants'
@@ -49,10 +48,15 @@ class Root extends React.Component<RootProps, RootState> {
         const { props } = this
 
         return (
-            <StyleSheetManager enableVendorPrefixes target={props.rootEl}>
+            // Rules written as text stay with the bar when it is taken out of the
+            // page and put back: ones added to the stylesheet itself are lost
+            <StyleSheetManager
+                enableVendorPrefixes
+                disableCSSOMInjection
+                target={props.rootEl}
+            >
                 <ThemeProvider theme={theme({ variant: themeVariant })}>
                     <YoutubeButtonMenu
-                        runtime={runtime}
                         annotationsFunctions={props.annotationsFunctions}
                         transcriptFunctions={props.transcriptFunctions}
                         syncSettingsBG={props.syncSettingsBG}
@@ -67,6 +71,12 @@ class Root extends React.Component<RootProps, RootState> {
     }
 }
 
+let removeInterface: (() => void) | undefined
+
+/**
+ * Adds Memex's parts to a watch page, and again whenever YouTube draws over
+ * them: it builds the page as it goes and reuses it for the next video
+ */
 export const handleRenderYoutubeInterface = async (
     syncSettings: SyncSettingsStore<'openAI'>,
     syncSettingsBG: RemoteSyncSettingsInterface,
@@ -74,318 +84,87 @@ export const handleRenderYoutubeInterface = async (
     transcriptFunctions: any,
     browserAPIs: typeof chrome,
 ) => {
-    const existingButton = document.getElementById(
-        constants.REACT_ROOTS.youtubeInterface,
-    )
-
-    if (existingButton) {
-        existingButton.remove()
-    }
+    removeInterface?.()
     const target = document.createElement('div')
     target.setAttribute('id', constants.REACT_ROOTS.youtubeInterface)
-    const renderComponent = () => {
-        const below = document.querySelector('#below')
-        const player = document.querySelector('#player')
-        const url = new URL(window.location.href)
-        const videoPath = url.pathname + '?v=' + url.searchParams.get('v')
-        const selector = `#description-inline-expander .yt-core-attributed-string__link[href^="${videoPath}"]`
-        const chapterContainer = document.querySelectorAll(selector)
-        let hasChapterContainer = chapterContainer.length > 0
+    let root: ReactRoot | undefined
 
-        if (below) {
-            // injectYoutubeButtonMenu(annotationsFunctions)
+    const inject = () => {
+        const below = document.querySelector('#below')
+        // Only once it is in the page: a detached element can't be given styles
+        if (below && !target.isConnected) {
             below.insertAdjacentElement('afterbegin', target)
         }
-        if (player) {
-            injectYoutubeContextMenu(annotationsFunctions)
+        if (target.isConnected && !root) {
+            root = createRoot(target)
+            root.render(
+                <Root
+                    rootEl={target}
+                    syncSettings={syncSettings}
+                    annotationsFunctions={annotationsFunctions}
+                    transcriptFunctions={transcriptFunctions}
+                    browserAPIs={browserAPIs}
+                    syncSettingsBG={syncSettingsBG}
+                    removeYoutubeBar={() => removeInterface()}
+                />,
+            )
         }
-
-        if (!below || !player || !hasChapterContainer) {
-            // Create a new MutationObserver instance
-            const observer = new MutationObserver(function (
-                mutationsList,
-                observer,
-            ) {
-                mutationsList.forEach(function (mutation) {
-                    mutation.addedNodes.forEach((node) => {
-                        // Check if the added node is an HTMLElement
-                        if (!player) {
-                            if (node instanceof HTMLElement) {
-                                // Check if the "player" element is in the added node or its descendants
-                                if (node.querySelector('#player')) {
-                                    const existingElement =
-                                        document.getElementById(
-                                            'MemexButtonContainer',
-                                        )
-
-                                    if (existingElement) {
-                                        return
-                                    }
-                                    const below =
-                                        document.querySelector('#below')
-                                    const player =
-                                        document.querySelector('#player')
-
-                                    injectYoutubeContextMenu(
-                                        annotationsFunctions,
-                                    )
-
-                                    if (
-                                        below &&
-                                        player &&
-                                        hasChapterContainer
-                                    ) {
-                                        observer.disconnect()
-                                    }
-                                }
-                            }
-                        }
-                        if (!below) {
-                            if (node instanceof HTMLElement) {
-                                // Check if the "below" element is in the added node or its descendants
-                                if (node.querySelector('#below')) {
-                                    const existingElement =
-                                        document.getElementById(
-                                            'MemexButtonContainer',
-                                        )
-
-                                    if (existingElement) {
-                                        return
-                                    }
-                                    const below =
-                                        document.querySelector('#below')
-                                    const player =
-                                        document.querySelector('#player')
-                                    below.insertAdjacentElement(
-                                        'afterbegin',
-                                        target,
-                                    )
-
-                                    if (
-                                        below &&
-                                        player &&
-                                        hasChapterContainer
-                                    ) {
-                                        observer.disconnect()
-                                    }
-                                }
-                            }
-                        }
-                        if (!hasChapterContainer) {
-                            if (node instanceof HTMLElement) {
-                                // Check if the "below" element is in the added node or its descendants
-                                if (
-                                    node.classList.contains(
-                                        'yt-core-attributed-string__link',
-                                    )
-                                ) {
-                                    if (
-                                        node
-                                            .getAttribute('href')
-                                            .startsWith(videoPath)
-                                    ) {
-                                        const selector2 = `#description-inline-expander .yt-core-attributed-string__link[href^="${videoPath}"]`
-                                        const chapterTimestamps =
-                                            document.querySelectorAll(selector2)
-                                        const chapterBlocks = []
-                                        hasChapterContainer = true
-                                        Array.from(chapterTimestamps).forEach(
-                                            (block, i) => {
-                                                const chapteblock =
-                                                    block.parentElement
-                                                chapterBlocks.push(chapteblock)
-                                            },
-                                        )
-
-                                        const firstBlock = chapterBlocks[0]
-
-                                        const buttonIcon =
-                                            chrome.runtime.getURL(
-                                                '/img/memex-icon.svg',
-                                            )
-
-                                        const newBlock =
-                                            document.createElement('div')
-                                        newBlock.style.display = 'flex'
-                                        newBlock.style.alignItems = 'center'
-                                        newBlock.style.marginTop = '10px'
-                                        newBlock.style.marginBottom = '10px'
-                                        newBlock.style.flexWrap = 'wrap'
-                                        newBlock.style.gap = '15px'
-                                        newBlock.style.width = 'fit-content'
-                                        newBlock.style.height = 'fit-content'
-                                        newBlock.style.padding =
-                                            '10px 16px 10px 16px'
-                                        newBlock.style.borderRadius = '5px'
-                                        newBlock.style.backgroundColor =
-                                            '#12131B'
-                                        newBlock.style.color = '#C6F0D4'
-                                        newBlock.style.fontSize = '14px'
-                                        newBlock.style.fontFamily = 'Arial'
-                                        newBlock.style.cursor = 'pointer'
-                                        newBlock.onclick = () => {
-                                            annotationsFunctions.openChapterSummary()
-                                        }
-                                        newBlock.innerHTML = `<img src=${buttonIcon} style="height: 23px; padding-left: 2px; display: flex; grid-gap:5px; width: auto"/> <div style="white-space: nowrap">Summarize Chapters</div>`
-
-                                        firstBlock.insertAdjacentElement(
-                                            'beforebegin',
-                                            newBlock,
-                                        )
-
-                                        if (
-                                            below &&
-                                            player &&
-                                            chapterContainer
-                                        ) {
-                                            observer.disconnect()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    })
-                })
-            })
-
-            // Start observing mutations to the document body
-            observer.observe(document.body, { childList: true, subtree: true })
-        }
-
-        const root = createRoot(target)
-        root.render(
-            <Root
-                rootEl={target}
-                syncSettings={syncSettings}
-                annotationsFunctions={annotationsFunctions}
-                transcriptFunctions={transcriptFunctions}
-                browserAPIs={browserAPIs}
-                syncSettingsBG={syncSettingsBG}
-                removeYoutubeBar={() => {
-                    root.unmount()
-                    target.remove()
-                }}
-            />,
-            target,
-        )
+        addContextMenuEntry(annotationsFunctions)
+        addChapterSummaryButton(annotationsFunctions)
     }
-
-    renderComponent()
-
-    if (
-        !(
-            document.readyState === 'complete' ||
-            document.readyState === 'interactive' ||
-            document.readyState === 'loading'
-        )
-    ) {
-        document.addEventListener('DOMContentLoaded', renderComponent, true)
+    const observer = new MutationObserver(inject)
+    removeInterface = () => {
+        observer.disconnect()
+        root?.unmount()
+        target.remove()
     }
-
-    await sleepPromise(5000)
-    const hasAnchored = document.getElementById('MemexButtonContainer')
-
-    if (!hasAnchored) {
-        renderComponent()
-    }
+    observer.observe(document.body, { childList: true, subtree: true })
+    inject()
 }
 
-export function injectYoutubeContextMenu(annotationsFunctions: any) {
-    const config = { attributes: true, childList: true, subtree: true }
-    const icon = chrome.runtime.getURL('/img/memex-icon.svg')
-    let panel = null
+const memexIcon = () =>
+    `<img src="${chrome.runtime.getURL(
+        '/img/memex-icon.svg',
+    )}" style="height: 23px; padding-left: 2px; display: flex; width: auto"/>`
 
-    const contextMenu = document.getElementsByClassName(
-        'ytp-popup ytp-contextmenu',
-    )
-    if (contextMenu.length > 0) {
-        panel = contextMenu[0]?.querySelector('.ytp-panel-menu')
-    }
-    if (panel) {
-        renderYoutubeMenuButton(panel, annotationsFunctions, icon)
+/** An entry in the menu shown by right-clicking the video */
+function addContextMenuEntry(annotationsFunctions: any) {
+    const panel = document.querySelector('.ytp-contextmenu .ytp-panel-menu')
+    const id = 'memex-youtube-menu-button'
+    if (!panel || document.getElementById(id)) {
         return
     }
-
-    const observer = new MutationObserver((mutation) => {
-        const targetObject = mutation[0]
-        const targetElement = targetObject.target as HTMLElement
-        if (targetElement.classList.contains('ytp-contextmenu')) {
-            const targetChildren = targetElement.children
-
-            for (let i = 0; i < targetChildren.length; i++) {
-                if (targetChildren[i].classList.contains('ytp-panel')) {
-                    const potentialPanel =
-                        targetChildren[i].querySelector('.ytp-panel-menu')
-                    if (potentialPanel) {
-                        panel = potentialPanel
-                        break
-                    }
-                }
-            }
-            if (panel == null) {
-                return
-            }
-
-            renderYoutubeMenuButton(panel, annotationsFunctions, icon)
-
-            // panel.style.height = "320px"
-            observer.disconnect()
-        }
-    })
-
-    observer.observe(document, config)
+    const entry = document.createElement('div')
+    entry.id = id
+    entry.className = 'ytp-menuitem'
+    entry.onclick = () => {
+        const [url, time] = getHTML5VideoTimestamp()
+        annotationsFunctions.createYoutubeTimestamp(timestampLink(url, time))
+    }
+    entry.innerHTML = `<div class="ytp-menuitem-icon">${memexIcon()}</div><div class="ytp-menuitem-label" style="white-space: nowrap">Add Note to current time</div><div class="ytp-menuitem-content"></div>`
+    panel.prepend(entry)
 }
 
-function renderYoutubeMenuButton(panel, annotationsFunctions: any, icon) {
-    const menuButton = document.getElementById('memex-youtube-menu-button')
-
-    if (menuButton) {
-        menuButton.remove()
+/** Above the chapters in a description which has them */
+function addChapterSummaryButton(annotationsFunctions: any) {
+    const id = 'memex-chapter-summary-button'
+    if (document.getElementById(id)) {
+        return
     }
-
-    const newEntry = document.createElement('div')
-    newEntry.setAttribute('class', 'ytp-menuitem')
-    newEntry.id = 'memex-youtube-menu-button'
-    newEntry.onclick = () =>
-        annotationsFunctions.createAnnotation()(
-            false,
-            false,
-            false,
-            getTimestampNoteContentForYoutubeNotes(),
+    const videoId = new URL(window.location.href).searchParams.get('v')
+    const chapters = document
+        .querySelector(
+            `#description-inline-expander ytd-macro-markers-list-item-renderer a[href^="/watch?v=${videoId}&"]`,
         )
-    newEntry.innerHTML = `<div class="ytp-menuitem-icon"><img src=${icon} style="height: 23px; padding-left: 2px; display: flex; width: auto"/></div><div class="ytp-menuitem-label" style="white-space: nowrap, color: white">Add Note to current time</div>`
-    const newEntryActionButton = document.createElement('div')
-    newEntryActionButton.innerHTML =
-        '<div class="ytp-menuitem-content"><div class="ytp-menuitem-toggle-checkbox"></div></div>'
-    newEntry.appendChild(newEntryActionButton)
-
-    panel.prepend(newEntry)
-}
-
-export async function getTimestampedNoteWithAIsummaryForYoutubeNotes() {
-    const [startTimeURL] = getHTML5VideoTimestamp()
-    const [endTimeURL] = getHTML5VideoTimestamp()
-
-    const startTimeSecs = parseFloat(
-        new URL(startTimeURL).searchParams.get('t'),
-    )
-    const endTimeSecs = parseFloat(new URL(endTimeURL).searchParams.get('t'))
-
-    return [startTimeSecs, endTimeSecs]
-}
-
-export function getTimestampNoteContentForYoutubeNotes(
-    includeLastFewSecs?: number,
-) {
-    let videoTimeStampForComment: string | null
-
-    const [videoURLWithTime, humanTimestamp] = getHTML5VideoTimestamp()
-
-    if (videoURLWithTime != null) {
-        videoTimeStampForComment = `[${humanTimestamp}](${videoURLWithTime})`
-
-        return videoTimeStampForComment
-    } else {
-        return null
+        ?.closest('ytd-horizontal-card-list-renderer')
+    if (!chapters) {
+        return
     }
+    const button = document.createElement('div')
+    button.id = id
+    button.style.cssText =
+        'display: flex; align-items: center; flex-wrap: wrap; gap: 15px; width: fit-content; margin: 10px 0; padding: 10px 16px; border-radius: 5px; background-color: #12131b; color: #c6f0d4; font: 14px Arial; cursor: pointer'
+    button.onclick = () => annotationsFunctions.openChapterSummary()
+    button.innerHTML = `${memexIcon()}<div style="white-space: nowrap">Summarize Chapters</div>`
+    chapters.insertAdjacentElement('beforebegin', button)
 }
