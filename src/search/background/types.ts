@@ -12,7 +12,18 @@ export type SearchResultAnnotation = Annotation & {
     privacyLevel: AnnotationPrivacyLevels
 }
 
+/** A result which matches in a copy of the page, not as first saved */
+export interface CopyMatch {
+    /** 'copy': only a copy has it. 'removed': the latest copy no longer does */
+    kind: 'copy' | 'removed'
+    id: string
+    capturedAt: number
+    /** Of a change which mattered: this copy's, or the latest if removed */
+    note?: string
+}
+
 export interface SearchResultPage {
+    copyMatch?: CopyMatch
     url: string
     fullUrl: string | null
     fullPdfUrl?: string

@@ -19,6 +19,8 @@ import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-fie
 import type { UnifiedList } from 'src/annotations/cache/types'
 import { ImageSupportInterface } from 'src/image-support/background/types'
 import { sleepPromise } from 'src/util/promises'
+import WatchButton from 'src/watching/WatchButton'
+import { pageVersions } from 'src/util/remote-functions-background'
 
 export interface Props {
     remoteLink?: string
@@ -386,6 +388,22 @@ export default class ListDetails extends PureComponent<Props, State> {
                                             {this.props.isOwnedList ? (
                                                 <>
                                                     <ActionButtons>
+                                                        <WatchButton
+                                                            look="button"
+                                                            target={{
+                                                                listId: this
+                                                                    .props
+                                                                    .listData
+                                                                    .localId,
+                                                            }}
+                                                            watching={
+                                                                pageVersions
+                                                            }
+                                                            getRootElement={
+                                                                this.props
+                                                                    .getRootElement
+                                                            }
+                                                        />
                                                         {this.renderEditButton()}
                                                         {this.props
                                                             .remoteLink && (

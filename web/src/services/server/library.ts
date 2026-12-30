@@ -382,6 +382,14 @@ export class ServerLibrary {
         })
     }
 
+    /** By forms of words, mistyped words and, where set up, meaning */
+    private serverMatching(query: string): Promise<Set<string>> {
+        return this.once(`search:${query}`, async () => {
+            const { client, token } = await this.deps.auth.requireAccess()
+            return new Set(await client.searchPages(token, query))
+        })
+    }
+
     /** Those of a space's pages which have every word and fit the filters */
     async search(
         spaceId: string,
@@ -393,13 +401,22 @@ export class ServerLibrary {
         },
     ): Promise<Entry[]> {
         const { from, to, contentType } = filters
-        let found = (await this.entries(spaceId)).filter(
+        const within = (await this.entries(spaceId)).filter(
             (entry) =>
                 (!from || entry.when >= from) &&
                 (!to || entry.when <= to) &&
                 (!contentType ||
                     isOfContentType(contentType, entry.normalizedUrl)),
         )
+        const query = filters.query.trim()
+        // Asked at the same time: it adds what matching text alone misses
+        const further = query
+            ? this.serverMatching(query).catch((err) => {
+                  console.warn('Could not search further', err)
+                  return new Set<string>()
+              })
+            : undefined
+        let found = within
         for (const word of filters.query.split(/\s+/).filter(Boolean)) {
             const pages = await this.pagesMatching(word)
             // Others' pages are not among one's records, so are matched here
@@ -412,7 +429,14 @@ export class ServerLibrary {
                             .includes(word.toLowerCase())),
             )
         }
-        return found
+        if (!further) {
+            return found
+        }
+        const also = await further
+        const matched = new Set(found)
+        return within.filter(
+            (entry) => matched.has(entry) || also.has(entry.normalizedUrl),
+        )
     }
 
     /** Where the server passes chat requests on to its AI gateway */

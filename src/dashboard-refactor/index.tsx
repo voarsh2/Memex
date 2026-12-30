@@ -2,6 +2,7 @@ import React from 'react'
 import {
     getFeedUrl,
     getWebAppUrl,
+    hasWebApp,
 } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import { SERVER_SYNC_STORAGE_KEY } from '@worldbrain/memex-common/ts/sync-server/store'
 import styled, { css, keyframes } from 'styled-components'
@@ -9,6 +10,8 @@ import styled, { css, keyframes } from 'styled-components'
 import ListShareModal from '@worldbrain/memex-common/ts/content-sharing/ui/list-share-modal'
 import { sizeConstants } from 'src/dashboard-refactor/constants'
 import { StatefulUIElement } from 'src/util/ui-logic'
+import NotificationsView from 'src/watching/NotificationsView'
+import { pageVersions } from 'src/util/remote-functions-background'
 import { DashboardLogic } from './logic'
 import type { RootState, Events, DashboardDependencies } from './types'
 import ListsSidebarContainer from './lists-sidebar'
@@ -19,6 +22,7 @@ import DeleteConfirmModal from 'src/overview/delete-confirm-modal/components/Del
 import Onboarding from 'src/overview/onboarding'
 import { HelpBtn } from 'src/overview/help-btn'
 import FiltersBar from './header/filters-bar'
+import SearchOptions from './header/search-bar/options'
 import SidebarToggle from './header/sidebar-toggle'
 import { Rnd } from 'react-rnd'
 import { AnnotationsSidebarInDashboardResults as NotesSidebar } from 'src/sidebar/annotations-sidebar/containers/AnnotationsSidebarInDashboardResults'
@@ -493,6 +497,21 @@ export class DashboardContainer extends StatefulUIElement<
                                         this.processEvent(
                                             'setAllNotesShown',
                                             null,
+                                        )
+                                    }
+                                    getRootElement={this.props.getRootElement}
+                                />
+                            ),
+                            renderOptionsButton: () => (
+                                <SearchOptions
+                                    bestMatchFirst={
+                                        !!searchFilters.bestMatchFirst
+                                    }
+                                    deviceOnly={!!searchFilters.deviceOnly}
+                                    onChange={(options) =>
+                                        this.processEvent(
+                                            'setSearchOptions',
+                                            options,
                                         )
                                     }
                                     getRootElement={this.props.getRootElement}
@@ -1987,9 +2006,22 @@ export class DashboardContainer extends StatefulUIElement<
                         <MainContent inPageMode={this.props.inPageMode}>
                             {this.state.listsSidebar.selectedListId ===
                             SPECIAL_LIST_STRING_IDS.FEED ? (
-                                <FeedContainer>
-                                    <FeedFrame src={getFeedUrl()} />
-                                </FeedContainer>
+                                <NotificationsView
+                                    watching={pageVersions}
+                                    onShowSpaces={() =>
+                                        this.processEvent(
+                                            'openSharedSpaces',
+                                            null,
+                                        )
+                                    }
+                                    spacesFeed={
+                                        hasWebApp() && (
+                                            <FeedContainer>
+                                                <FeedFrame src={getFeedUrl()} />
+                                            </FeedContainer>
+                                        )
+                                    }
+                                />
                             ) : (
                                 <>
                                     {this.renderHeader()}
@@ -2518,7 +2550,6 @@ const FeedContainer = styled.div`
     align-items: center;
     flex-direction: column;
     grid-gap: 20px;
-    margin-top: 60px;
 `
 
 const FeedFrame = styled.iframe`

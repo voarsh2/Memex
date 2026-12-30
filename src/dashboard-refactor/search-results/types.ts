@@ -1,3 +1,4 @@
+import type { CopyMatch } from 'src/search/background/types'
 import type { TaskState } from 'ui-logic-core/ts/types'
 import type { UIEvent } from 'ui-logic-core/ts'
 import type { AnnotationsSorter } from 'src/sidebar/annotations-sidebar/sorting'
@@ -162,6 +163,7 @@ export type PageData = Pick<
     editTitleState?: string
     text?: string
     isInFocus?: boolean
+    copyMatch?: CopyMatch
 }
 
 export type NoResultsType =

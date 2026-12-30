@@ -1,3 +1,6 @@
+import type { PageVersion } from 'src/page-versions/types'
+import type { CopyMatch } from './types'
+import type { DexieStorageBackend } from '@worldbrain/storex-backend-dexie/ts'
 import type Storex from '@worldbrain/storex/ts'
 import groupBy from 'lodash/groupBy'
 import fromPairs from 'lodash/fromPairs'
@@ -47,7 +50,14 @@ import type {
     Visit,
     FavIcon,
 } from '@worldbrain/memex-common/ts/types/core-data-types/client'
-import { queryAnnotationsByTerms, queryPagesByTerms } from './utils'
+import {
+    queryAnnotationsByTerms,
+    queryPagesByTerms,
+    findCopyMatches,
+    wordsOf,
+    scoreMatches,
+} from './utils'
+import delay from 'src/util/delay'
 import { AnnotationPrivacyLevels } from '@worldbrain/memex-common/ts/annotations/types'
 import { SPECIAL_LIST_IDS } from '@worldbrain/memex-common/ts/storage/modules/lists/constants'
 import {
@@ -76,6 +86,9 @@ const toIndexedTerms = (terms: string[]): string[] => {
     // A query of only such words should find nothing, not everything
     return indexed.length ? [...new Set(indexed)] : terms
 }
+
+/** How long, once the device has its matches, the server is still waited for */
+const SERVER_GRACE_MS = 700
 
 export default class SearchBackground {
     storage: SearchStorage
@@ -116,9 +129,13 @@ export default class SearchBackground {
     constructor(
         private options: {
             storageManager: Storex
+            /** Where page copies are kept */
+            persistentStorageManager: Storex
             pages: PageIndexingBackground
             analyticsBG: AnalyticsCoreInterface
             captureException: typeof captureException
+            /** Also searches the user's own server, where there is one */
+            searchServerPages?: (query: string) => Promise<string[]>
         },
     ) {
         this.storage = new SearchStorage({
@@ -694,6 +711,15 @@ export default class SearchBackground {
         }
     }
 
+    private serverMatches?: { query: string; pages: Promise<string[]> }
+    private serverMatchesGeneration = 0
+
+    /** Server results belong to the session which requested them. */
+    clearServerMatches() {
+        this.serverMatchesGeneration++
+        this.serverMatches = undefined
+    }
+
     private async unifiedIntermediarySearch(
         params: UnifiedSearchParams & UnifiedSearchPaginationParams,
     ): Promise<IntermediarySearchResult> {
@@ -748,33 +774,127 @@ export default class SearchBackground {
         params.phrases = phrases
         params.terms = matchTermsFuzzyStartsWith ? terms : toIndexedTerms(terms)
         params.matchTermsFuzzyStartsWith = matchTermsFuzzyStartsWith
-        return unifiedTermsSearch({
+        // The server does not tell which part of a page matched, so is only
+        // asked when every part is searched
+        const { searchServerPages } = this.options
+        const askServer =
+            !params.deviceOnly &&
+            searchServerPages &&
+            inTitle &&
+            inContent &&
+            inComment &&
+            inHighlight
+        // Asked while the device is searched. Further pages of results reuse
+        // the answer, so that the list does not shift as it is scrolled
+        let asked: Promise<string[]>
+        const serverMatchesGeneration = this.serverMatchesGeneration
+        if (askServer) {
+            const last = this.serverMatches
+            asked =
+                params.skip && last?.query === params.query
+                    ? last.pages
+                    : searchServerPages(params.query)
+        }
+        const queryAnnotations = queryAnnotationsByTerms(
+            this.options.storageManager,
+            params,
+        )
+        let annotations: ReturnType<typeof queryAnnotations>
+        const findAnnotations: typeof queryAnnotations = (terms, phrases) =>
+            (annotations = queryAnnotations(terms, phrases))
+        // With matches to show, notes included, a slow server is left out
+        const findElsewhere = async (foundPagesHere: boolean) => {
+            const foundHere = foundPagesHere || (await annotations).length
+            const pages = await (foundHere && !params.bestMatchFirst
+                ? Promise.race([
+                      asked,
+                      delay(SERVER_GRACE_MS).then((): string[] => []),
+                  ])
+                : asked)
+            if (serverMatchesGeneration === this.serverMatchesGeneration) {
+                this.serverMatches = {
+                    query: params.query,
+                    pages: Promise.resolve(pages),
+                }
+            }
+            return pages
+        }
+
+        // Ordering by match needs every result, not the page of them asked for
+        const { skip, limit } = params
+        const result = await unifiedTermsSearch({
             ...params,
+            ...(params.bestMatchFirst
+                ? { skip: 0, limit: Number.MAX_SAFE_INTEGER }
+                : {}),
             storageManager: this.options.storageManager,
-            queryPages: queryPagesByTerms(this.options.storageManager, params),
-            queryAnnotations: queryAnnotationsByTerms(
+            queryPages: queryPagesByTerms(
                 this.options.storageManager,
                 params,
+                askServer ? findElsewhere : undefined,
+                this.copies,
             ),
+            queryAnnotations: findAnnotations,
         })
+        if (!params.bestMatchFirst) {
+            return result
+        }
+
+        const newestFirst = sortSearchResult(result.resultDataByPage)
+        const scores = await scoreMatches(
+            this.options.storageManager,
+            newestFirst.map(([id]) => id),
+            [...terms, ...phrases].map((word) =>
+                word.toLocaleLowerCase().replace(/\*$/, ''),
+            ),
+            new Map(newestFirst.map(([id, data]) => [id, data.annotations])),
+            askServer ? await this.serverMatches?.pages : [],
+        )
+        // Kept newest first among equals
+        const best = newestFirst.sort(
+            ([a], [b]) => scores.get(b) - scores.get(a),
+        )
+        return {
+            ...result,
+            resultDataByPage: new Map(best.slice(skip, skip + limit)),
+            resultsExhausted: skip + limit >= best.length,
+        }
+    }
+
+    private get copies() {
+        const backend = this.options.persistentStorageManager
+            .backend as DexieStorageBackend
+        return backend.dexieInstance.table<PageVersion, string>('pageVersions')
     }
 
     unifiedSearch: RemoteSearchInterface['unifiedSearch'] = async (params) => {
         const result = await this.unifiedIntermediarySearch(params)
+        // Says which results match in a copy rather than as first saved
+        const copyMatches = params.query.trim().length
+            ? await findCopyMatches(
+                  this.options.storageManager,
+                  this.copies,
+                  result.resultDataByPage,
+                  wordsOf(params.query),
+              )
+            : new Map<string, CopyMatch>()
         const dataLookups = await this.lookupDataForUnifiedResults(
             result.resultDataByPage,
         )
-        const sortedResultPages = sortSearchResult(result.resultDataByPage)
+        const sortedResultPages =
+            params.bestMatchFirst && params.query.trim().length
+                ? [...result.resultDataByPage]
+                : sortSearchResult(result.resultDataByPage)
         const dataEnrichedAnnotPages = sortedResultPages
             .map(([pageId, { annotations }]) => {
+                // A note can reach a device before its page does, by sync
                 const page = dataLookups.pages.get(pageId)
                 if (!page) {
-                    throw new Error(
-                        'Search error: Missing page data for search result',
-                    )
+                    return null
                 }
                 return {
                     ...page,
+                    copyMatch: copyMatches.get(pageId),
                     annotations: annotations
                         .map((annot) => dataLookups.annotations.get(annot.url))
                         .filter(Boolean),
@@ -799,7 +919,7 @@ export default class SearchBackground {
 
         const dexie = this.options.storageManager.backend['dexie'] as Dexie
         const [
-            pages,
+            found,
             annotations,
             annotPrivacyLevels,
             pageListEntries,
@@ -849,6 +969,8 @@ export default class SearchBackground {
             //         url: { $in: annotIds },
             //     }),
         ])
+
+        const pages = found.filter(Boolean)
 
         const annotCountsByPage = fromPairs<number>(
             await Promise.all(

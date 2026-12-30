@@ -1,3 +1,5 @@
+import type { PageVersion } from 'src/page-versions/types'
+import type { CopyMatch } from './types'
 import type Storex from '@worldbrain/storex/ts'
 import type {
     UnifiedTermsSearchParams,
@@ -81,6 +83,24 @@ const queryByTerm = <T, PK>(
         ? clause.startsWith(term)
         : clause.equals(term)
 
+/**
+ * The keys of what has the term in any of the indexes. Each index is read by
+ * itself: Dexie's `or()` steps through the matches one at a time instead.
+ */
+const keysWithTerm = async <T>(
+    table: Dexie.Table<T, string>,
+    indexes: string[],
+    term: string,
+    opts: Pick<TermsSearchOpts, 'matchTermsFuzzyStartsWith'>,
+): Promise<string[]> => {
+    const found = await Promise.all(
+        indexes.map((index) =>
+            queryByTerm(table.where(index), term, opts).primaryKeys(),
+        ),
+    )
+    return [...new Set(found.flat())]
+}
+
 export const queryAnnotationsByTerms =
     (
         storageManager: Storex,
@@ -95,27 +115,17 @@ export const queryAnnotationsByTerms =
             .dexieInstance
         const table = dexie.table<Annotation, string>('annotations')
         const resultsPerTerm = await Promise.all([
-            ...terms.map((term) => {
-                if (opts.matchHighlights && !opts.matchNotes) {
-                    return queryByTerm(
-                        table.where('_body_terms'),
-                        term,
-                        opts,
-                    ).primaryKeys()
-                } else if (!opts.matchHighlights && opts.matchNotes) {
-                    return queryByTerm(
-                        table.where('_comment_terms'),
-                        term,
-                        opts,
-                    ).primaryKeys()
-                }
-                const coll = queryByTerm(table.where('_body_terms'), term, opts)
-                return queryByTerm(
-                    coll.or('_comment_terms'),
+            ...terms.map((term) =>
+                keysWithTerm(
+                    table,
+                    [
+                        ...(opts.matchHighlights ? ['_body_terms'] : []),
+                        ...(opts.matchNotes ? ['_comment_terms'] : []),
+                    ],
                     term,
                     opts,
-                ).primaryKeys()
-            }),
+                ),
+            ),
             ...phrases.map((phrase) =>
                 table
                     .filter((a) => {
@@ -139,6 +149,10 @@ export const queryPagesByTerms =
     (
         storageManager: Storex,
         opts: TermsSearchOpts,
+        /** Further matches, such as a server's: told whether there are any here */
+        findElsewhere?: (foundHere: boolean) => Promise<string[]>,
+        /** Later versions of pages, whose text counts as the page's */
+        copies?: Dexie.Table<PageVersion, string>,
     ): UnifiedTermsSearchParams['queryPages'] =>
     async (terms, phrases = []) => {
         if (!opts.matchPageText && !opts.matchPageTitleUrl) {
@@ -148,43 +162,85 @@ export const queryPagesByTerms =
         const dexie = (storageManager.backend as DexieStorageBackend)
             .dexieInstance
         const table = dexie.table<Page, string>('pages')
+        const inCopies = copies && opts.matchPageText
+        // Which page each copy is of, read from the index alone
+        const pageOfCopy = new Map<string, string>()
+        if (inCopies) {
+            const byPage = () => copies.orderBy('normalizedUrl')
+            const [ids, urls] = await Promise.all([
+                byPage().primaryKeys(),
+                byPage().keys(),
+            ])
+            ids.forEach((id, i) => pageOfCopy.set(id, urls[i] as string))
+        }
+        const orCopies = async (
+            ofPages: Promise<string[]>,
+            ofCopies: () => Promise<string[]>,
+        ) => {
+            if (!pageOfCopy.size) {
+                return ofPages
+            }
+            const [pages, found] = await Promise.all([ofPages, ofCopies()])
+            return [
+                ...new Set([
+                    ...pages,
+                    ...found.map((id) => pageOfCopy.get(id)),
+                ]),
+            ]
+        }
+
         const resultsPerTerm = await Promise.all([
-            ...terms.map((term) => {
-                if (opts.matchPageText && !opts.matchPageTitleUrl) {
-                    return queryByTerm(
-                        table.where('terms'),
+            ...terms.map((term) =>
+                orCopies(
+                    keysWithTerm(
+                        table,
+                        [
+                            ...(opts.matchPageText ? ['terms'] : []),
+                            ...(opts.matchPageTitleUrl
+                                ? ['urlTerms', 'titleTerms']
+                                : []),
+                        ],
                         term,
                         opts,
-                    ).primaryKeys()
-                } else if (!opts.matchPageText && opts.matchPageTitleUrl) {
-                    const coll = queryByTerm(
-                        table.where('urlTerms'),
-                        term,
-                        opts,
-                    )
-                    return queryByTerm(
-                        coll.or('titleTerms'),
-                        term,
-                        opts,
-                    ).primaryKeys()
-                }
-                let coll = queryByTerm(table.where('terms'), term, opts)
-                coll = queryByTerm(coll.or('urlTerms'), term, opts)
-                return queryByTerm(
-                    coll.or('titleTerms'),
-                    term,
-                    opts,
-                ).primaryKeys()
-            }),
+                    ),
+                    () => keysWithTerm(copies, ['_text_terms'], term, opts),
+                ),
+            ),
             ...phrases.map((phrase) =>
-                table
-                    .filter((page) =>
-                        page.text?.toLocaleLowerCase().includes(phrase),
-                    )
-                    .primaryKeys(),
+                orCopies(
+                    table
+                        .filter((page) =>
+                            page.text?.toLocaleLowerCase().includes(phrase),
+                        )
+                        .primaryKeys(),
+                    () =>
+                        copies
+                            .filter((copy) =>
+                                copy.text?.toLocaleLowerCase().includes(phrase),
+                            )
+                            .primaryKeys(),
+                ),
             ),
         ])
-        const matchingIds = intersectResults(resultsPerTerm)
+        let matchingIds = intersectResults(resultsPerTerm)
+        if (pageOfCopy.size) {
+            // A copy can outlast its page
+            const saved = await table.bulkGet(matchingIds)
+            matchingIds = matchingIds.filter((_, i) => saved[i])
+        }
+        if (findElsewhere) {
+            const others = await findElsewhere(matchingIds.length > 0)
+            if (others.length) {
+                // Only those on this device can be shown
+                const here = new Set(await table.toCollection().primaryKeys())
+                matchingIds = [
+                    ...new Set([
+                        ...matchingIds,
+                        ...others.filter((url) => here.has(url)),
+                    ]),
+                ]
+            }
+        }
 
         // Get latest visit/bm for each page
         const latestTimestampByPageUrl = new Map<string, number>()
@@ -193,19 +249,173 @@ export const queryPagesByTerms =
                 url,
                 Math.max(time, latestTimestampByPageUrl.get(url) ?? 0),
             )
-        const queryTimestamps = <T>(table: Dexie.Table<T>): Promise<T[]> =>
-            table.where('url').anyOf(matchingIds).reverse().sortBy('time')
-
+        const wanted = new Set(matchingIds)
         const [visits, bookmarks] = await Promise.all([
-            queryTimestamps(dexie.table<Visit>('visits')),
-            queryTimestamps(dexie.table<Bookmark>('bookmarks')),
+            dexie
+                .table<Visit, [number, string]>('visits')
+                .where('url')
+                .anyOf(matchingIds)
+                .toArray(),
+            // Keyed by URL, so got directly
+            dexie.table<Bookmark, string>('bookmarks').bulkGet(matchingIds),
         ])
 
-        visits.forEach(trackLatestTimestamp)
-        bookmarks.forEach(trackLatestTimestamp)
+        for (const { time, url } of visits) {
+            if (wanted.has(url)) {
+                trackLatestTimestamp({ url, time })
+            }
+        }
+        bookmarks.filter(Boolean).forEach(trackLatestTimestamp)
 
         return matchingIds.map((id) => ({
             id,
             latestTimestamp: latestTimestampByPageUrl.get(id) ?? 0,
         }))
     }
+
+/**
+ * Scores pages by where the words are found: the title counts for most, then
+ * the address and notes, then how often the text has them. A page with none of
+ * the words as typed (the server's, by typo or meaning) comes just below a
+ * title match, so that it can be seen at all.
+ */
+export const scoreMatches = async (
+    storageManager: Storex,
+    pageIds: string[],
+    words: string[],
+    notesByPage: Map<string, Array<{ url: string }>>,
+    /** As the server answered: matches by meaning come closest first */
+    fromServer: string[] = [],
+): Promise<Map<string, number>> => {
+    const dexie = (storageManager.backend as DexieStorageBackend).dexieInstance
+    const noteIds = pageIds.flatMap((id) =>
+        (notesByPage.get(id) ?? []).map((note) => note.url),
+    )
+    const [pages, notes] = await Promise.all([
+        dexie.table<Page, string>('pages').bulkGet(pageIds),
+        dexie.table<Annotation, string>('annotations').bulkGet(noteIds),
+    ])
+    const noteText = new Map<string, string>()
+    for (const note of notes.filter(Boolean)) {
+        const text = `${note.comment ?? ''} ${(note as any).body ?? ''}`
+        noteText.set(
+            note.pageUrl,
+            `${noteText.get(note.pageUrl) ?? ''} ${text.toLocaleLowerCase()}`,
+        )
+    }
+
+    const phrase = words.length > 1 ? words.join(' ') : null
+    const serverPosition = new Map(fromServer.map((url, i) => [url, i]))
+    const scores = new Map<string, number>()
+    pageIds.forEach((id, i) => {
+        const page = pages[i]
+        const title = page?.fullTitle?.toLocaleLowerCase() ?? ''
+        const text = page?.text?.toLocaleLowerCase() ?? ''
+        let score = 0
+        for (const word of words) {
+            if (title.includes(word)) {
+                score += 10
+            }
+            if (id.toLocaleLowerCase().includes(word)) {
+                score += 4
+            }
+            if (noteText.get(id)?.includes(word)) {
+                score += 6
+            }
+            let count = 0
+            for (
+                let at = text.indexOf(word);
+                at >= 0 && count < 20;
+                at = text.indexOf(word, at + word.length)
+            ) {
+                count++
+            }
+            score += count / 2
+        }
+        if (
+            phrase &&
+            [title, text, noteText.get(id)].some((part) =>
+                part?.includes(phrase),
+            )
+        ) {
+            score += 15
+        }
+        // Nothing literal: the server matched it by meaning or a mistyping
+        const at = serverPosition.get(id) ?? fromServer.length
+        scores.set(id, score || 8 - at / (fromServer.length + 1))
+    })
+    return scores
+}
+
+export const wordsOf = (query: string) =>
+    query.toLocaleLowerCase().replace(/["*]/g, ' ').split(/\s+/).filter(Boolean)
+
+/**
+ * For results whose words are only in a later copy, or which the latest copy
+ * has since lost
+ */
+export const findCopyMatches = async (
+    storageManager: Storex,
+    copies: Dexie.Table<PageVersion, string>,
+    results: Map<string, { annotations: Array<{ url: string }> }>,
+    words: string[],
+): Promise<Map<string, CopyMatch>> => {
+    const matches = new Map<string, CopyMatch>()
+    const ofPages = await copies
+        .where('normalizedUrl')
+        .anyOf([...results.keys()])
+        .toArray()
+    if (!ofPages.length || !words.length) {
+        return matches
+    }
+    const dexie = (storageManager.backend as DexieStorageBackend).dexieInstance
+    const urls = [...new Set(ofPages.map((copy) => copy.normalizedUrl))]
+    const [pages, notes] = await Promise.all([
+        dexie.table<Page, string>('pages').bulkGet(urls),
+        dexie
+            .table<Annotation, string>('annotations')
+            .bulkGet(
+                urls.flatMap((url) =>
+                    (results.get(url)?.annotations ?? []).map((a) => a.url),
+                ),
+            ),
+    ])
+    const has = (text: string) => {
+        const plain = text.toLocaleLowerCase()
+        return words.every((word) => plain.includes(word))
+    }
+
+    urls.forEach((url, i) => {
+        const newestFirst = ofPages
+            .filter((copy) => copy.normalizedUrl === url)
+            .sort((a, b) => +b.capturedAt - +a.capturedAt)
+        const saved = [
+            url,
+            pages[i]?.fullTitle,
+            pages[i]?.text,
+            ...notes
+                .filter((note) => note?.pageUrl === url)
+                .map((note) => `${note.comment} ${(note as any).body}`),
+        ].join(' ')
+        const found = (kind: CopyMatch['kind'], copy: PageVersion) =>
+            matches.set(url, {
+                kind,
+                id: copy.id,
+                capturedAt: +copy.capturedAt,
+                note: copy.changeNote,
+            })
+
+        if (!has(saved)) {
+            const copy = newestFirst.find((c) => has(`${saved} ${c.text}`))
+            if (copy) {
+                found('copy', copy)
+            }
+        } else if (
+            has(pages[i]?.text ?? '') &&
+            !has(newestFirst[0].text ?? '')
+        ) {
+            found('removed', newestFirst[0])
+        }
+    })
+    return matches
+}

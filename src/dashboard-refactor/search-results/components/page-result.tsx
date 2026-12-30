@@ -1,7 +1,10 @@
+import { runInBackground } from 'src/util/webextensionRPC'
+import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import { pageVersions } from 'src/util/remote-functions-background'
 import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import React, { PureComponent, createRef } from 'react'
 import ResultSavedCopyButton from 'src/page-versions/ResultSavedCopyButton'
+import WatchButton from 'src/watching/WatchButton'
 import styled, { css } from 'styled-components'
 import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
 import ItemBoxBottom, {
@@ -67,6 +70,40 @@ export interface Props
 }
 
 export default class PageResultView extends PureComponent<Props> {
+    /** Says when the words are in another version than the one first saved */
+    private renderCopyMatch() {
+        const { copyMatch } = this.props
+        if (!copyMatch) {
+            return null
+        }
+        const date = new Date(copyMatch.capturedAt).toLocaleDateString(
+            undefined,
+            { day: 'numeric', month: 'short', year: 'numeric' },
+        )
+        return (
+            <CopyMatchLine
+                onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    void runInBackground<PageVersionsRemoteInterface>().openPageVersion(
+                        {
+                            id: copyMatch.id,
+                            url: this.fullUrl,
+                        },
+                    )
+                }}
+            >
+                {copyMatch.kind === 'copy'
+                    ? `Found in the copy of ${date}, not in what was first saved${
+                          copyMatch.note ? `. ${copyMatch.note}` : ''
+                      }`
+                    : `Changed since: ${
+                          copyMatch.note ?? 'not in the latest copy'
+                      } (${date})`}
+            </CopyMatchLine>
+        )
+    }
+
     private get fullUrl(): string {
         return this.props.type === 'pdf'
             ? this.props.fullPdfUrl!
@@ -124,6 +161,7 @@ export default class PageResultView extends PureComponent<Props> {
         showFooterBar: false,
         searchTermMatches: null,
         hoveredMouse: false,
+        isWatchMenuOpen: false,
     }
 
     componentDidMount() {
@@ -921,6 +959,24 @@ export default class PageResultView extends PureComponent<Props> {
         )
     }
 
+    private renderWatchButton() {
+        // Nor rechecked, and a PDF's address here is not that of its page
+        if (isMemexPageAPdf({ url: this.fullUrl })) {
+            return null
+        }
+        return (
+            <WatchButton
+                look="icon"
+                target={{ pageUrl: this.fullUrl }}
+                watching={pageVersions}
+                getRootElement={this.props.getRootElement}
+                onMenuToggle={(isWatchMenuOpen) =>
+                    this.setState({ isWatchMenuOpen })
+                }
+            />
+        )
+    }
+
     private renderEditButton() {
         return (
             <TooltipBox
@@ -1029,10 +1085,13 @@ export default class PageResultView extends PureComponent<Props> {
                         hasSpaces={this.displayLists.length > 0}
                     >
                         {(this.props.hoverState != null ||
+                            this.state.isWatchMenuOpen ||
                             this.props.isBulkSelected) && (
                             <PageActionBox inPageMode={this.props.inPageMode}>
-                                {this.props.hoverState != null && (
+                                {(this.props.hoverState != null ||
+                                    this.state.isWatchMenuOpen) && (
                                     <ExtraButtonsActionBar>
+                                        {this.renderWatchButton()}
                                         {this.renderSavedCopyButton()}
                                         {this.renderEditButton()}
                                         {this.renderVideoResizeButton()}
@@ -1155,6 +1214,7 @@ export default class PageResultView extends PureComponent<Props> {
                     {this.renderSpacePicker()}
                     {this.renderTutorialBox()}
                     {this.renderPageCitationsDropdown()}
+                    {this.renderCopyMatch()}
                 </StyledPageResult>
             </ItemBox>
         )
@@ -1367,6 +1427,17 @@ const NotesCounterTitle = styled.span`
     align-items: center;
     justify-content: center;
     grid-gap: 5px;
+`
+
+const CopyMatchLine = styled.button`
+    align-self: flex-start;
+    margin: 0 0 8px 15px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: 12px;
+    color: ${(props) => props.theme.colors.prime1};
 `
 
 const NoteCounter = styled.span`

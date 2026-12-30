@@ -138,6 +138,8 @@ export const stateToSearchParams = (
         filterByVideos: searchResults.searchType === 'videos',
         filterByTweets: searchResults.searchType === 'twitter',
         omitPagesWithoutAnnotations: searchResults.searchType === 'notes',
+        bestMatchFirst: searchFilters.bestMatchFirst,
+        deviceOnly: searchFilters.deviceOnly,
         ...termsSearchOpts,
     }
 }

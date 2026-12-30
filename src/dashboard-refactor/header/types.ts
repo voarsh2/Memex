@@ -33,6 +33,8 @@ export type SearchFilterLabel = 'Date' | 'Tags' | 'Domains' | 'Spaces'
 export interface SearchFiltersState {
     searchQuery: string
     searchFiltersOpen: boolean
+    bestMatchFirst?: boolean
+    deviceOnly?: boolean
     isTagFilterActive: boolean
     isDateFilterActive: boolean
     isSpaceFilterActive: boolean
@@ -57,6 +59,7 @@ export type SearchFilterEvents = UIEvent<{
     setSearchQuery: { query: string; isInPageMode?: boolean }
 
     setSearchFiltersOpen: { isOpen: boolean }
+    setSearchOptions: { bestMatchFirst?: boolean; deviceOnly?: boolean }
     toggleShowTagPicker: { isActive: boolean }
     toggleShowDatePicker: { isActive: boolean }
     toggleShowSpacePicker: { isActive: boolean }

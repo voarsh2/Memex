@@ -173,6 +173,7 @@ export function createBackgroundModules(options: {
     contentSharingBackend?: ContentSharingBackendInterface
     fetchPageData: (fullPageUrl: string) => Promise<PageDataResult>
     getServerAI?: () => Promise<ServerAI | null>
+    searchServerPages?: (query: string) => Promise<string[]>
     fetchPDFData: (fullPageUrl: string) => Promise<ExtractedPDFData>
     auth?: AuthBackground
     analyticsManager: Analytics
@@ -283,6 +284,8 @@ export function createBackgroundModules(options: {
     })
 
     const search = new SearchBackground({
+        searchServerPages: options.searchServerPages,
+        persistentStorageManager: options.persistentStorageManager,
         pages,
         analyticsBG,
         storageManager,

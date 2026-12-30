@@ -23,6 +23,10 @@ export type UnifiedSearchParams = TermsSearchOpts & {
     filterByTweets?: boolean
     filterByEvents?: boolean
     omitPagesWithoutAnnotations?: boolean
+    /** Order a terms search by how well pages match, rather than newest first */
+    bestMatchFirst?: boolean
+    /** Do not ask a sync server for further matches */
+    deviceOnly?: boolean
 }
 
 export interface UnifiedSearchPaginationParams {

@@ -941,6 +941,141 @@ describe('Unified search tests', () => {
     })
 
     describe('terms search tests', () => {
+        it('should leave out a note whose page is not on the device', async () => {
+            const { backgroundModules, storageManager } = await setupTest()
+            await storageManager.collection('annotations').createObject({
+                url: 'not-here.com/#1',
+                pageUrl: 'not-here.com',
+                pageTitle: 'Not here',
+                comment: 'orphaned',
+                createdWhen: new Date(),
+                lastEdited: new Date(),
+            })
+            const result = await backgroundModules.search.unifiedSearch({
+                query: 'orphaned',
+                fromWhen: undefined,
+                untilWhen: undefined,
+                filterByDomains: [],
+                filterByListIds: [],
+                limit: 10,
+                skip: 0,
+            })
+            expect(result.docs).toEqual([])
+        })
+
+        it('should add what the server finds to what the device does', async () => {
+            const { backgroundModules } = await setupTest()
+            const [held, other] = Object.values(DATA.PAGES)
+            const asked: string[] = []
+            let answer = [held.url, 'not-held.com']
+            backgroundModules.search['options'].searchServerPages = async (
+                query,
+            ) => {
+                asked.push(query)
+                return answer
+            }
+            const search = async (query: string, skip = 0, limit = 1000) => {
+                const result = await backgroundModules.search.unifiedSearch({
+                    query,
+                    fromWhen: undefined,
+                    untilWhen: undefined,
+                    filterByDomains: [],
+                    filterByListIds: [],
+                    limit,
+                    skip,
+                })
+                return result.docs.map((doc) => doc.url)
+            }
+
+            expect(await search('zzzz')).toEqual([held.url])
+
+            answer = []
+            const here = await search('wikipedia')
+            expect(here.length).toBeGreaterThan(0)
+            const missed = Object.values(DATA.PAGES)
+                .map((page) => page.url)
+                .find((url) => !here.includes(url))
+            answer = [missed, here[0]]
+            const both = await search('wikipedia')
+            expect([...both].sort()).toEqual([...here, missed].sort())
+
+            // Scrolling on does not ask again, so the list does not shift
+            const times = asked.length
+            expect(await search('wikipedia', 1, 1)).toEqual([both[1]])
+            expect(asked.length).toBe(times)
+
+            // Which part of a page matched is not told, so it is not asked
+            expect(await search('intitle zzzz')).toEqual([])
+            expect(asked.length).toBe(times)
+        })
+
+        it('should order by match when asked, and leave the server out', async () => {
+            const { backgroundModules, storageManager } = await setupTest()
+            let asked = 0
+            backgroundModules.search['options'].searchServerPages =
+                async () => {
+                    asked++
+                    return []
+                }
+            const add = async (
+                url: string,
+                fullTitle: string,
+                when: number,
+            ) => {
+                await storageManager.collection('pages').createObject({
+                    url,
+                    fullUrl: `https://${url}`,
+                    fullTitle,
+                    text: 'a passing word about quokkas',
+                })
+                await storageManager
+                    .collection('visits')
+                    .createObject({ url, time: when })
+            }
+            await add('old.example/a', 'All about quokkas', 1000)
+            await add('new.example/b', 'Something else', 2000)
+            const search = async (bestMatchFirst: boolean) => {
+                const result = await backgroundModules.search.unifiedSearch({
+                    query: 'quokkas',
+                    fromWhen: undefined,
+                    untilWhen: undefined,
+                    filterByDomains: [],
+                    filterByListIds: [],
+                    limit: 10,
+                    skip: 0,
+                    bestMatchFirst,
+                    deviceOnly: true,
+                })
+                return result.docs.map((doc) => doc.url)
+            }
+
+            expect(await search(false)).toEqual([
+                'new.example/b',
+                'old.example/a',
+            ])
+            expect(await search(true)).toEqual([
+                'old.example/a',
+                'new.example/b',
+            ])
+            expect(asked).toBe(0)
+        })
+
+        it('should not wait long for the server with matches to show', async () => {
+            const { backgroundModules } = await setupTest()
+            backgroundModules.search['options'].searchServerPages = () =>
+                new Promise(() => {})
+            const result = await backgroundModules.search.unifiedSearch({
+                query: 'wikipedia',
+                fromWhen: undefined,
+                untilWhen: undefined,
+                filterByDomains: [],
+                filterByListIds: [],
+                limit: 1000,
+                skip: 0,
+            })
+            expect(result.docs.length).toBeGreaterThan(0)
+        })
+
         it('should return nothing when no data on terms search', async () => {
             const { backgroundModules } = await setupTest({
                 skipDataInsertion: true,
@@ -2128,5 +2263,76 @@ describe('Unified search tests', () => {
                 ),
             ).toEqual(expectedPages)
         })
+    })
+})
+
+describe('Search in page copies', () => {
+    async function withCopies() {
+        const setup = await setupBackgroundIntegrationTest()
+        const url = 'example.com/changing'
+        await setup.storageManager.collection('pages').createObject({
+            url,
+            fullUrl: `https://${url}`,
+            fullTitle: 'A changing page',
+            domain: 'example.com',
+            hostname: 'example.com',
+            text: 'the original wording about walruses',
+        })
+        await setup.storageManager
+            .collection('visits')
+            .createObject({ url, time: 1000 })
+        const keep = (id: string, text: string, capturedAt: number) =>
+            setup.persistentStorageManager
+                .collection('pageVersions')
+                .createObject({
+                    id,
+                    normalizedUrl: url,
+                    textHash: id,
+                    capturedAt: new Date(capturedAt),
+                    title: 'A changing page',
+                    text,
+                    pending: 0,
+                })
+        const find = async (query: string) =>
+            (
+                await setup.backgroundModules.search.unifiedSearch({
+                    query,
+                    filterByDomains: [],
+                    filterByListIds: [],
+                    limit: 10,
+                    skip: 0,
+                    matchNotes: true,
+                    matchPageText: true,
+                    matchPageTitleUrl: true,
+                    matchHighlights: true,
+                })
+            ).docs
+        return { keep, find }
+    }
+
+    it('should find a page by what a copy of it says, and say so', async () => {
+        const { keep, find } = await withCopies()
+        await keep('older', 'the original wording about walruses', 2000)
+        await keep('newer', 'now it discusses narwhals instead', 3000)
+
+        expect((await find('narwhals'))[0].copyMatch).toEqual({
+            kind: 'copy',
+            id: 'newer',
+            capturedAt: 3000,
+        })
+        expect((await find('walruses'))[0].copyMatch).toEqual({
+            kind: 'removed',
+            id: 'newer',
+            capturedAt: 3000,
+        })
+        expect((await find('changing'))[0].copyMatch).toBeUndefined()
+        expect(await find('penguins')).toEqual([])
+    })
+
+    it('should say nothing of a page whose copies agree with it', async () => {
+        const { keep, find } = await withCopies()
+        await keep('only', 'the original wording about walruses', 2000)
+
+        expect((await find('walruses'))[0].copyMatch).toBeUndefined()
     })
 })

@@ -161,6 +161,7 @@ const pageResultToPageData = (
         fullPdfUrl: isPdf ? pageResult.fullPdfUrl! : undefined,
         totalAnnotationCount: pageResult.totalAnnotationsCount,
         isInFocus: false,
+        copyMatch: pageResult.copyMatch,
     }
 }
 

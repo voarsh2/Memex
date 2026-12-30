@@ -19,6 +19,7 @@ export interface SearchBarProps {
     onInputClear(): void
     renderCopyPasterButton: () => ReactElement
     renderExpandButton: () => ReactElement
+    renderOptionsButton?: () => ReactElement
     getRootElement: () => HTMLElement
     inPageMode?: boolean
     isNotesSidebarShown?: boolean
@@ -147,6 +148,7 @@ export default class SearchBar extends PureComponent<SearchBarProps, State> {
                             </TooltipBox>
                         )}
                     </FilterButton>
+                    {this.props.renderOptionsButton?.()}
                     {renderCopyPasterButton()}
                     {renderExpandButton()}
                     <TutorialBox
