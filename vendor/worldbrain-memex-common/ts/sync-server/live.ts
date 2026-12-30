@@ -11,6 +11,8 @@ export interface LiveOptions {
     onListening: () => void
     /** What is followed, or what is new for this person, changed */
     onFeedChange?: () => void
+    /** A page copy was added */
+    onCopiesChange?: () => void
 }
 
 /** Tells of changes as they reach the server. Returns a way to stop */
@@ -47,6 +49,26 @@ export const listenForChanges: ListenForChanges = (options) => {
                     filter: `user_id=eq.${options.userId}`,
                 },
                 () => options.onFeedChange?.(),
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'page_versions',
+                    filter: `user_id=eq.${options.userId}`,
+                },
+                () => options.onCopiesChange?.(),
+            )
+            .on(
+                'postgres_changes',
+                {
+                    event: 'INSERT',
+                    schema: 'public',
+                    table: 'page_version_deletions',
+                    filter: `user_id=eq.${options.userId}`,
+                },
+                () => options.onCopiesChange?.(),
             )
             // A refused subscription still says SUBSCRIBED; this says why
             .on('system', {}, (message: any) => {

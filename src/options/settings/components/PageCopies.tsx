@@ -5,13 +5,40 @@ import CheckBoxRow from './CheckBoxRow'
 import { createPageVersionSettings } from 'src/page-versions/settings'
 import type { PageVersionSettings } from 'src/page-versions/types'
 
-const OPTIONS: Array<[keyof PageVersionSettings, string]> = [
-    ['copyOnSave', 'When I save or annotate a page'],
-    ['copyOnVisit', 'When I visit a saved page which has no copy yet'],
-    [
-        'copyWhenChanged',
-        'When I visit a saved page which has changed, at most once a week',
-    ],
+const OPTIONS: Array<{
+    key: keyof PageVersionSettings
+    label: string
+    hint?: string
+    defaultValue: boolean
+}> = [
+    {
+        key: 'copyOnSave',
+        label: 'When I save or annotate a page',
+        defaultValue: true,
+    },
+    {
+        key: 'copyOnVisit',
+        label: 'When I visit a saved page which has no copy yet',
+        defaultValue: true,
+    },
+    {
+        key: 'copyWhenChanged',
+        label: 'When I visit a saved page which has changed, at most once a week',
+        hint: 'Watched pages: at most once a day, even if unticked',
+        defaultValue: true,
+    },
+    {
+        key: 'grabInBackground',
+        label: 'Recheck saved pages in the background (opens them in tabs)',
+        hint: '10 pages every 30 minutes. Watched pages always are',
+        defaultValue: false,
+    },
+    {
+        key: 'judgeChanges',
+        label: 'Let my AI model decide if a change is worth a copy (sends it the text)',
+        hint: 'Only when text has changed. Watch prompts always use it',
+        defaultValue: false,
+    },
 ]
 
 export default class PageCopies extends React.Component<
@@ -30,6 +57,8 @@ export default class PageCopies extends React.Component<
         copyOnSave: true,
         copyOnVisit: true,
         copyWhenChanged: true,
+        judgeChanges: false,
+        grabInBackground: false,
     }
 
     private settings = createPageVersionSettings(chrome.storage.local)
@@ -39,9 +68,9 @@ export default class PageCopies extends React.Component<
     async componentDidMount() {
         this.isMounted = true
         const values = await Promise.all(
-            OPTIONS.map(async ([key]) => [
+            OPTIONS.map(async ({ key, defaultValue }) => [
                 key,
-                (await this.settings.get(key)) !== false,
+                (await this.settings.get(key)) ?? defaultValue,
             ]),
         )
         if (!this.isMounted) {
@@ -97,7 +126,7 @@ export default class PageCopies extends React.Component<
                 }
                 icon={'clock'}
             >
-                {OPTIONS.map(([key, label]) => (
+                {OPTIONS.map(({ key, label, hint }) => (
                     <CheckBoxRow key={key}>
                         <Checkbox
                             id={`page-copies-${key}`}
@@ -107,6 +136,7 @@ export default class PageCopies extends React.Component<
                             }
                             handleChange={() => this.toggle(key)}
                             label={label}
+                            subLabel={hint}
                         />
                     </CheckBoxRow>
                 ))}

@@ -160,6 +160,8 @@ export interface PageVersionRow {
     archive_path: string
     archive_format: string
     archive_bytes: number
+    change_note?: string | null
+    alert?: boolean | null
 }
 
 /** Names files after what they hold, as URLs are too long or odd for paths */
@@ -230,6 +232,23 @@ export class SupabaseClient {
         token?: string,
     ): Promise<Result> {
         return this.post(`/rest/v1/rpc/${name}`, params, token)
+    }
+
+    /**
+     * The addresses of one's own pages matching a query, which may also abort.
+     * See supabase/functions/search
+     */
+    searchPages(
+        token: string,
+        query: string,
+        signal?: AbortSignal,
+    ): Promise<string[]> {
+        return this.json('/functions/v1/search', token, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query }),
+            signal,
+        })
     }
 
     /** A note by its shared ID, with its replies. Open to anyone with the ID */
@@ -601,13 +620,48 @@ export class SupabaseClient {
     }
 
     /** Every version the account holds, apart from the archives */
+    async pageVersionIds(token: string) {
+        const ids: string[] = []
+        while (true) {
+            const rows = await this.pageVersions<{ id: string }>(
+                token,
+                'id',
+                `order=id&limit=1000&offset=${ids.length}`,
+            )
+            if (!rows.length) {
+                return ids
+            }
+            ids.push(...rows.map((row) => row.id))
+        }
+    }
+
+    /** Of these, those deleted from the account. Not too many at once */
+    async deletedPageVersionIds(token: string, ids: string[]) {
+        const rows = await this.json(
+            `/rest/v1/page_version_deletions?select=id&id=in.(${ids.join(',')})`,
+            token,
+        )
+        return ((rows ?? []) as Array<{ id: string }>).map((row) => row.id)
+    }
+
+    /** Without their files. The ids go in the address, so not too many */
+    pageVersionsById(token: string, ids: string[]) {
+        return this.pageVersions<
+            Omit<PageVersionRow, 'archive_path' | 'archive_format'>
+        >(
+            token,
+            'id,page_url,text_hash,captured_at,title,text,change_note,alert',
+            `id=in.(${ids.join(',')})`,
+        )
+    }
+
     async allPageVersions(token: string) {
         const all: Omit<PageVersionRow, 'archive_path' | 'archive_format'>[] =
             []
         while (true) {
             const rows = await this.pageVersions<(typeof all)[number]>(
                 token,
-                'id,page_url,text_hash,captured_at,title,text',
+                'id,page_url,text_hash,captured_at,title,text,change_note,alert',
                 `order=id&limit=1000&offset=${all.length}`,
             )
             if (!rows.length) {

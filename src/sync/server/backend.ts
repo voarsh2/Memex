@@ -123,6 +123,8 @@ export class SupabasePersonalCloudBackend
             listen?: ListenForChanges
             /** Followed lists, or what is new in them, may have changed */
             onFeedChange?: () => void
+            /** Page copies may have been added */
+            onCopiesChange?: () => void
             /** The sync engine's ID for this device */
             getDeviceId: () => Promise<string | number | null | undefined>
             /** The server answered: anything else waiting can be sent */
@@ -413,10 +415,12 @@ export class SupabasePersonalCloudBackend
                 onListening: () => {
                     this.triggerSyncContinuation()
                     this.deps.onFeedChange?.()
+                    this.deps.onCopiesChange?.()
                     // Whatever was cut short while this was away
                     void this.continueSharing()
                 },
                 onFeedChange: () => this.deps.onFeedChange?.(),
+                onCopiesChange: () => this.deps.onCopiesChange?.(),
             }),
         }
     }

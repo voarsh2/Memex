@@ -18,6 +18,7 @@ export function createServerSync(deps: {
     getPersonalCloud: () => PersonalCloudBackground
     onPushed: () => void
     onFeedChange: () => void
+    onCopiesChange: () => void
     keepServerCopies: (remove: () => Promise<void>) => Promise<void>
 }) {
     const store = new ServerStateStore(chrome.storage.local)
@@ -32,6 +33,7 @@ export function createServerSync(deps: {
             deps.getPersonalCloud().actionQueue.pendingActionCount,
         listen: listenForChanges,
         onFeedChange: deps.onFeedChange,
+        onCopiesChange: deps.onCopiesChange,
         getDeviceId: () =>
             deps.getPersonalCloud().options.settingStore.get('deviceId'),
     })
@@ -59,9 +61,30 @@ export function createServerSync(deps: {
         setTimeout(() => chrome.runtime.reload(), 500)
     }
 
+    /**
+     * The pages the server finds for a query. None without a sign-in, or when
+     * the server cannot say soon: what is on the device is searched regardless
+     */
+    const searchPages = async (query: string): Promise<string[]> => {
+        try {
+            const access = await auth.getAccess()
+            return access
+                ? await access.client.searchPages(
+                      access.token,
+                      query,
+                      AbortSignal.timeout(3000),
+                  )
+                : []
+        } catch (err) {
+            console.warn('Could not search the server', err)
+            return []
+        }
+    }
+
     return {
         auth,
         backend,
+        searchPages,
         mediaBackend: new SupabaseMediaBackend({ auth, backend }),
         pdfUploads: new SupabasePdfUploads({ auth, backend }),
         remoteFunctions: createServerSyncRemoteFunctions({

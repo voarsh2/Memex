@@ -386,7 +386,18 @@ export class PersonalCloudBackground {
         const { releaseMutex } = await this.pullMutex.lock()
         try {
             for (const update of updates) {
-                await this.integrateUpdate(update)
+                try {
+                    await this.integrateUpdate(update)
+                } catch (err) {
+                    // It is not asked for again, so say which change it was
+                    console.error(
+                        'Could not apply a change from the server:',
+                        update.type,
+                        'collection' in update ? update.collection : '',
+                        'where' in update ? JSON.stringify(update.where) : '',
+                    )
+                    throw err
+                }
             }
         } finally {
             releaseMutex()

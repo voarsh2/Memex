@@ -1480,6 +1480,63 @@ describe('Storage initialization', () => {
                     dexieSchemaVersion: 41,
                     storexSchemaVersion: STORAGE_VERSIONS[40].version,
                 },
+                {
+                    schema: {
+                        localChangeLog: '++id, [collection+key]',
+                        localSyncCheckpoint: 'consumer',
+                        annotBookmarks: 'url, createdAt',
+                        annotListEntries:
+                            '[listId+url], listId, url, createdAt',
+                        annotationPrivacyLevels: '++id, annotation',
+                        annotations:
+                            'url, *_body_terms, *_comment_terms, *_pageTitle_terms, createdWhen, lastEdited, pageUrl, color',
+                        backupChanges: 'timestamp, collection',
+                        bookmarks: 'url, time',
+                        clientSyncLogEntry:
+                            '[deviceId+createdOn], [collection+pk], [createdOn+sharedOn], createdOn, needsIntegration, sharedOn',
+                        contentSharingAction: '++id, createdWhen',
+                        customListDescriptions: 'listId',
+                        customListTrees:
+                            '++id, listId, order, parentListId, path',
+                        customLists:
+                            'id, *nameTerms, createdAt, isDeletable, isNestable, name',
+                        directLinks:
+                            'url, *_body_terms, *_comment_terms, *_pageTitle_terms, createdWhen, pageUrl',
+                        eventLog: '[time+type], time, type',
+                        favIcons: 'hostname',
+                        followedList: 'sharedList',
+                        followedListEntry:
+                            '++id, &sharedListEntry, followedList, normalizedPageUrl',
+                        images: 'id, createdWhen, normalizedPageUrl',
+                        locators: '++id, fingerprint, normalizedUrl',
+                        notifications: 'id',
+                        pageEntities: '++id, name, normalizedPageUrl, order',
+                        pageFetchBacklog: '++id, createdAt',
+                        pageListEntries:
+                            '[listId+pageUrl], listId, pageUrl, createdAt',
+                        pageListEntryDescriptions: '[listId+pageUrl]',
+                        pageMetadata: '++id, normalizedPageUrl',
+                        pages: 'url, *terms, *titleTerms, *urlTerms, domain, hostname',
+                        personalCloudAction: '++id, createdWhen',
+                        readablePageArchives: 'url, createdWhen, lastEdited',
+                        readwiseAction: '++id, createdWhen',
+                        settings: 'key',
+                        sharedAnnotationMetadata: 'localId, remoteId',
+                        sharedListMetadata: 'localId, remoteId',
+                        socialBookmarks: '++id, createdAt, postId',
+                        socialPostListEntries: '++id, listId, postId',
+                        socialPosts:
+                            '++id, *_text_terms, createdAt, serviceId, userId',
+                        socialTags: '++id, name, postId',
+                        socialUsers: '++id, name, serviceId, username',
+                        syncDeviceInfo: 'deviceId',
+                        tags: '[name+url], name, url',
+                        templates: 'id, code, isFavourite, title',
+                        visits: '[time+url], url',
+                    },
+                    dexieSchemaVersion: 42,
+                    storexSchemaVersion: STORAGE_VERSIONS[41].version,
+                },
             ]),
         )
     })

@@ -4,6 +4,26 @@ import type { SupabaseAuthService } from '@worldbrain/memex-common/ts/sync-serve
 import { mediaPath } from '@worldbrain/memex-common/ts/sync-server/client'
 import { clean } from '@worldbrain/memex-common/ts/sync-server/records'
 
+const fromRow = (row: {
+    id: string
+    page_url: string
+    text_hash: string
+    captured_at: string
+    title: string
+    text: string
+    change_note?: string | null
+    alert?: boolean | null
+}) => ({
+    id: row.id,
+    normalizedUrl: row.page_url,
+    textHash: row.text_hash,
+    capturedAt: new Date(row.captured_at),
+    title: row.title,
+    text: row.text,
+    ...(row.change_note && { changeNote: row.change_note }),
+    ...(row.alert && { alert: true }),
+})
+
 /** Page versions on the user's server: a row each, and the archive as a file */
 export class SupabasePageVersions implements PageVersionRemote {
     constructor(
@@ -39,6 +59,10 @@ export class SupabasePageVersions implements PageVersionRemote {
             archive_path: path,
             archive_format: ARCHIVE_FORMAT,
             archive_bytes: version.archive.size,
+            ...(version.changeNote && {
+                change_note: clean(version.changeNote),
+            }),
+            ...(version.alert && { alert: true }),
         })
         return true
     }
@@ -58,16 +82,27 @@ export class SupabasePageVersions implements PageVersionRemote {
         }))
     }
 
+    ids: PageVersionRemote['ids'] = async () => {
+        const access = await this.deps.auth.getAccess()
+        if (!access || (await this.deps.isHeld?.())) {
+            return null
+        }
+        return access.client.pageVersionIds(access.token)
+    }
+
+    byId: PageVersionRemote['byId'] = async (ids) => {
+        const { client, token } = await this.deps.auth.requireAccess()
+        return (await client.pageVersionsById(token, ids)).map(fromRow)
+    }
+
+    deletedIds: PageVersionRemote['deletedIds'] = async (ids) => {
+        const { client, token } = await this.deps.auth.requireAccess()
+        return client.deletedPageVersionIds(token, ids)
+    }
+
     listAll: PageVersionRemote['listAll'] = async () => {
         const { client, token } = await this.deps.auth.requireAccess()
-        return (await client.allPageVersions(token)).map((row) => ({
-            id: row.id,
-            normalizedUrl: row.page_url,
-            textHash: row.text_hash,
-            capturedAt: new Date(row.captured_at),
-            title: row.title,
-            text: row.text,
-        }))
+        return (await client.allPageVersions(token)).map(fromRow)
     }
 
     texts: PageVersionRemote['texts'] = async (normalizedUrl) => {

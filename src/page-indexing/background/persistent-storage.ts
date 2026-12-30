@@ -10,6 +10,33 @@ import {
 import { StoredContentType } from './types'
 import type { PageVersion } from 'src/page-versions/types'
 
+const pageVersionsSchema = (
+    version: Date,
+    moreIndices: Array<{ field: string }> = [],
+    moreFields: {
+        [name: string]: { type: 'string' | 'boolean'; optional: true }
+    } = {},
+) => ({
+    version,
+    fields: {
+        id: { type: 'string' as const },
+        normalizedUrl: { type: 'string' as const },
+        textHash: { type: 'string' as const },
+        capturedAt: { type: 'timestamp' as const },
+        title: { type: 'string' as const },
+        text: { type: 'text' as const },
+        archive: { type: 'blob' as const, optional: true },
+        pending: { type: 'int' as const },
+        ...moreFields,
+    },
+    indices: [
+        { field: 'id', pk: true },
+        { field: 'normalizedUrl' },
+        { field: 'pending' },
+        ...moreIndices,
+    ],
+})
+
 export default class PersistentPageStorage extends StorageModule {
     getConfig = (): StorageModuleConfig => ({
         collections: {
@@ -24,21 +51,18 @@ export default class PersistentPageStorage extends StorageModule {
             },
             // A page as it looked when someone saved or annotated it
             [PERSISTENT_STORAGE_COLLECTIONS.pageVersions]: {
-                version: PERSISTENT_STORAGE_VERSIONS[1].version,
-                fields: {
-                    id: { type: 'string' },
-                    normalizedUrl: { type: 'string' },
-                    textHash: { type: 'string' },
-                    capturedAt: { type: 'timestamp' },
-                    title: { type: 'string' },
-                    text: { type: 'text' },
-                    archive: { type: 'blob', optional: true },
-                    pending: { type: 'int' },
-                },
-                indices: [
-                    { field: 'id', pk: true },
-                    { field: 'normalizedUrl' },
-                    { field: 'pending' },
+                // Its words are indexed, so that search can look in copies
+                ...pageVersionsSchema(
+                    PERSISTENT_STORAGE_VERSIONS[2].version,
+                    [{ field: 'text' }],
+                    {
+                        changeNote: { type: 'string', optional: true },
+                        // The change is one the page is watched for
+                        alert: { type: 'boolean', optional: true },
+                    },
+                ),
+                history: [
+                    pageVersionsSchema(PERSISTENT_STORAGE_VERSIONS[1].version),
                 ],
             },
         },
@@ -56,6 +80,11 @@ export default class PersistentPageStorage extends StorageModule {
                 operation: 'findObjects',
                 collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { normalizedUrl: '$normalizedUrl:string' },
+            },
+            findAllPageVersions: {
+                operation: 'findObjects',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
+                args: {},
             },
             findPendingPageVersions: {
                 operation: 'findObjects',
@@ -162,6 +191,10 @@ export default class PersistentPageStorage extends StorageModule {
     async deletePageContent(normalizedUrl: string) {
         await this.operation('deletePageVersionsByUrl', { normalizedUrl })
         await this.operation('deleteDocContentByUrl', { normalizedUrl })
+    }
+
+    async getAllPageVersions(): Promise<PageVersion[]> {
+        return this.operation('findAllPageVersions', {})
     }
 
     async getPendingPageVersions(): Promise<PageVersion[]> {

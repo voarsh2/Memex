@@ -9,9 +9,7 @@ import {
 } from 'src/common-ui/components/design-library/theme'
 import type { PageVersionsRemoteInterface, PageVersionSummary } from '../types'
 import { dismissOnNextClick } from './dismiss'
-import {
-    invalidatePageVersionAvailability,
-} from '../usePageVersionAvailability'
+import { invalidatePageVersionAvailability } from '../usePageVersionAvailability'
 
 interface Props {
     archive: PageArchive

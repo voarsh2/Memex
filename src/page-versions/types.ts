@@ -1,3 +1,4 @@
+import type { PageUpdate, Watch, WatchTarget } from 'src/watching/types'
 /** What the content script takes from the live page, before files are added */
 export interface PageCapture {
     title: string
@@ -23,6 +24,10 @@ export interface PageVersion {
     capturedAt: Date
     title: string
     text: string
+    /** What changed since the copy before, where that was said to matter */
+    changeNote?: string
+    /** The change is one the page is watched for */
+    alert?: boolean
     /** Gone once the server holds it, so the device does not fill up */
     archive?: Blob | null
     /** 1 until the server has it */
@@ -37,6 +42,10 @@ export interface PageVersionSettings {
     copyOnVisit?: boolean
     /** Unless false: on a later visit, take another if the text has changed */
     copyWhenChanged?: boolean
+    /** Only if true: ask the user's AI model whether a change matters */
+    judgeChanges?: boolean
+    /** Only if true: open saved pages now and then, as it uses background tabs */
+    grabInBackground?: boolean
 }
 
 /** A version, or whichever is newest of a page */
@@ -57,6 +66,10 @@ export interface SavedCopyResult {
 }
 
 export interface PageVersionsRemoteInterface {
+    getWatch(target: WatchTarget): Promise<Watch | null>
+    setWatch(args: { target: WatchTarget; watch: Watch | null }): Promise<void>
+    /** Changes to show the reader, newest first */
+    listUpdates(): Promise<PageUpdate[]>
     /** Every copy of a page, newest first */
     listPageVersions(url: string): Promise<PageVersionSummary[]>
     /** Keeps the page in the tab in front as it is now. Null if it couldn't */

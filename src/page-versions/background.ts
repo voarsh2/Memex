@@ -20,9 +20,19 @@ import {
     SavedCopyResult,
 } from './types'
 import type { SettingStore } from 'src/util/settings'
+import type { PageWatch } from 'src/ai-tasks/page-change'
+import type { WatchStorage } from 'src/watching/storage'
 
+/*
+ * TODO(watching/frequency): one schedule serves two jobs, deciding whether a
+ * change is worth a copy and telling a watcher of it. They may need separating,
+ * and neither interval can be chosen by the user. The same ages are repeated in
+ * grabber.ts
+ */
 /** How old the newest copy of a page is before a visit may add another */
 const COPY_AGAIN_MS = 7 * 24 * 60 * 60 * 1000
+/** A watched page is looked at more often */
+const WATCHED_COPY_AGAIN_MS = 24 * 60 * 60 * 1000
 
 /** A save must not wait long for a page which won't answer */
 const CAPTURE_MS = 8 * 1000
@@ -46,6 +56,11 @@ export interface PageVersionRemote {
     listAll?(): Promise<Omit<PageVersion, 'archive' | 'pending'>[]>
     /** False if it couldn't be asked */
     remove?(id: string): Promise<boolean>
+    /** Of all there are. Null when nobody is signed in to ask */
+    ids(): Promise<string[] | null>
+    byId(ids: string[]): Promise<Omit<PageVersion, 'archive' | 'pending'>[]>
+    /** Which of these were deleted from the server, rather than never there */
+    deletedIds?(ids: string[]): Promise<string[]>
 }
 
 /** The same page with the same text is the same version, on any device */
@@ -58,6 +73,9 @@ export class PageVersionsBackground {
     /** One version for each load of a page, however many notes are made */
     private loads = new Map<string, Promise<string | undefined>>()
     private uploading: Promise<void> | null = null
+    private pulling: Promise<void> | null = null
+    /** Told of a change while already looking */
+    private pullAgain = false
     /** While what the server holds is being brought back */
     private holdingUploads = false
     /** Copies whose files are still being added */
@@ -76,6 +94,25 @@ export class PageVersionsBackground {
             /** Whether the user has saved or annotated a page */
             isSaved?: (url: string) => Promise<boolean>
             openViewer?: (hash: string) => Promise<unknown>
+            /** Asked before an automatic copy is added to one already kept */
+            worthKeeping?: (change: {
+                url: string
+                title: string
+                before: string
+                after: string
+                watch?: PageWatch
+            }) => Promise<{ keep: boolean; note?: string; alert?: boolean }>
+            watches?: Pick<
+                WatchStorage,
+                'watchOf' | 'getWatch' | 'setWatch' | 'listUpdates'
+            >
+            /** A watched page has a change to show its reader */
+            onAlert?: () => unknown
+            /** When each page's newer text was last found not worth keeping */
+            passedOver?: {
+                at: (normalizedUrl: string) => Promise<number | undefined>
+                add: (normalizedUrl: string) => Promise<unknown>
+            }
             getFrontTab?: () => Promise<{ id: number; url: string }>
         },
     ) {}
@@ -91,6 +128,9 @@ export class PageVersionsBackground {
             openPageVersion,
             listPageVersions,
             saveNewCopy: this.saveNewCopy,
+            getWatch: this.deps.watches?.getWatch,
+            setWatch: this.deps.watches?.setWatch,
+            listUpdates: this.deps.watches?.listUpdates,
         }
     }
 
@@ -144,11 +184,17 @@ export class PageVersionsBackground {
             if (!(await this.deps.isSaved?.(url))) {
                 return
             }
-            const isRecent = (at: number) => Date.now() - at < COPY_AGAIN_MS
-            const local = await this.deps.storage.getLatestPageVersion(
-                normalizeUrl(url),
-            )
+            const normalizedUrl = normalizeUrl(url)
+            const watch = await this.deps.watches?.watchOf(normalizedUrl)
+            const again = watch ? WATCHED_COPY_AGAIN_MS : COPY_AGAIN_MS
+            const isRecent = (at: number) => Date.now() - at < again
+            const local =
+                await this.deps.storage.getLatestPageVersion(normalizedUrl)
             if (local && isRecent(+local.capturedAt)) {
+                return
+            }
+            const passed = await this.deps.passedOver?.at(normalizedUrl)
+            if (passed && isRecent(passed)) {
                 return
             }
             // Another device may have copied it since this one did
@@ -156,14 +202,55 @@ export class PageVersionsBackground {
             const setting = newest ? 'copyWhenChanged' : 'copyOnVisit'
             if (
                 (newest && isRecent(newest.capturedAt)) ||
-                (await this.deps.settings?.get(setting)) === false
+                // Watching a page is asking for its copies
+                (!watch && (await this.deps.settings?.get(setting)) === false)
             ) {
                 return
             }
-            // The same text makes the same version, so nothing is added
-            await this.copyTab(tabId, url)
+            if (local && this.deps.worthKeeping) {
+                await this.copyIfWorthIt(tabId, url, local, watch)
+            } else {
+                await this.copyTab(tabId, url)
+            }
         } catch (err) {
             warnNotKept(err)
+        }
+    }
+
+    /** Looks at the page before deciding whether to add it to its copies */
+    private async copyIfWorthIt(
+        tabId: number,
+        url: string,
+        previous: PageVersion,
+        watch?: PageWatch | null,
+    ) {
+        const { storage, worthKeeping, passedOver } = this.deps
+        const normalizedUrl = previous.normalizedUrl
+        const capture = await this.snapshot(tabId)
+        const textHash = await sha256(capture.text)
+        const id = await versionId(normalizedUrl, textHash)
+        // The same text, or that of an earlier copy, adds nothing
+        const { keep, note, alert } = (await storage.getPageVersion(id))
+            ? { keep: false, note: undefined, alert: false }
+            : await worthKeeping({
+                  url,
+                  title: capture.title,
+                  before: previous.text,
+                  after: capture.text,
+                  ...(watch && { watch }),
+              })
+        if (!keep) {
+            await passedOver?.add(normalizedUrl)
+            return
+        }
+        await this.add(id, normalizedUrl, url, textHash, capture, {
+            note,
+            alert,
+        })
+        if (alert) {
+            // Once it is there to be shown
+            await this.archiving
+            await this.deps.onAlert?.()
         }
     }
 
@@ -231,6 +318,7 @@ export class PageVersionsBackground {
         // Or a copy still being kept or sent would come back
         await this.archiving
         await this.uploading
+        await this.pulling
         const local = await this.deps.storage.getPageVersion(id)
         const wasSent = !local || !local.pending
         const asked = await this.deps.remote?.remove?.(id)
@@ -294,9 +382,9 @@ export class PageVersionsBackground {
         }
     }
 
-    private async take(tabId: number, normalizedUrl: string, fullUrl: string) {
+    private async snapshot(tabId: number) {
         let timer: ReturnType<typeof setTimeout>
-        const capture = await Promise.race([
+        return Promise.race([
             this.deps.captureTab(tabId),
             new Promise<never>((_, reject) => {
                 timer = setTimeout(
@@ -305,9 +393,24 @@ export class PageVersionsBackground {
                 )
             }),
         ]).finally(() => clearTimeout(timer))
+    }
 
+    private async take(tabId: number, normalizedUrl: string, fullUrl: string) {
+        const capture = await this.snapshot(tabId)
         const textHash = await sha256(capture.text)
         const id = await versionId(normalizedUrl, textHash)
+        await this.add(id, normalizedUrl, fullUrl, textHash, capture)
+        return id
+    }
+
+    private async add(
+        id: string,
+        normalizedUrl: string,
+        fullUrl: string,
+        textHash: string,
+        capture: PageCapture,
+        change?: { note?: string; alert?: boolean },
+    ) {
         if (
             !this.keeping.has(id) &&
             !(await this.deps.storage.getPageVersion(id))
@@ -322,10 +425,10 @@ export class PageVersionsBackground {
                     fullUrl,
                     textHash,
                     capture,
+                    change,
                 ).finally(() => this.keeping.delete(id)),
             ]).catch(warnNotKept)
         }
-        return id
     }
 
     private async keep(
@@ -334,6 +437,7 @@ export class PageVersionsBackground {
         url: string,
         textHash: string,
         { title, text, tree: serialised }: PageCapture,
+        change?: { note?: string; alert?: boolean },
     ) {
         const tree = JSON.parse(serialised)
         const capturedAt = new Date()
@@ -354,6 +458,8 @@ export class PageVersionsBackground {
             capturedAt,
             title,
             text,
+            ...(change?.note && { changeNote: change.note }),
+            ...(change?.alert && { alert: true }),
             archive,
             pending: 1,
         })
@@ -386,6 +492,68 @@ export class PageVersionsBackground {
             }
         })()
         return this.uploading
+    }
+
+    /**
+     * Keeps the text of every copy the server has on this device too, so that
+     * search finds what was copied on another one. The files stay there
+     */
+    pullCopies(): Promise<void> {
+        this.pullAgain = true
+        this.pulling ??= (async () => {
+            try {
+                while (this.pullAgain) {
+                    this.pullAgain = false
+                    await this.pullOnce()
+                }
+            } catch (err) {
+                console.warn('Could not fetch page copies', err)
+            } finally {
+                this.pulling = null
+            }
+        })()
+        return this.pulling
+    }
+
+    private async pullOnce() {
+        const { remote, storage } = this.deps
+        // Read first: what was sent by now is in the server's answer
+        const here = await storage.getAllPageVersions()
+        if (!remote) {
+            return
+        }
+        const ids = await remote.ids()
+        if (!ids) return
+        const there = new Set(ids)
+        // Sent from here or fetched, and since deleted on another device. A
+        // server which was reset or restored, or another account, also lacks
+        // copies, so only those it recorded as deleted go
+        const absent = here
+            .filter((c) => !c.pending && !there.has(c.id))
+            .map((c) => c.id)
+        for (let at = 0; at < absent.length; at += 100) {
+            const batch = absent.slice(at, at + 100)
+            for (const id of (await remote.deletedIds?.(batch)) ?? []) {
+                await storage.deletePageVersion(id)
+            }
+        }
+        const known = new Set(here.map((copy) => copy.id))
+        const missing = ids.filter((id) => !known.has(id))
+        for (let at = 0; at < missing.length; at += 100) {
+            for (const copy of await remote.byId(missing.slice(at, at + 100))) {
+                // One may have been taken here in the meantime
+                if (!(await storage.getPageVersion(copy.id))) {
+                    await storage.putPageVersion({ ...copy, pending: 0 })
+                    // Found by another device. Old ones are no longer news
+                    if (
+                        copy.alert &&
+                        Date.now() - +copy.capturedAt < COPY_AGAIN_MS
+                    ) {
+                        await this.deps.onAlert?.()
+                    }
+                }
+            }
+        }
     }
 
     /**
