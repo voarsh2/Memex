@@ -1,7 +1,17 @@
 import { TextDecoder, TextEncoder } from 'util'
 import { ReadableStream } from 'stream/web'
-import { readChatStream } from '@worldbrain/memex-common/ts/summarization/index'
-import { buildChatMessages } from './messages'
+import {
+    readChatStream,
+    SummarizationService,
+} from '@worldbrain/memex-common/ts/summarization/index'
+import { buildChatMessages, ChatSources } from './messages'
+
+const sources = (given: Partial<ChatSources> = {}): ChatSources => ({
+    pageText: async () => null,
+    transcript: async () => [],
+    frames: async () => [],
+    ...given,
+})
 
 Object.assign(globalThis, { TextDecoder })
 
@@ -39,8 +49,10 @@ describe('AI chat requests', () => {
     it('gives the model the text of the pages asked about', async () => {
         const messages = await buildChatMessages(
             chat,
-            async (url) => (url.includes('a.example') ? 'The page text' : null),
-            async () => null,
+            sources({
+                pageText: async (url) =>
+                    url.includes('a.example') ? 'The page text' : null,
+            }),
         )
 
         expect(messages.map((m) => m.role)).toEqual([
@@ -70,7 +82,7 @@ describe('AI chat requests', () => {
                             message: {
                                 userPrompt: 'What is this bit?',
                                 mediaRanges: {
-                                    url: 'https://youtu.be/x',
+                                    url: 'https://www.youtube.com/watch?v=abcdefghijk',
                                     ranges: [{ from: 10, to: 20 }],
                                 },
                             },
@@ -78,17 +90,120 @@ describe('AI chat requests', () => {
                     ],
                 },
             } as any,
-            async () => null,
-            async () => [
-                { text: 'before', start: 5 },
-                { text: 'during', start: 12 },
-                { text: 'after', start: 25 },
-            ],
+            sources({
+                transcript: async () => [
+                    { text: 'before', start: 5 },
+                    { text: 'during', start: 12 },
+                    { text: 'after', start: 25 },
+                ],
+            }),
         )
 
         expect(messages[1].content).toEqual(
-            'What is said from 10s to 20s of https://youtu.be/x:\nduring\n\nWhat is this bit?',
+            `What is said from 10s to 20s of https://www.youtube.com/watch?v=abcdefghijk:\n[0:12, t=12] during\n\nWhenever you say when something happens, link the time like this, with t in seconds: [1:05](https://www.youtube.com/watch?v=abcdefghijk&t=65)\n\nWhat is this bit?`,
         )
+    })
+
+    it('sends a one-off question which comes without a chat', async () => {
+        const messages = await buildChatMessages(
+            {
+                context: {
+                    mediaRanges: {
+                        url: 'https://www.youtube.com/watch?v=abcdefghijk',
+                        ranges: [{ from: 10, to: 20 }],
+                    },
+                },
+                userPrompt: 'Summarise this',
+            } as any,
+            sources({
+                transcript: async () => [{ text: 'during', start: 12 }],
+                frames: async () => [
+                    { time: 15, image: 'data:image/jpeg;base64,x' },
+                ],
+            }),
+        )
+
+        expect(messages.slice(1)).toEqual([
+            {
+                role: 'user',
+                content: [
+                    {
+                        type: 'text',
+                        text: `What is said from 10s to 20s of https://www.youtube.com/watch?v=abcdefghijk:\n[0:12, t=12] during\n\nWhenever you say when something happens, link the time like this, with t in seconds: [1:05](https://www.youtube.com/watch?v=abcdefghijk&t=65)\n\nSummarise this`,
+                    },
+                    { type: 'text', text: 'The video at 0:15:' },
+                    {
+                        type: 'image_url',
+                        image_url: { url: 'data:image/jpeg;base64,x' },
+                    },
+                ],
+            },
+        ])
+    })
+
+    it('sends pictures for the latest video question only', async () => {
+        const ask = (from: number) => ({
+            role: 'user',
+            message: {
+                userPrompt: 'And here?',
+                mediaRanges: {
+                    url: 'https://www.youtube.com/watch?v=abcdefghijk',
+                    ranges: [{ from, to: from + 10 }],
+                },
+            },
+        })
+        const messages = await buildChatMessages(
+            {
+                context: {
+                    requestHistory: [
+                        ask(10),
+                        ask(50),
+                        { role: 'user', message: { userPrompt: 'Why?' } },
+                    ],
+                },
+            } as any,
+            sources({
+                frames: async (_, { from }) => [
+                    { time: from, image: 'data:,x' },
+                ],
+            }),
+        )
+
+        expect(
+            messages.slice(1).map(({ content }) => Array.isArray(content)),
+        ).toEqual([false, true, false])
+    })
+
+    it('asks again without pictures when they are refused', async () => {
+        const sent: any[] = []
+        const fetchBefore = global.fetch
+        global.fetch = (async (url: string, { body }: { body: string }) => {
+            sent.push(JSON.parse(body).messages)
+            return {
+                ok: false,
+                status: 400,
+                json: async () => ({ error: { message: 'No' } }),
+            }
+        }) as any
+
+        for await (const _ of new SummarizationService().queryAI(
+            { url: 'http://localhost/chat', headers: {} },
+            'model',
+            [
+                {
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: 'What is this?' },
+                        { type: 'image_url', image_url: { url: 'data:,x' } },
+                    ],
+                },
+            ],
+        )) {
+        }
+        global.fetch = fetchBefore
+
+        expect(sent.length).toBe(2)
+        expect(sent[1]).toEqual([{ role: 'user', content: 'What is this?' }])
     })
 
     it('reads a reply whose events are split between chunks', async () => {

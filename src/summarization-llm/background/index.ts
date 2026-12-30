@@ -17,8 +17,8 @@ import {
 } from '@worldbrain/memex-common/ts/summarization/types'
 import { SidebarTab } from 'src/sidebar/annotations-sidebar/containers/types'
 import { buildChatMessages } from './messages'
+import { fetchYoutubeFrames } from 'src/util/fetch-youtube-frames'
 import { fetchYoutubeTranscript } from 'src/util/fetch-youtube-transcript'
-import { extractIdFromUrl } from '@worldbrain/memex-common/ts/utils/youtube-url'
 
 /** The signed-in user's way to the AI function on their server */
 export interface ServerAI {
@@ -30,13 +30,9 @@ export interface SummarizationInterface<Role extends 'provider' | 'caller'> {
     startPageSummaryStream: RemoteFunction<
         Role,
         {
-            fullPageUrl?: string
-            textToProcess?: string
-            queryPrompt?: string
             outputLocation?: 'editor' | 'summaryContainer' | 'chapterSummary'
             chapterSummaryIndex?: number
             AImodel?: AImodels
-            isContentSearch?: boolean
             promptData?: PromptData
         }
     >
@@ -183,10 +179,14 @@ export default class SummarizeBackground {
             { tab },
             { outputLocation, chapterSummaryIndex, AImodel, promptData },
         ) => {
-            this.options.remoteEventEmitter.emitToTab(
-                'startSummaryStream',
-                tab.id,
-            )
+            const isChapter = outputLocation === 'chapterSummary'
+            // Chapters go beside the chat, and several may be asked for at once
+            if (!isChapter) {
+                this.options.remoteEventEmitter.emitToTab(
+                    'startSummaryStream',
+                    tab.id,
+                )
+            }
 
             if (this.options.analyticsBG) {
                 try {
@@ -227,15 +227,15 @@ export default class SummarizeBackground {
                     route,
                     AImodel || promptData.model,
                 )
-                const messages = await buildChatMessages(
-                    promptData,
-                    (url) => this.options.getPageText(url, tab),
-                    async (url) => {
-                        const videoId = extractIdFromUrl(url)
-                        return videoId && fetchYoutubeTranscript(videoId)
-                    },
-                )
-                for await (const { t } of this.summarizationService.queryAI(
+                const messages = await buildChatMessages(promptData, {
+                    pageText: (url) => this.options.getPageText(url, tab),
+                    transcript: fetchYoutubeTranscript,
+                    frames: fetchYoutubeFrames,
+                })
+                const service = isChapter
+                    ? new SummarizationService()
+                    : this.summarizationService
+                for await (const { t } of service.queryAI(
                     endpoint,
                     model,
                     messages,

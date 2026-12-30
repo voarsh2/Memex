@@ -54,6 +54,12 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
             shouldDefaultLocalFetch = true
         }
 
+        // Where the window's own text is not what is asked about, as on the
+        // dashboard, whose text is its list
+        if (this.dependencies.omitLocalContentFeature) {
+            shouldDefaultLocalFetch = false
+        }
+
         const selectedModel =
             this.dependencies.aiChatStateExternal?.selectedModel ?? ''
 
@@ -74,7 +80,7 @@ export default class AIChatLogic extends UILogic<AIChatState, AIChatEvent> {
             hasKey: this.dependencies.hasKey,
             bulkSelectedIDs: null,
             showAddContextModal: false,
-            isLocalFetchEnabled: shouldDefaultLocalFetch ?? true,
+            isLocalFetchEnabled: shouldDefaultLocalFetch,
             billingPeriod: 'monthly',
             showPowerUpOverlay: false,
             availablePowerups: null,

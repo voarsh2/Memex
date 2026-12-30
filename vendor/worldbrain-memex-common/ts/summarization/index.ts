@@ -1,8 +1,13 @@
 import type { AIModelList, SummarizeChunk } from './types'
 
+export type ChatContentPart =
+    | { type: 'text'; text: string }
+    | { type: 'image_url'; image_url: { url: string } }
+
 export interface ChatMessage {
     role: 'system' | 'user' | 'assistant'
-    content: string
+    /** Parts are for pictures, which not every model can read */
+    content: string | ChatContentPart[]
 }
 
 /** Somewhere which speaks the OpenAI chat format */
@@ -33,15 +38,30 @@ export class SummarizationService {
         this.current?.abort()
         const controller = (this.current = new AbortController())
         try {
-            const response = await fetch(endpoint.url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...endpoint.headers,
-                },
-                body: JSON.stringify({ model, messages, stream: true }),
-                signal: controller.signal,
-            })
+            const ask = (asked: ChatMessage[]) =>
+                fetch(endpoint.url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...endpoint.headers,
+                    },
+                    body: JSON.stringify({
+                        model,
+                        messages: asked,
+                        stream: true,
+                    }),
+                    signal: controller.signal,
+                })
+            let response = await ask(messages)
+            // Not every model can read pictures: one which refuses the request
+            // is asked again without them
+            if (
+                !response.ok &&
+                messages.some(({ content }) => Array.isArray(content))
+            ) {
+                await response.body?.cancel()
+                response = await ask(messages.map(withoutPictures))
+            }
             if (!response.ok) {
                 yield { t: await describeFailure(response) }
                 return
@@ -86,6 +106,15 @@ export class SummarizationService {
             return false
         }
     }
+}
+
+/** The question alone, without the pictures and the words between them */
+function withoutPictures({ role, content }: ChatMessage): ChatMessage {
+    if (typeof content === 'string') {
+        return { role, content }
+    }
+    const [question] = content
+    return { role, content: question.type === 'text' ? question.text : '' }
 }
 
 async function describeFailure(response: Response) {
