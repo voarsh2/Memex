@@ -148,7 +148,9 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                         <>
                             <ServerSync />
                             {this.state.server?.webUrl && (
-                                <LoadingContainer>
+                                // Only as tall as its content: full height
+                                // would push it a screen below the server
+                                <LoadingContainer height="auto">
                                     <InfoText>
                                         Login via the page that opens or reload
                                         this page to get there again

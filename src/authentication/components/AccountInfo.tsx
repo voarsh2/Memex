@@ -1,6 +1,5 @@
 import * as React from 'react'
 import styled from 'styled-components'
-import { FullPage } from 'src/common-ui/components/design-library/FullPage'
 import { auth } from 'src/util/remote-functions-background'
 import DisplayNameSetup from 'src/overview/sharing/components/DisplayNameSetup'
 import UpdateEmail from 'src/overview/sharing/components/UpdateEmail'
@@ -121,7 +120,7 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
             process.env.NODE_ENV === 'development'
 
         return (
-            <FullPage>
+            <>
                 {this.state.currentUser != null ? (
                     <>
                         <SettingSection
@@ -404,7 +403,7 @@ export default class UserScreen extends StatefulUIElement<Props, State, Event> {
                         </LoadingIndicatorBox>
                     </SettingSection>
                 )}
-            </FullPage>
+            </>
         )
     }
 }
