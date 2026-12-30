@@ -196,7 +196,11 @@ describe('search by meaning', () => {
             JSON.stringify([{ url: URL, text: 'word '.repeat(600) }]),
         ])
         await undone(async () => {
-            // Leaves this page the only one waiting
+            // Leaves this page the only one waiting. Held until rolled back,
+            // so that other test files can't add more
+            await admin.query(
+                'lock table page_texts in share row exclusive mode',
+            )
             await admin.query('delete from page_texts where user_id <> $1', [
                 userId,
             ])
