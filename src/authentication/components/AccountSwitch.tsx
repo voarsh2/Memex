@@ -88,6 +88,11 @@ export default class AccountSwitch extends React.Component<
         }
         const previous = status.otherAccount.email ?? 'another account'
         const current = status.email ?? 'this account'
+        // TODO(account-switch): say what each choice will do. What is on this
+        // device is the user's library, but "Add" copies all of it, including
+        // what was downloaded from the previous account, over anything the
+        // same in the new one. Say how many pages, and put the other choice
+        // first.
         return (
             <SettingSection
                 icon={'warning'}
