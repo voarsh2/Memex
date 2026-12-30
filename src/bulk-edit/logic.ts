@@ -3,7 +3,7 @@ import type { TaskState } from 'ui-logic-core/ts/types'
 import { getBulkEditItems } from './utils'
 
 import { BULK_SELECT_STORAGE_KEY } from './constants'
-import type { BulkEditCollection, BulkEditItem } from './types'
+import type { BulkEditCollection } from './types'
 
 export interface Dependencies {
     // contentSharingBG: ContentSharingInterface
@@ -14,13 +14,11 @@ export interface Dependencies {
     clearBulkSelection: () => Promise<void>
     bulkDeleteLoadingState: TaskState
     bulkEditSpacesLoadingState: TaskState
-    removeIndividualSelection: (itemData) => Promise<void>
     spacePicker: () => JSX.Element
     citeMenu: () => JSX.Element
 }
 
 export type Event = UIEvent<{
-    showBulkEditSelectionBox: { isShown: boolean }
     promptConfirmDeleteBulkSelection: { isShown: boolean }
     showCiteMenu: { isShown: boolean }
     showSpacePicker: { isShown: boolean }
@@ -30,8 +28,6 @@ export type Event = UIEvent<{
 
 export interface State {
     loadState: TaskState
-    showBulkEditSelectionBox: boolean
-    bulkSelectedItems: BulkEditItem[]
     itemCounter: number
     showConfirmBulkDeletion: boolean
     showSpacePicker: boolean
@@ -55,8 +51,6 @@ export default class BulkEditLogic extends UILogic<State, Event> {
 
     getInitialState = (): State => ({
         loadState: 'pristine',
-        showBulkEditSelectionBox: false,
-        bulkSelectedItems: [],
         itemCounter: null,
         showConfirmBulkDeletion: false,
         showSpacePicker: false,
@@ -64,46 +58,24 @@ export default class BulkEditLogic extends UILogic<State, Event> {
         showCiteMenu: false,
     })
 
-    init: EventHandler<'init'> = async ({ previousState }) => {
-        const selectedItems: BulkEditCollection = await getBulkEditItems()
-        const itemCounter = Object.keys(selectedItems).length
-
-        this.emitMutation({
-            bulkSelectedItems: { $set: selectedItems },
-            itemCounter: { $set: itemCounter },
-        })
-
+    init: EventHandler<'init'> = async () => {
+        this.countItems(await getBulkEditItems())
         chrome.storage.onChanged.addListener(this.listenToNewBulkItems)
     }
 
-    listenToNewBulkItems(changes, area) {
-        const changedItems = Object.keys(changes)
-        for (const item of changedItems) {
-            if (item === BULK_SELECT_STORAGE_KEY) {
-                if (!changes[item].newValue) {
-                    this.emitMutation({
-                        bulkSelectedItems: { $set: null },
-                        itemCounter: { $set: null },
-                    })
-                    return
-                }
-                const selectedItems: BulkEditCollection = changes[item].newValue
-                const itemCounter = Object.keys(selectedItems).length
-
-                this.emitMutation({
-                    bulkSelectedItems: { $set: selectedItems },
-                    itemCounter: { $set: itemCounter },
-                })
-            }
+    listenToNewBulkItems(changes) {
+        const change = changes[BULK_SELECT_STORAGE_KEY]
+        if (change) {
+            this.countItems(change.newValue)
         }
     }
 
-    showBulkEditSelectionBox: EventHandler<'showBulkEditSelectionBox'> =
-        async ({ previousState, event }) => {
-            this.emitMutation({
-                showBulkEditSelectionBox: { $set: event.isShown },
-            })
-        }
+    private countItems(items: BulkEditCollection | undefined) {
+        this.emitMutation({
+            itemCounter: { $set: items ? Object.keys(items).length : null },
+        })
+    }
+
     showSpacePicker: EventHandler<'showSpacePicker'> = async ({
         previousState,
         event,

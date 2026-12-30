@@ -5,7 +5,6 @@ import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/l
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 import { StatefulUIElement } from 'src/util/ui-logic'
 import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
-import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 
 export interface Props extends Dependencies {
@@ -33,62 +32,8 @@ export default class BulkEditWidget extends StatefulUIElement<
         super(props, new Logic(props))
     }
 
-    private bulkEditWidgetBtnRef = React.createRef<HTMLDivElement>()
     private spacePickerBtnRef = React.createRef<HTMLDivElement>()
 
-    private renderLoadingSpinner = () => <LoadingIndicator size={30} />
-
-    renderBulkSelectItem(item) {
-        return (
-            <BulkSelectItemBox key={item.url}>
-                <BulkSelectItemTitle>{item.title}</BulkSelectItemTitle>
-                <RemoveIconBox>
-                    <Icon
-                        icon={'removeX'}
-                        heightAndWidth={'16px'}
-                        color={'white'}
-                        background="greyScale1"
-                        onClick={() => {
-                            const itemData = {
-                                type: item.type,
-                                url: item.url,
-                                title: item.title,
-                            }
-                            this.props.removeIndividualSelection(itemData)
-                        }}
-                    />
-                </RemoveIconBox>
-            </BulkSelectItemBox>
-        )
-    }
-
-    renderBulkEditSelectionBox = () => {
-        if (this.state.showBulkEditSelectionBox) {
-            return (
-                <PopoutBox
-                    targetElementRef={this.bulkEditWidgetBtnRef.current}
-                    placement={'top'}
-                    offsetX={10}
-                    offsetY={-10}
-                    closeComponent={(e) => {
-                        this.processEvent('showBulkEditSelectionBox', {
-                            isShown: false,
-                        })
-                    }}
-                    strategy={'fixed'}
-                    width={'200px'}
-                    instaClose
-                    getPortalRoot={this.props.getRootElement}
-                >
-                    <BulkSelectListContainer>
-                        {this.state.bulkSelectedItems.map((item) =>
-                            this.renderBulkSelectItem(item),
-                        )}
-                    </BulkSelectListContainer>
-                </PopoutBox>
-            )
-        }
-    }
     renderSpacePicker = () => {
         if (this.state.showSpacePicker) {
             return (
@@ -158,7 +103,6 @@ export default class BulkEditWidget extends StatefulUIElement<
                             this.props.bulkDeleteLoadingState
                         }
                     >
-                        {this.renderBulkEditSelectionBox()}
                         {this.renderSpacePicker()}
                         {this.renderCiteMenu()}
                         <BulkEditWidgetBox>
@@ -170,23 +114,6 @@ export default class BulkEditWidget extends StatefulUIElement<
                                         </Counter>
                                         Selected
                                     </CounterBox>
-                                    {/* <PrimaryAction
-                                        onClick={() =>
-                                            this.processEvent(
-                                                'showBulkEditSelectionBox',
-                                                {
-                                                    isShown: !this.state
-                                                        .showBulkEditSelectionBox,
-                                                },
-                                            )
-                                        }
-                                        label={`Show Selected`}
-                                        type={'tertiary'}
-                                        size={'small'}
-                                        icon={'arrowRight'}
-                                        padding={'0px 8px 0 3px'}
-                                        innerRef={this.bulkEditWidgetBtnRef}
-                                    /> */}
                                     <PrimaryAction
                                         width="120px"
                                         onClick={() => {
@@ -373,49 +300,6 @@ const ProgressInfoBox = styled.div`
     font-weight: 300;
     font-size: 16px;
 `
-
-const RemoveIconBox = styled.div`
-    display: none;
-    position: absolute;
-    right: 0px;
-`
-
-const BulkSelectListContainer = styled.div`
-    display: flex;
-    flex-direction: column;
-    max-height: 400px;
-    overflow: scroll;
-    padding: 10px;
-`
-
-const BulkSelectItemBox = styled.div`
-    display: flex;
-    max-width: 300px;
-    justify-content: space-between;
-    grid-gap: 5px;
-    align-items: center;
-    position: relative;
-
-    &:hover ${RemoveIconBox} {
-        display: flex;
-        position: absolute;
-        right: 0px;
-    }
-`
-const BulkSelectItemTitle = styled.div`
-    color: ${(props) => props.theme.colors.greyScale6};
-    font-size: 14px;
-    padding: 10px;
-    white-space: nowrap;
-    overflow: hidden;
-    display: block;
-    align-items: center;
-    height: 20px;
-    text-overflow: ellipsis;
-    flex: 1;
-    min-width: 50px;
-`
-
 const CounterBox = styled.div`
     display: flex;
     grid-gap: 10px;

@@ -1,33 +1,28 @@
 import { BULK_SELECT_STORAGE_KEY } from './constants'
 import type { BulkEditCollection, BulkEditItem } from './types'
 
-// write a function that gets chrome.local.storage.set and chrome.local.storage.get to write to a storage entry called "bulkEdit"
-
 export async function setBulkEdit(
     data: BulkEditCollection,
     shouldRemove: boolean,
 ) {
-    const bulkEditStorage: BulkEditCollection = (await getBulkEditItems()) ?? {}
-    let dataToWrite = bulkEditStorage
-
-    // Iterate over the entries of the data object
+    const stored = await getBulkEditItems()
     for (const [url, item] of Object.entries(data)) {
-        if (!shouldRemove) {
-            dataToWrite[url] = item
+        if (shouldRemove) {
+            delete stored[url]
         } else {
-            delete dataToWrite[url]
+            stored[url] = item
         }
     }
-
-    await chrome.storage.local.set({ [BULK_SELECT_STORAGE_KEY]: dataToWrite })
+    await chrome.storage.local.set({ [BULK_SELECT_STORAGE_KEY]: stored })
 }
 
 export async function getBulkEditItems(): Promise<BulkEditCollection> {
     const data = await chrome.storage.local.get(BULK_SELECT_STORAGE_KEY)
     const currentData: BulkEditCollection = data[BULK_SELECT_STORAGE_KEY]
 
-    return currentData ? currentData : {}
+    return currentData ?? {}
 }
+
 export async function clearBulkEditItems() {
     await chrome.storage.local.remove(BULK_SELECT_STORAGE_KEY)
 }
