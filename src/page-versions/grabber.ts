@@ -1,4 +1,5 @@
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
+import { mayOpen } from './address'
 
 /** A page tried or copied more recently than this is left for now */
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000
@@ -23,38 +24,6 @@ export interface GrabCounts {
     /** Left alone: now another page, or one asking to sign in */
     changed: number
     failed: number
-}
-
-/** A whole part of a path which acts, such as /logout or /reset-password */
-const ACTION =
-    /^(o?auth|log[-_]?out|sign[-_]?out|unsubscribe|delete|passwd|(reset|forgot)([-_]?password)?|password([-_]?reset)?)(\.[a-z]+)?$/i
-/** A parameter which carries a secret, or says to act */
-const PARAMETER = /^([a-z]+[-_])?(token|key)$|^(apikey|passw(or)?d)$/i
-
-/**
- * Opening a page runs it with the user's cookies, so addresses which could do
- * something by being opened, or only mean something on one network, are left
- */
-export function mayOpen(fullUrl: string): boolean {
-    let url: URL
-    try {
-        url = new URL(fullUrl)
-    } catch {
-        return false
-    }
-    return (
-        /^https?:$/.test(url.protocol) &&
-        !url.port &&
-        url.hostname.includes('.') &&
-        !/^[\d.]+$|\.local$/.test(url.hostname) &&
-        !/\.pdf$/i.test(url.pathname) &&
-        !url.pathname.split('/').some((part) => ACTION.test(part)) &&
-        ![...url.searchParams].some(([name, value]) =>
-            [name, value, ...(PARAMETER.test(name) ? ['auth'] : [])].some(
-                (part) => ACTION.test(part),
-            ),
-        )
-    )
 }
 
 /** A dead or re-used address answers with a page of another name */

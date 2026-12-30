@@ -8,12 +8,12 @@ import { keepWorkerAlive } from 'src/util/service-worker-utils'
 import delay from 'src/util/delay'
 import { PageVersionsBackground } from './background'
 import { PageGrabber } from './grabber'
+import { findOldContent } from './old-content'
 import { WatchStorage } from 'src/watching/storage'
 import type { AskModel } from 'src/ai-tasks/ask-for-json'
 import { worthCopying } from 'src/ai-tasks/page-change'
 import { createPageVersionSettings } from './settings'
 import type { PageSnapshotContentScriptInterface } from './types'
-import { parseViewerAddress } from './viewer/address'
 
 declare const chrome: any
 
@@ -137,9 +137,9 @@ export function setupPageVersions(deps: {
 
     pages.options.keepPageVersion = (tabId, fullUrl, highlightedText) =>
         pageVersions.capture(tabId, fullUrl, highlightedText)
-    pages.options.getViewedCopy = async (tabId) => {
+    pages.options.findOldContent = async (tabId, savingUrl) => {
         const tab = await chrome.tabs.get(tabId).catch(() => null)
-        return parseViewerAddress(tab?.url, chrome.runtime)?.id ?? null
+        return findOldContent(tab?.url, savingUrl, chrome.runtime)
     }
 
     const lastCopyAt = async (url: string) => {

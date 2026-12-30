@@ -1,4 +1,5 @@
-import { PageGrabber, mayOpen, sameTitle } from './grabber'
+import { mayOpen } from './address'
+import { PageGrabber, sameTitle } from './grabber'
 import type { TriedPages } from './grabber'
 
 function setup(shown: (url: string) => { url: string; title: string } | null) {
