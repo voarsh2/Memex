@@ -99,6 +99,22 @@ edgeRuntime:
         #     secretKeyRef:
         #       name: memex-ai
         #       key: gateway-key
+        # Optional, for searching by meaning: an embeddings endpoint in the
+        # OpenAI format, as Ollama serves it at /v1. Page text is sent to it.
+        # - name: EMBEDDING_URL
+        #   value: 'http://your-ollama:11434/v1'
+        # - name: EMBEDDING_MODEL
+        #   value: 'jina/jina-embeddings-v2-small-en'
+        # How far in meaning still counts as a match. Depends on the model
+        # - name: EMBEDDING_MAX_DISTANCE
+        #   value: '0.265'
+        # Required by the internal embed worker. Use the same value as the
+        # `embed_token` secret stored in Supabase Vault.
+        # - name: EMBED_INTERNAL_TOKEN
+        #   valueFrom:
+        #     secretKeyRef:
+        #       name: memex-embedding
+        #       key: internal-token
     pod:
         spec:
             volumes:

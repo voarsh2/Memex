@@ -55,7 +55,8 @@ leader before forwarding PostgreSQL:
 
 ## Edge Functions
 
-`page` fetches web pages for the web app's reader, `ai` passes chat requests to your AI gateway, and `cleanup-files` deletes the
+`page` fetches web pages for the web app's reader, `ai` passes chat requests to your AI gateway, `search` and `embed`
+search your pages, and `cleanup-files` deletes the
 stored files of accounts which are gone. `values.example.yaml` has Edge Runtime
 pull them from Git: set `AI_GATEWAY_URL`, and `GIT_BRANCH` to a pushed branch.
 
@@ -78,6 +79,43 @@ select vault.create_secret(
 
 Without `supabase_vault` the cleanup migration makes deleting accounts fail.
 
+Apply new migrations before pushing functions which need them.
+
+### Searching by meaning (optional)
+
+Set `EMBEDDING_URL` and `EMBEDDING_MODEL` (see `values.example.yaml`), and tell
+the database where the `embed` function is:
+
+```sql
+select vault.create_secret(
+    'http://<envoy-service>.memex.svc:8000/functions/v1/embed',
+    'embed_url'
+);
+select vault.create_secret(
+    '<random internal token>',
+    'embed_token'
+);
+```
+
+Set the same token as `EMBED_INTERNAL_TOKEN` for the `embed` function. The
+function rejects requests without this database-to-function token; disabling
+JWT verification in `config.jsonc` does not make the embedding job public.
+
+Existing pages are embedded a few parts at a time, one run a minute. On a slow
+endpoint a large library takes days; search by words works meanwhile. The `search`
+function logs how near the nearest pages were, for choosing
+`EMBEDDING_MAX_DISTANCE`. Vectors of a model no longer used can be deleted from
+`page_chunks`.
+
+A query is embedded while the person waits, and is given 2 seconds. Ollama in a
+container with a CPU limit may start more threads than it has, taking tens of
+seconds: set the model's `num_thread` to its CPU limit, with a Modelfile:
+
+```text
+FROM jina/jina-embeddings-v2-small-en
+PARAMETER num_thread 2
+```
+
 ## Secrets
 
 Never commit database passwords, JWT secrets, service keys, SMTP credentials,
@@ -94,4 +132,3 @@ POSIX locking, and extended attributes.
 Ceph replication is not a backup. A complete recovery plan includes the
 PostgreSQL WAL-G/PITR backup, the Storage volume, the generated Supabase key
 secrets, and the deployment values.
-

@@ -479,6 +479,14 @@
     // Called by the database, and takes nothing from the caller
     "cleanup-files": {
       "verify_jwt": false
+    },
+    // As is this one
+    "embed": {
+      "verify_jwt": false
+    },
+    // Runs as the caller: the database turns away those not signed in
+    "search": {
+      "verify_jwt": false
     }
   },
 

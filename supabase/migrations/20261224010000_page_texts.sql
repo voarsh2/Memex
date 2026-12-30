@@ -35,16 +35,18 @@ begin
             using errcode = '22023';
     end if;
 
-    -- TODO(sync/texts): resolve duplicate URLs deterministically. DISTINCT ON
-    -- without ORDER BY can choose any text when one push contains duplicates.
     insert into public.page_texts (user_id, url_hash, page_url, text)
     select distinct on (value ->> 'url')
         v_user,
         sha256(convert_to(value ->> 'url', 'UTF8')),
         value ->> 'url',
         value ->> 'text'
-    from jsonb_array_elements(p_texts)
-    where value ->> 'url' is not null and value ->> 'text' <> ''
+    from jsonb_array_elements(p_texts) with ordinality as item(value, position)
+    where jsonb_typeof(value) = 'object'
+        and jsonb_typeof(value -> 'url') = 'string'
+        and jsonb_typeof(value -> 'text') = 'string'
+        and value ->> 'url' <> '' and value ->> 'text' <> ''
+    order by value ->> 'url', position desc
     on conflict (user_id, url_hash) do update
         set text = excluded.text, updated_at = now();
 end;

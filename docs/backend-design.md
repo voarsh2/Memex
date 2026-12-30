@@ -300,12 +300,38 @@ markers, so other devices learn of them.
    the database, or the server holds less than it once did.
 4. **Check local search** finds pulled pages and notes.
 
-## Search for the web panel
+## Search
 
-`pages` and `notes` tables are filled from `records` by triggers, and page text
-from `page_texts` and `page_versions`, each with a full-text index. Postgres full-text search does not split Chinese into words, so
-it needs an extension such as PGroonga. Confirm your self-hosted Postgres image
-includes it, and test it with Chinese text before building on it.
+The web app and the extension search as they did before: the web app for each
+word anywhere in the text of what has synced, the extension its own index. At
+the same time they ask `functions/search`, which answers with page addresses,
+and add the pages it found to theirs, in one list, newest first. The extension
+waits for the server only briefly once it has matches of its own.
+
+- **Words:** generated `tsvector` columns beside `records` (titles, addresses,
+  notes, highlights) and `page_texts`, so there is nothing to fill or keep in
+  step. The start of a word is enough, and "quoted words" are matched together.
+- **Page copies:** their text is searched too, in `page_versions` and in an
+  index on the device. Each device
+  fetches the text of copies made elsewhere, so a result found only in a copy
+  says so on any of them. Vectors are not made of copies.
+- **Typos:** a word nothing has is compared with titles and addresses
+  (`pg_trgm`).
+- **Chinese, Japanese, Korean:** Postgres does not split these into words, so
+  they are looked for as plain text. PGroonga would rank them; not used yet.
+- **Meaning (optional):** `functions/embed` splits page texts into parts and
+  keeps a vector of each in `page_chunks` (`pgvector`), from an embeddings
+  endpoint in the OpenAI format. Vectors name their model and have no fixed
+  size, so changing model needs no migration. There is no vector index: one
+  person's vectors are read through.
+
+The extension shows the server's matches among the pages it holds. Without a
+server, or while it cannot be reached, nothing changes. It asks only when every
+part of a page is searched, not for `intitle` and the like.
+
+Only page texts are embedded, not notes. Qdrant could replace the inside of
+`functions/search` without the apps changing, if Postgres proves too slow or
+ranks too poorly.
 
 ## Pictures in notes
 
