@@ -2,8 +2,6 @@ import React from 'react'
 import styled, { css, keyframes } from 'styled-components'
 import { Waypoint } from 'react-waypoint'
 
-// import { SketchPicker } from 'react-color'
-
 import type {
     RootState,
     PageResult as PageResultData,
@@ -24,9 +22,9 @@ import SearchTypeSwitch, {
 } from '@worldbrain/memex-common/ts/common-ui/components/search-type-switch'
 import DayResultGroup from './components/day-result-group'
 import PageResult from './components/page-result'
-import { bindFunctionalProps, formatDayGroupTime } from './util'
-import { SortingDropdownMenuBtn } from 'src/sidebar/annotations-sidebar/components/SortingDropdownMenu'
-import { AnnotationsSorter } from 'src/sidebar/annotations-sidebar/sorting'
+import { bindFunctionalProps, formatDayGroupTime, sortNotes } from './util'
+import NoteSortButton from './components/note-sort-button'
+import type { AnnotationsSorter } from 'src/sidebar/annotations-sidebar/sorting'
 import {
     AnnotationCreate,
     AnnotationCreateEventProps,
@@ -51,7 +49,6 @@ import type { ListDetailsGetter } from 'src/annotations/types'
 import IconBox from '@worldbrain/memex-common/ts/common-ui/components/icon-box'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 import type { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
-import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
 import { SPECIAL_LIST_NAMES } from '@worldbrain/memex-common/ts/storage/modules/lists/constants'
 import type { SpacePickerDependencies } from 'src/custom-lists/ui/CollectionPicker/types'
 import type {
@@ -120,14 +117,14 @@ export type Props = RootState &
                 pageId: string,
             ) => NewNoteInteractionProps[Key]
         }
+        onPageNotesSortSelection(
+            day: number,
+            pageId: string,
+        ): (sorter?: AnnotationsSorter) => void
         onPageNotesTypeSelection(
             day: number,
             pageId: string,
         ): (selection: NotesType) => void
-        onPageNotesSortSelection(
-            day: number,
-            pageId: string,
-        ): (sorter: AnnotationsSorter) => void
         getListDetailsById: ListDetailsGetter
         paginateSearch(): Promise<void>
         onPageLinkCopy(link: string): Promise<boolean>
@@ -149,10 +146,6 @@ export type Props = RootState &
         setAnnotationInFocus: (unifiedId: string) => void
         getRootElement: () => HTMLElement
         showSpacesTab: (pageUrl) => void
-        // onEditPageBtnClick: (
-        //     normalizedPageUrl: string,
-        //     changedTitle: string,
-        // ) => void
         inPageMode?: boolean
         syncSettingsBG?: RemoteSyncSettingsInterface
         spacePickerBGProps: Pick<
@@ -326,8 +319,6 @@ export default class SearchResultsContainer extends React.Component<
             return
         }
     }
-
-    sortButtonRef = React.createRef<HTMLDivElement>()
 
     private getLocalListIdsForCacheIds = (listIds: string[]): number[] =>
         listIds
@@ -599,6 +590,7 @@ export default class SearchResultsContainer extends React.Component<
             isShared,
             noteIds,
             pageResultId,
+            notesSorter,
         }: PageResultData & PageData,
         day: number,
         { onShareBtnClick }: PageInteractionProps,
@@ -618,116 +610,34 @@ export default class SearchResultsContainer extends React.Component<
 
         return (
             <PageNotesBox bottom="10px" left="10px">
-                {/* <PageNotesContainer>
-                    <AnnotationCreate
-                        autoFocus={false}
-                        comment={newNoteForm.inputValue}
-                        lists={lists}
-                        getListDetailsById={this.props.getListDetailsById}
-                        {...boundAnnotCreateProps}
-                        contextLocation={'dashboard'}
-                        defaultMinimized={true}
-                        renderSpacePicker={() => (
-                            <CollectionPicker
-                                {...this.props.spacePickerBGProps}
-                                showPageLinks
-                                annotationsCache={this.props.annotationsCache}
-                                initialSelectedListIds={() => lists}
-                                selectEntry={
-                                    boundAnnotCreateProps.addPageToList
-                                }
-                                unselectEntry={
-                                    boundAnnotCreateProps.removePageFromList
-                                }
-                                normalizedPageUrlToFilterPageLinksBy={
-                                    normalizedUrl
-                                }
-                            />
-                        )}
-                        imageSupport={this.props.imageSupport}
-                        getRootElement={this.props.getRootElement}
-                        updateSpacesSearchSuggestions={
-                            this.props.updateSpacesSearchSuggestions
-                        }
-                        spaceSearchSuggestions={
-                            this.props.spaceSearchSuggestions
-                        }
-                        selectSpaceForEditorPicker={
-                            boundAnnotCreateProps.selectSpaceForEditorPicker
-                        }
-                        removeSpaceFromEditorPicker={
-                            boundAnnotCreateProps.removeSpaceFromEditorPicker
-                        }
-                        addNewSpaceViaWikiLinksNewNote={
-                            boundAnnotCreateProps.addNewSpaceViaWikiLinksNewNote
-                        }
-                    />
-                </PageNotesContainer> */}
                 {noteIds[notesType] && noteIds[notesType]?.length > 0 && (
                     <NoteResultContainer>
-                        {/* {noteIds[notesType].length > 0 && (
-                        <SortButtonContainer>
-                            <TooltipBox
-                                tooltipText="Sort Annotations"
-                                placement="bottom"
-                            >
-                                <Icon
-                                    filePath={icons.sort}
-                                    onClick={() =>
-                                        this.props.toggleSortMenuShown()
-                                    }
-                                    height="16px"
-                                    width="16px"
-                                    background="black"
-                                    containerRef={this.sortButtonRef}
-                                />
-                            </TooltipBox>
-                            {this.renderSortingMenuDropDown(normalizedUrl, day)}
-                        </SortButtonContainer>
-                    )} */}
-                        {noteIds[notesType]
-                            .sort((a, b) => {
-                                const noteA = this.props.noteData.byId[a]
-                                const noteB = this.props.noteData.byId[b]
-                                return noteB.displayTime - noteA.displayTime
-                            })
-                            .map((noteId, index) => {
-                                const zIndex =
-                                    noteIds[notesType]?.length - index
-
-                                return this.renderNoteResult(
+                        {noteIds[notesType].length > 1 && (
+                            <NoteSortButton
+                                sorter={notesSorter}
+                                onSelect={this.props.onPageNotesSortSelection(
                                     day,
                                     pageResultId,
-                                    zIndex,
-                                )(noteId)
-                            })}
+                                )}
+                                getRootElement={this.props.getRootElement}
+                            />
+                        )}
+                        {sortNotes(
+                            noteIds[notesType],
+                            this.props.noteData,
+                            notesSorter,
+                        ).map((noteId, index) => {
+                            const zIndex = noteIds[notesType]?.length - index
+
+                            return this.renderNoteResult(
+                                day,
+                                pageResultId,
+                                zIndex,
+                            )(noteId)
+                        })}
                     </NoteResultContainer>
                 )}
             </PageNotesBox>
-        )
-    }
-
-    private renderSortingMenuDropDown(normalizedUrl, day: number) {
-        if (!this.props.isSortMenuShown) {
-            return null
-        }
-
-        return (
-            <PopoutBox
-                closeComponent={() => this.props.toggleSortMenuShown()}
-                placement="right-start"
-                targetElementRef={this.sortButtonRef.current}
-                getPortalRoot={this.props.getRootElement}
-            >
-                <SortingDropdownMenuBtn
-                    onMenuItemClick={({ sortingFn }) =>
-                        this.props.onPageNotesSortSelection(
-                            day,
-                            normalizedUrl,
-                        )(sortingFn)
-                    }
-                />
-            </PopoutBox>
         )
     }
 
@@ -1159,48 +1069,6 @@ export default class SearchResultsContainer extends React.Component<
         return days
     }
 
-    // private renderListShareBtn() {
-    //     if (this.props.selectedListId == null) {
-    //         return
-    //     }
-
-    //     return (
-    //         <>
-    //             <TooltipBox
-    //                 tooltipText="Bulk-change privacy of annotations in this Space"
-    //                 placement="bottom"
-    //             >
-    //                 <Icon
-    //                     filePath={icons.multiEdit}
-    //                     height="16px"
-    //                     onClick={this.props.toggleListShareMenu}
-    //                 />
-    //             </TooltipBox>
-    //             {this.props.isListShareMenuShown && (
-    //                 <HoverBox
-    //                     width="340px"
-    //                     top="20px"
-    //                     right="-90px"
-    //                     withRelativeContainer
-    //                     position="absolute"
-    //                 >
-    //                     <ListShareMenu
-    //                         openListShareModal={this.props.openListShareModal}
-    //                         copyLink={this.props.onListLinkCopy}
-    //                         listId={this.props.selectedListId}
-    //                         shareImmediately={false}
-    //                         postBulkShareHook={(shareState) =>
-    //                             this.props.updateAllResultNotesShareInfo(
-    //                                 shareState,
-    //                             )
-    //                         }
-    //                     />
-    //                 </HoverBox>
-    //             )}
-    //         </>
-    //     )
-    // }
-
     private firstTimeUser() {
         if (
             this.props.searchResults.allIds.length === 0 &&
@@ -1308,7 +1176,6 @@ export default class SearchResultsContainer extends React.Component<
                         id="ResultsScrollContainer"
                         ref={this.ResultsScrollContainerRef}
                     >
-                        {/* {this.renderOnboardingTutorials()} */}
                         {this.renderTutorialBox()}
                         {this.renderResultsByDay()}
                         {this.props.areResultsExhausted &&
@@ -1333,8 +1200,6 @@ export default class SearchResultsContainer extends React.Component<
 }
 
 const ResultsScrollContainer = styled.div`
-    /* overflow-y: scroll;
-    overflow-x: hidden; */
     height: fill-available;
     width: fill-available;
     position: relative;
@@ -1569,14 +1434,6 @@ const ContentTypeSwitchContainer = styled.div`
     grid-gap: 10px;
     width: fill-available;
     padding: 10px;
-
-    /* overflow-x: scroll;
-
-    &::-webkit-scrollbar {
-        display: none;
-    }
-
-    scrollbar-width: none; */
 `
 
 const InfoText = styled.div`

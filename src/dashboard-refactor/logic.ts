@@ -3,6 +3,7 @@ import { UILogic, UIEventHandler, UIMutation } from 'ui-logic-core/ts'
 import debounce from 'lodash/debounce'
 import type { AnnotationPrivacyState } from '@worldbrain/memex-common/ts/annotations/types'
 import { sizeConstants } from 'src/dashboard-refactor/constants'
+import { selectRange } from './select-range'
 import * as utils from './search-results/util'
 import { executeUITask, loadInitial } from 'src/util/ui-logic'
 import type { RootState as State, DashboardDependencies, Events } from './types'
@@ -55,7 +56,11 @@ import {
     deriveListOwnershipStatus,
     hydrateCacheForListUsage,
 } from 'src/annotations/cache/utils'
-import type { PageAnnotationsCacheEvents } from 'src/annotations/cache/types'
+import type {
+    PageAnnotationsCacheEvents,
+    UnifiedAnnotation,
+    PageAnnotationsCacheInterface,
+} from 'src/annotations/cache/types'
 import { SPECIAL_LIST_STRING_IDS } from './lists-sidebar/constants'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import {
@@ -71,7 +76,9 @@ import { captureException } from 'src/util/raven'
 import analytics from 'src/analytics'
 import { processCommentForImageUpload } from '@worldbrain/memex-common/ts/annotations/processCommentForImageUpload'
 import type { UnifiedSearchResult } from 'src/search/background/types'
-import type { BulkEditCollection } from 'src/bulk-edit/types'
+import type { BulkEditCollection, BulkEditItem } from 'src/bulk-edit/types'
+import { chunk } from 'src/util/chunk'
+import { shareOptsToPrivacyLvl } from 'src/annotations/utils'
 import { getVisibleTreeNodesInOrder } from 'src/custom-lists/ui/list-trees/util'
 import type { State as ListTreesState } from 'src/custom-lists/ui/list-trees/types'
 import type { ListTrees } from 'src/custom-lists/ui/list-trees'
@@ -119,6 +126,8 @@ export const removeAllResultOccurrencesOfPage = (
 
 export class DashboardLogic extends UILogic<State, Events> {
     personalCloudEvents: TypedRemoteEventEmitter<'personalCloud'>
+    /** The last result ticked, where a shift-click range starts */
+    private bulkSelectAnchor: string | null = null
     syncSettings: SyncSettingsStore<
         | 'contentSharing'
         | 'dashboard'
@@ -347,22 +356,7 @@ export class DashboardLogic extends UILogic<State, Events> {
                 ? true
                 : false
 
-        annotationsCache.events.addListener(
-            'newAnnotationsState',
-            this.cacheAnnotationsSubscription,
-        )
-        annotationsCache.events.addListener(
-            'removedAnnotation',
-            this.cacheRemovedAnnotationSubscription,
-        )
-        annotationsCache.events.addListener(
-            'newListsState',
-            this.cacheListsSubscription,
-        )
-        annotationsCache.events.addListener(
-            'removedList',
-            this.cacheRemovedListSubscription,
-        )
+        this.listenToCache()
 
         const syncSettings = createSyncSettingsStore<'highlightColors'>({
             syncSettingsBG: this.options.syncSettingsBG,
@@ -446,17 +440,8 @@ export class DashboardLogic extends UILogic<State, Events> {
                 })
             }
 
-            const bulkSelectedItems = (await getBulkEditItems()) ?? {}
-
-            for (const [url, item] of Object.entries(bulkSelectedItems)) {
-                bulkSelectedItems[url] = {
-                    type: item.type,
-                }
-                // You can modify the object here if needed
-            }
-
             this.emitMutation({
-                bulkSelectedUrls: { $set: bulkSelectedItems },
+                bulkSelectedUrls: { $set: await getBulkEditItems() },
             })
         })
     }
@@ -574,6 +559,31 @@ export class DashboardLogic extends UILogic<State, Events> {
         this.options.history.replaceState({}, '', cleanUrl)
     }
 
+    /** The sidebars change what is listed through the annotations cache */
+    private listenToCache() {
+        const { annotationsCache } = this.options
+        annotationsCache.events.addListener(
+            'addedAnnotation',
+            this.cacheAddedAnnotationSubscription,
+        )
+        annotationsCache.events.addListener(
+            'updatedAnnotation',
+            this.cacheUpdatedAnnotationSubscription,
+        )
+        annotationsCache.events.addListener(
+            'removedAnnotation',
+            this.cacheRemovedAnnotationSubscription,
+        )
+        annotationsCache.events.addListener(
+            'newListsState',
+            this.cacheListsSubscription,
+        )
+        annotationsCache.events.addListener(
+            'removedList',
+            this.cacheRemovedListSubscription,
+        )
+    }
+
     private cacheListsSubscription: PageAnnotationsCacheEvents['newListsState'] =
         (nextLists) => {
             this.emitMutation({ listsSidebar: { lists: { $set: nextLists } } })
@@ -597,8 +607,131 @@ export class DashboardLogic extends UILogic<State, Events> {
             })
         }
 
-    private cacheAnnotationsSubscription: PageAnnotationsCacheEvents['newAnnotationsState'] =
-        (nextAnnotations) => {}
+    /** A note written in a sidebar joins its page's result */
+    private cacheAddedAnnotationSubscription: PageAnnotationsCacheEvents['addedAnnotation'] =
+        (note) => {
+            const { localId, normalizedPageUrl: pageId } = note
+            this.emitMutation({
+                searchResults: {
+                    $apply: (state: State['searchResults']) => {
+                        const page = state.pageData.byId[pageId]
+                        if (!localId || !page || state.noteData.byId[localId]) {
+                            return state
+                        }
+                        const noteData = utils.cachedNoteToNoteData(note)
+                        return {
+                            ...state,
+                            noteData: {
+                                allIds: [...state.noteData.allIds, localId],
+                                byId: {
+                                    ...state.noteData.byId,
+                                    [localId]: noteData,
+                                },
+                            },
+                            pageData: {
+                                ...state.pageData,
+                                byId: {
+                                    ...state.pageData.byId,
+                                    [pageId]: {
+                                        ...page,
+                                        totalAnnotationCount:
+                                            (page.totalAnnotationCount ?? 0) +
+                                            1,
+                                    },
+                                },
+                            },
+                            results: mapValues(state.results, (day) => ({
+                                ...day,
+                                pages: {
+                                    ...day.pages,
+                                    byId: mapValues(day.pages.byId, (result) =>
+                                        result.pageId !== pageId
+                                            ? result
+                                            : {
+                                                  ...result,
+                                                  noteIds: {
+                                                      ...result.noteIds,
+                                                      user: [
+                                                          ...result.noteIds
+                                                              .user,
+                                                          localId,
+                                                      ],
+                                                  },
+                                              },
+                                    ),
+                                },
+                            })),
+                        }
+                    },
+                },
+            })
+        }
+
+    private cacheUpdatedAnnotationSubscription: PageAnnotationsCacheEvents['updatedAnnotation'] =
+        (note) => {
+            this.emitMutation({
+                searchResults: {
+                    noteData: {
+                        byId: {
+                            $apply: (
+                                byId: State['searchResults']['noteData']['byId'],
+                            ) => {
+                                const shown = byId[note.localId]
+                                if (!shown) {
+                                    return byId
+                                }
+                                const next = utils.cachedNoteToNoteData(note)
+                                return {
+                                    ...byId,
+                                    [note.localId]: {
+                                        ...shown,
+                                        comment: next.comment,
+                                        highlight: next.highlight,
+                                        color: next.color,
+                                        lists: next.lists,
+                                        isShared: next.isShared,
+                                        isBulkShareProtected:
+                                            next.isBulkShareProtected,
+                                        displayTime:
+                                            note.lastEdited ??
+                                            shown.displayTime,
+                                        // What is being typed is left alone
+                                        editNoteForm: shown.isEditing
+                                            ? shown.editNoteForm
+                                            : {
+                                                  ...shown.editNoteForm,
+                                                  inputValue:
+                                                      next.editNoteForm
+                                                          .inputValue,
+                                                  bodyInputValue:
+                                                      next.editNoteForm
+                                                          .bodyInputValue,
+                                                  lists: next.lists,
+                                              },
+                                    },
+                                }
+                            },
+                        },
+                    },
+                },
+            })
+        }
+
+    /** The sidebars show notes from the cache, so tell it of edits made here */
+    private updateCachedNote(
+        noteId: string,
+        changes: (note: UnifiedAnnotation) => Partial<UnifiedAnnotation>,
+        opts?: Parameters<PageAnnotationsCacheInterface['updateAnnotation']>[1],
+    ) {
+        const note =
+            this.options.annotationsCache.getAnnotationByLocalId(noteId)
+        if (note) {
+            this.options.annotationsCache.updateAnnotation(
+                { ...note, ...changes(note) },
+                opts,
+            )
+        }
+    }
 
     /** The notes sidebar deletes through the cache, so hear about it here */
     private cacheRemovedAnnotationSubscription: PageAnnotationsCacheEvents['removedAnnotation'] =
@@ -613,7 +746,7 @@ export class DashboardLogic extends UILogic<State, Events> {
         const without = (ids: string[]) => ids.filter((id) => id !== noteId)
         this.emitMutation({
             searchResults: {
-                $apply: (state: RootState['searchResults']) => {
+                $apply: (state: State['searchResults']) => {
                     // Result pages are keyed by result ID, so go by their notes
                     const pageIds = new Set<string>()
                     const results = mapValues(state.results, (day) => ({
@@ -751,8 +884,12 @@ export class DashboardLogic extends UILogic<State, Events> {
     cleanup: EventHandler<'cleanup'> = async ({}) => {
         this.personalCloudEvents.removeAllListeners()
         this.options.annotationsCache.events.removeListener(
-            'newAnnotationsState',
-            this.cacheAnnotationsSubscription,
+            'addedAnnotation',
+            this.cacheAddedAnnotationSubscription,
+        )
+        this.options.annotationsCache.events.removeListener(
+            'updatedAnnotation',
+            this.cacheUpdatedAnnotationSubscription,
         )
         this.options.annotationsCache.events.removeListener(
             'removedAnnotation',
@@ -944,7 +1081,6 @@ export class DashboardLogic extends UILogic<State, Events> {
         const pageSize = 10
         let skip = 0
         let nextState = previousState
-        const selectedUrls = previousState.bulkSelectedUrls
         const bulkEditItems: BulkEditCollection = await getBulkEditItems()
         let result: UnifiedSearchResult
 
@@ -977,30 +1113,10 @@ export class DashboardLogic extends UILogic<State, Events> {
                 previousState.showAllNotes,
             )
 
-            const resultsList = results[-1].pages.byId
-
-            for (const page of Object.values(resultsList)) {
-                const annotations = page.noteIds.user ?? []
-                if (selectedUrls[page.pageId]) {
-                    if (annotations.length > 0) {
-                        for (let note of annotations) {
-                            bulkEditItems[note] = {
-                                type: 'note',
-                            }
-                        }
-                    }
-                    continue
-                } else {
-                    bulkEditItems[page.pageId] = {
-                        type: 'page',
-                    }
-                    if (annotations.length > 0) {
-                        for (let note of annotations) {
-                            bulkEditItems[note] = {
-                                type: 'note',
-                            }
-                        }
-                    }
+            for (const page of Object.values(results[-1].pages.byId)) {
+                bulkEditItems[page.pageId] = { type: 'page' }
+                for (const note of page.noteIds.user) {
+                    bulkEditItems[note] = { type: 'note' }
                 }
             }
 
@@ -1015,6 +1131,7 @@ export class DashboardLogic extends UILogic<State, Events> {
         previousState,
         event,
     }) => {
+        this.bulkSelectAnchor = null
         this.emitMutation({
             bulkSelectedUrls: { $set: {} },
         })
@@ -1228,13 +1345,6 @@ export class DashboardLogic extends UILogic<State, Events> {
         this.emitMutation({
             bulkEditSpacesLoadingState: { $set: 'pristine' },
         })
-
-        // await this.options.listsBG.updateListForPage({
-        //     url: event.fullPageUrl,
-        //     added: event.added && listData.localId,
-        //     deleted: event.deleted && listData.localId,
-        //     skipPageIndexing: true,
-        // })
     }
 
     // leaving this here for now in order to finalise the feature for handling the race condition rendering
@@ -1244,6 +1354,9 @@ export class DashboardLogic extends UILogic<State, Events> {
     /* START - Misc event handlers */
     search: EventHandler<'search'> = async ({ previousState, event }) => {
         const searchID = ++this.currentSearchID
+        if (!event?.paginate) {
+            this.bulkSelectAnchor = null
+        }
         // Some states should be reset if not paginating a previously run search
         const mutation: UIMutation<State> = {
             searchResults: {
@@ -1594,15 +1707,7 @@ export class DashboardLogic extends UILogic<State, Events> {
 
                 const unifiedListIds = new Set(existing.lists)
 
-                // this.options.annotationsCache.updateAnnotation({
-                //     comment: existing.comment,
-                //     color: colorToUpdate ?? existing.color,
-                //     unifiedId: event.unifiedId,
-                //     unifiedListIds: existing.unifiedListIds ?? [],
-                //     privacyLevel: existing.privacyLevel ?? 0,
-                // })
-
-                await updateAnnotation({
+                const { savePromise } = await updateAnnotation({
                     annotationData: {
                         localId: event.noteId,
                         comment: existing.comment,
@@ -1612,6 +1717,10 @@ export class DashboardLogic extends UILogic<State, Events> {
                     annotationsBG: this.options.annotationsBG,
                     contentSharingBG: this.options.contentShareBG,
                 })
+                await savePromise
+                this.updateCachedNote(event.noteId, () => ({
+                    color: colorToUpdate ?? existing.color,
+                }))
             },
         )
     }
@@ -2037,31 +2146,32 @@ export class DashboardLogic extends UILogic<State, Events> {
     }
 
     bulkSelectItems: EventHandler<'bulkSelectItems'> = async ({
-        event,
+        event: { item, remove },
         previousState,
     }) => {
-        let selectedUrls: BulkEditCollection =
-            previousState.bulkSelectedUrls ?? {}
-        if (event.remove) {
-            delete selectedUrls[event.item.url]
-        } else {
-            if (selectedUrls[event.item.url] == null) {
-                selectedUrls[event.item.url] = {
-                    type: event.item.type,
-                }
+        this.bulkSelectAnchor = item.url
+        await this.changeBulkSelection(
+            previousState,
+            { [item.url]: { type: item.type } },
+            remove,
+        )
+    }
+
+    private async changeBulkSelection(
+        previousState: State,
+        items: BulkEditCollection,
+        remove = false,
+    ) {
+        const selection = { ...previousState.bulkSelectedUrls }
+        for (const [id, item] of Object.entries(items)) {
+            if (remove) {
+                delete selection[id]
+            } else {
+                selection[id] = item
             }
         }
-        this.emitMutation({
-            bulkSelectedUrls: { $set: selectedUrls },
-        })
-
-        const itemToSave = {}
-        itemToSave[event.item.url] = {
-            url: event.item.url,
-            type: event.item.type,
-        }
-
-        await setBulkEdit(itemToSave, event.remove)
+        this.emitMutation({ bulkSelectedUrls: { $set: selection } })
+        await setBulkEdit(items, remove)
     }
 
     bulkDeleteItem: EventHandler<'bulkDeleteItem'> = async ({
@@ -2079,96 +2189,28 @@ export class DashboardLogic extends UILogic<State, Events> {
                     const itemsInStorage: BulkEditCollection =
                         await getBulkEditItems()
 
-                    let pagesToDelete = []
-                    let notesToDelete = []
-
-                    for (const [url, item] of Object.entries(itemsInStorage)) {
-                        if (item.type === 'page') {
-                            pagesToDelete.push(url)
-                        }
-                        if (item.type === 'note') {
-                            notesToDelete.push(url)
-                        }
-                    }
-
-                    const chunkSize = 100
-                    const numChunksPagesDelete = Math.ceil(
-                        pagesToDelete.length / chunkSize,
-                    )
-
-                    for (let i = 0; i < numChunksPagesDelete; i++) {
-                        const start = i * chunkSize
-                        const end = start + chunkSize
-                        const chunk = pagesToDelete.slice(start, end)
-                        // const chunkStorage = itemsForStorage.slice(start, end)
-                        await this.options.searchBG.delPages(chunk)
-                        // await setBulkEdit(chunkStorage, true)
-                    }
-                    for (let annotation of notesToDelete) {
-                        await this.options.annotationsBG.deleteAnnotation(
-                            annotation,
+                    const idsOfType = (type: BulkEditItem['type']) =>
+                        Object.keys(itemsInStorage).filter(
+                            (id) => itemsInStorage[id].type === type,
                         )
-                        // await setBulkEdit(chunkStorage, true)
+
+                    for (const pageIds of chunk(idsOfType('page'), 100)) {
+                        await this.options.searchBG.delPages(pageIds)
+                    }
+                    for (const noteId of idsOfType('note')) {
+                        await this.options.annotationsBG.deleteAnnotation(
+                            noteId,
+                        )
                     }
 
                     await clearBulkEditItems()
                     window.location.reload()
                 } catch (e) {
-                    console.error('eerorr', e)
+                    console.error('Could not delete the selection', e)
                 }
             },
         )
     }
-
-    // bulkDeleteNote: EventHandler<'bulkDeleteNote'> = async ({
-    //     previousState: { modals, searchResults },
-    // }) => {
-    //     const { noteId, pageId, day } = modals.deletingNoteArgs
-    //     const pageResult = searchResults.results[day].pages.byId[pageId]
-    //     const pageResultNoteIds = pageResult.noteIds[
-    //         pageResult.notesType
-    //     ].filter((id) => id !== noteId)
-    //     const notesAllIds = searchResults.noteData.allIds.filter(
-    //         (id) => id !== noteId,
-    //     )
-
-    //     await executeUITask(
-    //         this,
-    //         (taskState) => ({
-    //             searchResults: { noteDeleteState: { $set: taskState } },
-    //         }),
-    //         async () => {
-    //             await this.options.annotationsBG.deleteAnnotation(noteId)
-
-    //             this.emitMutation({
-    //                 modals: {
-    //                     deletingNoteArgs: { $set: undefined },
-    //                 },
-    //                 searchResults: {
-    //                     results: {
-    //                         [day]: {
-    //                             pages: {
-    //                                 byId: {
-    //                                     [pageId]: {
-    //                                         noteIds: {
-    //                                             [pageResult.notesType]: {
-    //                                                 $set: pageResultNoteIds,
-    //                                             },
-    //                                         },
-    //                                     },
-    //                                 },
-    //                             },
-    //                         },
-    //                     },
-    //                     noteData: {
-    //                         allIds: { $set: notesAllIds },
-    //                         byId: { $unset: [noteId] },
-    //                     },
-    //                 },
-    //             })
-    //         },
-    //     )
-    // }
 
     private handleDefaultTemplateCopy = async (
         annotationUrls,
@@ -2383,10 +2425,6 @@ export class DashboardLogic extends UILogic<State, Events> {
             return
         }
 
-        // if (event.isShown) {
-        //     await this.showShareOnboardingIfNeeded()
-        // }
-
         this.emitMutation({
             searchResults: {
                 results: {
@@ -2466,34 +2504,26 @@ export class DashboardLogic extends UILogic<State, Events> {
         })
     }
 
-    shiftSelectItems: EventHandler<'shiftSelectItems'> = ({
+    shiftSelectItems: EventHandler<'shiftSelectItems'> = async ({
         event,
         previousState,
     }) => {
-        // let currentIndex = event.selectedIndex
-        // let results = previousState.searchResults.results
-        // let docs = Object.values(results)
-        // let docId = null
-        // if (event.type ==='pages') {
-        //     docId = docs[0].pages.allIds[currentIndex]
-        // } else if (event.type === 'notes') {
-        //     docId = docs[0].pages.byId[docs[0].pages.allIds[0]].noteIds.user[currentIndex]
-        // }
-        // while (!previousState.bulkSelectedUrls.includes(pageData.normalizedUrl)) {
-        //     if (pageData == null) {
-        //         return
-        //     }
-        //     const data = {
-        //         title: pageData.fullTitle,
-        //         url: pageData.normalizedUrl,
-        //         type: 'pages',
-        //     }
-        //     await this.props.onBulkSelect(data, false)
-        //     currentIndex = currentIndex - 1
-        //     pageId = this.props.pageData.allIds[currentIndex]
-        //     pageData = this.props.pageData.byId[pageId]
-        // }
-        // }
+        const range = selectRange(
+            utils.getShownIdGroups(previousState.searchResults, event.type),
+            this.bulkSelectAnchor,
+            event.itemId,
+        )
+        if (!range.length) {
+            return
+        }
+        this.bulkSelectAnchor = event.itemId
+
+        const type: BulkEditItem['type'] =
+            event.type === 'pages' ? 'page' : 'note'
+        await this.changeBulkSelection(
+            previousState,
+            Object.fromEntries(range.map((id) => [id, { type }])),
+        )
     }
 
     setPageNotesShown: EventHandler<'setPageNotesShown'> = ({ event }) => {
@@ -2515,21 +2545,7 @@ export class DashboardLogic extends UILogic<State, Events> {
         })
     }
 
-    setPageNotesSort: EventHandler<'setPageNotesSort'> = ({
-        event,
-        previousState,
-    }) => {
-        const { searchResults } = previousState
-        const page =
-            searchResults.results[event.day]?.pages.byId[event.pageResultId]
-
-        const sortedNoteIds = page.noteIds[page.notesType].sort((a, b) =>
-            event.sortingFn(
-                searchResults.noteData.byId[a],
-                searchResults.noteData.byId[b],
-            ),
-        )
-
+    setPageNotesSort: EventHandler<'setPageNotesSort'> = ({ event }) => {
         this.emitMutation({
             searchResults: {
                 results: {
@@ -2537,17 +2553,20 @@ export class DashboardLogic extends UILogic<State, Events> {
                         pages: {
                             byId: {
                                 [event.pageResultId]: {
-                                    noteIds: {
-                                        [page.notesType]: {
-                                            $set: sortedNoteIds,
-                                        },
-                                    },
+                                    notesSorter: { $set: event.sorter },
                                 },
                             },
                         },
                     },
                 },
             },
+        })
+    }
+
+    setListRemoteId: EventHandler<'setListRemoteId'> = ({ event }) => {
+        this.options.annotationsCache.updateList({
+            unifiedId: event.listId,
+            remoteId: event.remoteId,
         })
     }
 
@@ -2609,16 +2628,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                             },
                         },
                     },
-                    // pageData: {
-                    //     byId: {
-                    //         [event.pageResultId]: {
-                    //             isInFocus: {
-                    //                 $set:
-                    //                     event.hover == null
-                    //             },
-                    //         },
-                    //     },
-                    // },
                 },
             })
 
@@ -3333,6 +3342,18 @@ export class DashboardLogic extends UILogic<State, Events> {
                 searchResults: searchResultsMutation,
                 modals: { confirmSelectNoteSpaceArgs: { $set: null } },
             })
+            this.updateCachedNote(
+                event.noteId,
+                () => ({
+                    unifiedListIds: noteData.isShared
+                        ? [...new Set([...pageListIds, ...noteListIds])]
+                        : [...noteListIds],
+                    privacyLevel: shareOptsToPrivacyLvl({
+                        isBulkShareProtected: true,
+                    }),
+                }),
+                { forceListUpdate: true },
+            )
             await remoteFn()
         }
     }
@@ -3403,6 +3424,28 @@ export class DashboardLogic extends UILogic<State, Events> {
                 },
             },
         })
+
+        // A shared note is also in its page's shared Spaces
+        const { pageUrl } =
+            previousState.searchResults.noteData.byId[event.noteId]
+        const sharedPageLists = privacyState.public
+            ? previousState.searchResults.pageData.byId[pageUrl].lists.filter(
+                  (listId) =>
+                      getListData(listId, previousState)?.remoteId != null,
+              )
+            : []
+        this.updateCachedNote(
+            event.noteId,
+            () => ({
+                unifiedListIds: [...new Set([...lists, ...sharedPageLists])],
+                privacyLevel: shareOptsToPrivacyLvl({
+                    shouldShare: privacyState.public,
+                    isBulkShareProtected:
+                        privacyState.protected || !!event.keepListsIfUnsharing,
+                }),
+            }),
+            { forceListUpdate: true },
+        )
     }
 
     goToHighlightInNewTab: EventHandler<'goToHighlightInNewTab'> = async ({
@@ -3486,24 +3529,10 @@ export class DashboardLogic extends UILogic<State, Events> {
                     },
                 },
             },
-            // modals: {
-            //     confirmPrivatizeNoteArgs: { $set: null },
-            //     confirmSelectNoteSpaceArgs: { $set: null },
-            // },
         })
     }
 
     private async showShareOnboardingIfNeeded(now = Date.now()) {
-        // const lastShared = await this.syncSettings.contentSharing.get(
-        //     'lastSharedAnnotationTimestamp',
-        // )
-
-        // if (lastShared == null) {
-        //     this.emitMutation({
-        //         modals: { showNoteShareOnboarding: { $set: true } },
-        //     })
-        // }
-
         await this.syncSettings.contentSharing.set(
             'lastSharedAnnotationTimestamp',
             now,
@@ -3656,22 +3685,41 @@ export class DashboardLogic extends UILogic<State, Events> {
                     },
                 })
 
-                await updateAnnotation({
-                    annotationData: {
-                        localId: event.noteId,
-                        comment: commentToSave,
-                        color: event.color ?? existing.color,
-                        body: bodyToSave,
-                    },
-                    shareOpts: {
-                        shouldShare: canShare,
-                        shouldCopyShareLink: canShare,
-                        isBulkShareProtected: event.isProtected,
-                        skipPrivacyLevelUpdate: event.mainBtnPressed,
-                    },
-                    annotationsBG: this.options.annotationsBG,
-                    contentSharingBG: this.options.contentShareBG,
-                    keepListsIfUnsharing: event.keepListsIfUnsharing,
+                const { savePromise, remoteAnnotationId } =
+                    await updateAnnotation({
+                        annotationData: {
+                            localId: event.noteId,
+                            comment: commentToSave,
+                            color: event.color ?? existing.color,
+                            body: bodyToSave,
+                        },
+                        shareOpts: {
+                            shouldShare: canShare,
+                            shouldCopyShareLink: canShare,
+                            isBulkShareProtected: event.isProtected,
+                            skipPrivacyLevelUpdate: event.mainBtnPressed,
+                        },
+                        annotationsBG: this.options.annotationsBG,
+                        contentSharingBG: this.options.contentShareBG,
+                        keepListsIfUnsharing: event.keepListsIfUnsharing,
+                    })
+                await savePromise
+                const cacheChanges = (note: UnifiedAnnotation) => ({
+                    comment: commentToSave,
+                    body: bodyToSave,
+                    color: event.color ?? note.color,
+                    remoteId: remoteAnnotationId ?? note.remoteId,
+                    privacyLevel: isPlainSave
+                        ? note.privacyLevel
+                        : shareOptsToPrivacyLvl({
+                              shouldShare: event.shouldShare,
+                              isBulkShareProtected:
+                                  event.isProtected ||
+                                  !!event.keepListsIfUnsharing,
+                          }),
+                })
+                this.updateCachedNote(event.noteId, cacheChanges, {
+                    updateLastEditedTimestamp: true,
                 })
 
                 if (tagsHaveChanged) {
@@ -4718,11 +4766,9 @@ export class DashboardLogic extends UILogic<State, Events> {
                     const reader = new FileReader()
                     reader.onload = (event) => {
                         const pdfDataUrl = event.target!.result as string
-                        // this.emitMutation({ pdfDataUrl: { $set: pdfDataUrl } })
                     }
                     reader.readAsDataURL(file)
 
-                    // const file = firstItem.getAsFile()
                     const pdfObjectUrl = URL.createObjectURL(file)
 
                     await openPDFInViewer(pdfObjectUrl, {
@@ -4740,10 +4786,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                 runtimeAPI: this.options.runtimeAPI,
             })
         }
-
-        // if (pageData?.fullUrl && !pageData?.fullUrl) {
-        //     window.open(pageData.fullUrl, '_blank')
-        // }
     }
 
     dropPdfFile: EventHandler<'dropPdfFile'> = async ({ event }) => {

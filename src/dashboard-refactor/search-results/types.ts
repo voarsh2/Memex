@@ -1,7 +1,7 @@
+import type { AnnotationsSorter } from 'src/sidebar/annotations-sidebar/sorting'
 import type { CopyMatch } from 'src/search/background/types'
 import type { TaskState } from 'ui-logic-core/ts/types'
 import type { UIEvent } from 'ui-logic-core/ts'
-import type { AnnotationsSorter } from 'src/sidebar/annotations-sidebar/sorting'
 import type { StandardSearchResponse } from 'src/search/background/types'
 import type { PipelineRes } from 'src/search'
 import type { PickerUpdateHandler } from 'src/common-ui/GenericPicker/types'
@@ -211,6 +211,8 @@ export interface PageResult {
     loadNotesState: TaskState
     newNoteForm: NoteFormState
     noteIds: { [key in NotesType]: string[] }
+    /** Unset for the default order */
+    notesSorter?: AnnotationsSorter
     hoverState: ResultHoverState
     editTitleState?: string
     showAllResults?: boolean
@@ -335,7 +337,7 @@ export type Events = UIEvent<{
         activeDay?: number
         activePageID?: string
     }
-    setPageNotesSort: PageEventArgs & { sortingFn: AnnotationsSorter }
+    setPageNotesSort: PageEventArgs & { sorter?: AnnotationsSorter }
     setPageNotesType: PageEventArgs & { noteType: NotesType }
     setPageHover: PageEventArgs & { hover: ResultHoverState }
     onMainContentHover: PageEventArgs & { hover: ResultHoverState }

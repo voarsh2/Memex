@@ -484,7 +484,6 @@ export class DashboardContainer extends StatefulUIElement<
 
         return (
             <HeaderContainer>
-                {/* <PlaceholderContainer /> */}
                 <SearchSection vertical="auto" left="24px">
                     <SearchBar
                         {...{
@@ -1082,11 +1081,11 @@ export class DashboardContainer extends StatefulUIElement<
                 areAllNotesShown={searchResultUtils.areAllNotesShown(
                     searchResults,
                 )}
-                onPageNotesSortSelection={(day, pageId) => (sortingFn) =>
+                onPageNotesSortSelection={(day, pageResultId) => (sorter) =>
                     this.processEvent('setPageNotesSort', {
                         day,
-                        pageResultId: pageId,
-                        sortingFn,
+                        pageResultId,
+                        sorter,
                     })
                 }
                 onPageNotesTypeSelection={(day, pageId) => (noteType) =>
@@ -1283,9 +1282,6 @@ export class DashboardContainer extends StatefulUIElement<
                             hover: 'lists',
                         }),
                     onUnhover: (day, pageId) => () => {
-                        // if (this.state.focusLockUntilMouseStart) {
-                        //     return
-                        // }
                         this.processEvent('setPageHover', {
                             day,
                             pageResultId: pageId,
@@ -1660,21 +1656,6 @@ export class DashboardContainer extends StatefulUIElement<
             )
         }
 
-        // if (modalsState.deletingListId) {
-        //     return (
-        //         <DeleteConfirmModal
-        //             isShown
-        //             message="Delete this Space?"
-        //             submessage="This does NOT delete the pages in it"
-        //             onClose={() => this.processEvent('cancelListDelete', null)}
-        //             deleteDocs={() =>
-        //                 this.processEvent('confirmListDelete', null)
-        //             }
-        //             icon={icons.collectionsEmpty}
-        //         />
-        //     )
-        // }
-
         if (modalsState.deletingNoteArgs) {
             return (
                 <OverlayModals
@@ -1779,10 +1760,10 @@ export class DashboardContainer extends StatefulUIElement<
                                               localListId: listData.localId,
                                           },
                                       )
-                                  //   await this.processEvent('setListRemoteId', {
-                                  //       listId: listData.unifiedId,
-                                  //       remoteListId: shareResult.remoteListId,
-                                  //   })
+                                  await this.processEvent('setListRemoteId', {
+                                      listId: listData.unifiedId,
+                                      remoteId: shareResult.remoteListId,
+                                  })
                                   return shareResult
                               },
                               waitForListShareSideEffects: () =>
@@ -1803,24 +1784,10 @@ export class DashboardContainer extends StatefulUIElement<
             )
         }
 
-        // if (modalsState.showSubscription) {
-        //     return (
-        //         <SubscribeModal
-        //             onClose={() =>
-        //                 this.processEvent('setShowSubscriptionModal', {
-        //                     isShown: false,
-        //                 })
-        //             }
-        //         />
-        //     )
-        // }
-
         return null
     }
 
     render() {
-        // <GlobalFonts />
-        // <GlobalStyle />
         const { listsSidebar, mode } = this.state
         if (mode === 'onboarding') {
             return (
@@ -1962,7 +1929,6 @@ export class DashboardContainer extends StatefulUIElement<
                                     }
                                 }
                             }}
-                            // default={{ width: sizeConstants.listsSidebar.widthPx }}
                             resizeHandleClasses={{
                                 right: 'sidebarResizeHandleSidebar',
                             }}
@@ -2172,12 +2138,6 @@ export class DashboardContainer extends StatefulUIElement<
                         clearBulkSelection={() =>
                             this.processEvent('clearBulkSelection', null)
                         }
-                        removeIndividualSelection={(itemData) =>
-                            this.processEvent('bulkSelectItems', {
-                                item: itemData,
-                                remove: true,
-                            })
-                        }
                         bulkDeleteLoadingState={
                             this.state.bulkDeleteLoadingState
                         }
@@ -2233,20 +2193,6 @@ export class DashboardContainer extends StatefulUIElement<
                                     }}
                                     unselectEntry={null}
                                     onSpaceCreate={async ({ localListId }) => {
-                                        // await this.props.annotationsCache.addList(
-                                        //     {
-                                        //         name,
-                                        //         localId: listId,
-                                        //         unifiedAnnotationIds: [],
-                                        //         hasRemoteAnnotationsToLoad: false,
-                                        //         creator: {
-                                        //             id: this.state.currentUser
-                                        //                 .id,
-                                        //             type: 'user-reference',
-                                        //         },
-                                        //         type: 'user-list',
-                                        //     },
-                                        // )
                                         await this.processEvent(
                                             'setBulkEditSpace',
                                             { listId: localListId },
@@ -2258,17 +2204,6 @@ export class DashboardContainer extends StatefulUIElement<
                         }}
                     />
                 </MainContainer>
-                {/* {!this.state.activePageID && (
-                    <MemexLogoContainer location={'bottomLeft'}>
-                        <Icon
-                            icon={'memexIconOnly'}
-                            height={'26px'}
-                            width={'30px'}
-                            originalImage
-                            hoverOff
-                        />
-                    </MemexLogoContainer>
-                )} */}
             </Container>
         )
     }
@@ -2493,7 +2428,6 @@ const ListSidebarContent = styled(Rnd)<{
                     : props.theme.colors.greyScale1 + '98'};
             backdrop-filter: ${(props) =>
                 props.inPageMode ? 'unset' : 'blur(30px)'};
-            //box-shadow: rgb(16 30 115 / 3%) 4px 0px 16px;
             margin-top: 50px;
             margin-bottom: 9px;
             margin-left: 10px;

@@ -175,6 +175,7 @@ export interface DashboardModalsState {
 
 export type DashboardModalsEvents = UIEvent<{
     setShareListId: { listId?: string }
+    setListRemoteId: { listId: string; remoteId: string }
     setShowLoginModal: { isShown: boolean }
     setShowSubscriptionModal: { isShown: boolean }
     getHighlightColorSettings: null

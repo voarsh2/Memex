@@ -35,6 +35,7 @@ export const defaultSortingMenuItems: SortingMenuItemProps[] = [
 interface Props {
     onMenuItemClick: (props: SortingMenuItemProps) => void
     menuItems?: SortingMenuItemProps[]
+    initSelectedIndex?: number
     onClickOutSide?: React.MouseEventHandler
 }
 
@@ -51,6 +52,7 @@ export class SortingDropdownMenuBtn extends React.PureComponent<Props> {
                     theme={{ leftMenuOffset: '35px' }}
                     btnId="SelectionMenuBtn"
                     keepSelectedState
+                    initSelectedIndex={this.props.initSelectedIndex}
                     onClickOutside={this.props.onClickOutSide}
                 />
             </SortingContainer>

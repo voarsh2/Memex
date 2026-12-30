@@ -16,7 +16,10 @@ import type {
 } from './types'
 import type { Annotation } from 'src/annotations/types'
 import { PAGE_SEARCH_DUMMY_DAY } from '../constants'
-import { sortByPagePosition } from 'src/sidebar/annotations-sidebar/sorting'
+import {
+    sortByPagePosition,
+    AnnotationsSorter,
+} from 'src/sidebar/annotations-sidebar/sorting'
 import {
     initNormalizedState,
     mergeNormalizedStates,
@@ -26,6 +29,7 @@ import { formateCalendarTime } from '@worldbrain/memex-common/ts/utils/date-time
 import type {
     PageAnnotationsCacheInterface,
     RGBAColor,
+    UnifiedAnnotation,
 } from 'src/annotations/cache/types'
 import { getAnnotationPrivacyState } from 'src/content-sharing/utils'
 
@@ -211,6 +215,29 @@ export const formPageSearchResultId = (
     resultsPage: number,
 ): string => `${resultsPage}-${pageId}`
 
+/** A note from the cache, as a result lists it */
+export const cachedNoteToNoteData = (
+    note: UnifiedAnnotation,
+): NoteData & NoteResult => {
+    const data = annotationToNoteData(
+        {
+            url: note.localId,
+            pageUrl: note.normalizedPageUrl,
+            body: note.body,
+            comment: note.comment,
+            selector: note.selector,
+            color: note.color as string,
+            createdWhen: new Date(note.createdWhen),
+            lastEdited: new Date(note.lastEdited),
+            privacyLevel: note.privacyLevel,
+            pageVersionId: note.pageVersionId,
+        } as SearchResultAnnotation,
+        null,
+    )
+    const lists = note.unifiedListIds
+    return { ...data, lists, editNoteForm: { ...data.editNoteForm, lists } }
+}
+
 export const pageSearchResultToState = (
     result: StandardSearchResponse,
     params: UnifiedSearchPaginationParams,
@@ -286,4 +313,39 @@ export const mergeSearchResults = (
     }
 
     return merged
+}
+
+/** A page's notes in the order shown: last edited first, unless chosen */
+export const sortNotes = (
+    noteIds: string[],
+    noteData: RootState['noteData'],
+    sorter?: AnnotationsSorter,
+) =>
+    [...noteIds].sort((a, b) =>
+        sorter
+            ? sorter(noteData.byId[a], noteData.byId[b])
+            : noteData.byId[b].displayTime - noteData.byId[a].displayTime,
+    )
+
+/**
+ * The IDs a shift-click can range over, as shown: pages range across all
+ * results, notes within their own page
+ */
+export function getShownIdGroups(
+    { results, noteData }: RootState,
+    type: 'pages' | 'notes',
+): string[][] {
+    const pageResults = Object.values(results).map((day) => day.pages)
+    return type === 'pages'
+        ? [
+              pageResults.flatMap((pages) =>
+                  // allIds are IDs of results, not of pages
+                  pages.allIds.map((id) => pages.byId[id].pageId),
+              ),
+          ]
+        : pageResults.flatMap((pages) =>
+              Object.values(pages.byId).map((page) =>
+                  sortNotes(page.noteIds.user, noteData, page.notesSorter),
+              ),
+          )
 }

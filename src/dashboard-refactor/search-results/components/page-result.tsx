@@ -5,6 +5,7 @@ import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils
 import React, { PureComponent, createRef } from 'react'
 import ResultSavedCopyButton from 'src/page-versions/ResultSavedCopyButton'
 import WatchButton from 'src/watching/WatchButton'
+import { webArchiveUrl } from 'src/page-versions/web-archive'
 import styled, { css } from 'styled-components'
 import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
 import ItemBoxBottom, {
@@ -149,7 +150,6 @@ export default class PageResultView extends PureComponent<Props> {
             }
         } else if (!this.props.isInFocus && prevProps.isInFocus) {
             this.removeKeyListener()
-            // this.props.onUnhover(null)
         }
     }
 
@@ -407,39 +407,43 @@ export default class PageResultView extends PureComponent<Props> {
         }
     }
 
-    private renderVideoResizeButton() {
-        if (!this.props.fullUrl.includes('youtube.com')) {
-            return
-        }
-
+    /** One of the icons shown over a result on hover */
+    private renderActionButton(
+        tooltipText: React.ReactNode,
+        filePath: string,
+        onClick: (event: React.MouseEvent) => void,
+        size = '20px',
+    ) {
         return (
             <TooltipBox
-                tooltipText={
-                    this.state.showVideoFullSize
-                        ? 'Minimize Video'
-                        : 'Maximize Video'
-                }
+                tooltipText={tooltipText}
                 placement="bottom"
                 getPortalRoot={this.props.getRootElement}
             >
                 <Icon
-                    heightAndWidth="22px"
-                    filePath={
-                        this.state.showVideoFullSize
-                            ? icons.compress
-                            : icons.expand
-                    }
+                    heightAndWidth={size}
+                    filePath={filePath}
                     onClick={(event) => {
-                        {
-                            this.setState({
-                                showVideoFullSize:
-                                    !this.state.showVideoFullSize,
-                            })
-                            event.preventDefault()
-                        }
+                        // Not also a click on the result itself
+                        event.preventDefault()
+                        event.stopPropagation()
+                        onClick(event)
                     }}
                 />
             </TooltipBox>
+        )
+    }
+
+    private renderVideoResizeButton() {
+        if (!this.props.fullUrl.includes('youtube.com')) {
+            return
+        }
+        const isFullSize = this.state.showVideoFullSize
+        return this.renderActionButton(
+            isFullSize ? 'Minimize Video' : 'Maximize Video',
+            isFullSize ? icons.compress : icons.expand,
+            () => this.setState({ showVideoFullSize: !isFullSize }),
+            '22px',
         )
     }
 
@@ -452,60 +456,36 @@ export default class PageResultView extends PureComponent<Props> {
         }
 
         if (this.state.confirmRemoveFromList) {
-            return (
-                <TooltipBox
-                    tooltipText={'Confirm'}
-                    placement="bottom"
-                    getPortalRoot={this.props.getRootElement}
-                >
-                    <Icon
-                        heightAndWidth="22px"
-                        filePath={icons.check}
-                        onClick={(event) => {
-                            {
-                                this.props.onRemoveFromListBtnClick(event)
-                                this.setState({ confirmRemoveFromList: true })
-                                event.preventDefault()
-                            }
-                        }}
-                    />
-                </TooltipBox>
+            return this.renderActionButton(
+                'Confirm',
+                icons.check,
+                (event) => this.props.onRemoveFromListBtnClick(event),
+                '22px',
             )
         }
 
-        return (
-            <TooltipBox
-                tooltipText={
-                    <span>
-                        Remove from{' '}
-                        {this.props.filteredbyListID === SPECIAL_LIST_IDS.INBOX
-                            ? 'Inbox'
-                            : 'Space'}
-                        <br />
-                        <strong>+ shift + Click</strong> or{' '}
-                        <strong>+ shift + Backspace</strong> to remove without
-                        confirmation
-                    </span>
+        return this.renderActionButton(
+            <span>
+                Remove from{' '}
+                {this.props.filteredbyListID === SPECIAL_LIST_IDS.INBOX
+                    ? 'Inbox'
+                    : 'Space'}
+                <br />
+                <strong>+ shift + Click</strong> or{' '}
+                <strong>+ shift + Backspace</strong> to remove without
+                confirmation
+            </span>,
+            icons.removeX,
+            (event) => {
+                if (event.shiftKey) {
+                    this.props.onRemoveFromListBtnClick(event)
                 }
-                placement="bottom"
-                getPortalRoot={this.props.getRootElement}
-            >
-                <Icon
-                    heightAndWidth="22px"
-                    filePath={icons.removeX}
-                    onClick={(event) => {
-                        if (event.shiftKey) {
-                            this.props.onRemoveFromListBtnClick(event)
-                            this.setState({ confirmRemoveFromList: true })
-                        } else {
-                            this.setState({ confirmRemoveFromList: true })
-                            event.preventDefault()
-                        }
-                    }}
-                />
-            </TooltipBox>
+                this.setState({ confirmRemoveFromList: true })
+            },
+            '22px',
         )
     }
+
     private renderBulkSelectBtn(): JSX.Element {
         if (this.props.hoverState == null && !this.props.isBulkSelected) {
             return undefined
@@ -513,14 +493,7 @@ export default class PageResultView extends PureComponent<Props> {
 
         return (
             <TooltipBox
-                tooltipText={
-                    <span>
-                        Multi Select Items
-                        {/* }
-                        <br />
-                        <strong>Shift+Enter</strong>when item in focus */}
-                    </span>
-                }
+                tooltipText={<span>Multi Select Items</span>}
                 placement="bottom"
                 getPortalRoot={this.props.getRootElement}
             >
@@ -556,6 +529,23 @@ export default class PageResultView extends PureComponent<Props> {
         )
     }
 
+    private renderNotesLabel() {
+        const count = this.props.totalAnnotationCount
+        // Too narrow for words with both sidebars open
+        const isNarrow =
+            this.props.isNotesSidebarShown && this.props.isListsSidebarShown
+        return (
+            <NotesCounterTitle>
+                <Icon
+                    heightAndWidth="16px"
+                    icon={count > 0 ? 'commentFull' : 'commentAdd'}
+                    hoverOff
+                />
+                {!isNarrow && (count > 0 ? 'Notes' : 'Add Notes')}
+            </NotesCounterTitle>
+        )
+    }
+
     private renderSpacesButton(): ItemBoxBottomAction[] {
         return [
             {
@@ -588,29 +578,6 @@ export default class PageResultView extends PureComponent<Props> {
     }
 
     private calcFooterActions(): ItemBoxBottomAction[] {
-        // if (this.props.hoverState === null) {
-        //     return [
-        //         {
-        //             key: 'expand-notes-btn',
-        //             image: this.hasNotes ? 'commentFull' : 'commentAdd',
-        //             ButtonText:
-        //                 this.props.noteIds[this.props.notesType].length > 0 &&
-        //                 this.props.noteIds[
-        //                     this.props.notesType
-        //                 ].length.toString(),
-        //             imageColor: 'prime1',
-        //             onClick: this.props.onNotesBtnClick,
-        //             tooltipText: (
-        //                 <span>
-        //                     <strong>Add/View Notes</strong>
-        //                     <br />
-        //                     shift+click to open inline
-        //                 </span>
-        //             ),
-        //         },
-        //     ]
-        // }
-
         return [
             {
                 key: 'add-spaces-to-note-btn',
@@ -727,49 +694,7 @@ export default class PageResultView extends PureComponent<Props> {
             },
             {
                 key: 'expand-notes-btn',
-                // TODO: Simplify this conditional logic
-                ButtonText: !(
-                    this.props.isNotesSidebarShown &&
-                    this.props.isListsSidebarShown
-                ) ? (
-                    this.props.totalAnnotationCount > 0 ? (
-                        <NotesCounterTitle>
-                            <Icon
-                                heightAndWidth="16px"
-                                icon={
-                                    this.hasNotes ? 'commentFull' : 'commentAdd'
-                                }
-                                hoverOff
-                            />
-                            Notes
-                        </NotesCounterTitle>
-                    ) : (
-                        <NotesCounterTitle>
-                            <Icon
-                                heightAndWidth="16px"
-                                icon={'commentAdd'}
-                                hoverOff
-                            />
-                            Add Notes
-                        </NotesCounterTitle>
-                    )
-                ) : this.props.totalAnnotationCount > 0 ? (
-                    <NotesCounterTitle>
-                        <Icon
-                            heightAndWidth="16px"
-                            icon={this.hasNotes ? 'commentFull' : 'commentAdd'}
-                            hoverOff
-                        />
-                    </NotesCounterTitle>
-                ) : (
-                    <NotesCounterTitle>
-                        <Icon
-                            heightAndWidth="16px"
-                            icon={'commentAdd'}
-                            hoverOff
-                        />
-                    </NotesCounterTitle>
-                ),
+                ButtonText: this.renderNotesLabel(),
                 imageColor:
                     this.props.totalAnnotationCount > 0 ? 'prime1' : null,
 
@@ -800,14 +725,6 @@ export default class PageResultView extends PureComponent<Props> {
                     </TooltipContent>
                 ),
                 showKeyShortcut: this.props.isInFocus && 'D',
-                // rightSideItem: this.props.noteIds[this.props.notesType]
-                //     ?.length > 0 && (
-                //     <NoteCounter>
-                //         {this.props.noteIds[
-                //             this.props.notesType
-                //         ]?.length.toString()}
-                //     </NoteCounter>
-                // ),
             },
         ]
     }
@@ -913,35 +830,14 @@ export default class PageResultView extends PureComponent<Props> {
     }
 
     private renderDeleteButton() {
-        return (
-            <TooltipBox
-                tooltipText={
-                    <span>
-                        Delete from Memex
-                        <br />
-                        <strong>+ shift</strong>to delete without confirmation
-                    </span>
-                }
-                placement="bottom"
-                getPortalRoot={this.props.getRootElement}
-            >
-                <Icon
-                    heightAndWidth="20px"
-                    filePath={icons.trash}
-                    onClick={(event) => {
-                        let instaDelete = false
-
-                        if (event.shiftKey) {
-                            event.preventDefault()
-                            event.stopPropagation()
-                            instaDelete = true
-                        }
-                        this.props.onTrashBtnClick(instaDelete)
-                        event.preventDefault()
-                        event.stopPropagation()
-                    }}
-                />
-            </TooltipBox>
+        return this.renderActionButton(
+            <span>
+                Delete from Memex
+                <br />
+                <strong>+ shift</strong>to delete without confirmation
+            </span>,
+            icons.trash,
+            (event) => this.props.onTrashBtnClick(event.shiftKey),
         )
     }
 
@@ -977,24 +873,25 @@ export default class PageResultView extends PureComponent<Props> {
         )
     }
 
+    private renderWebArchiveButton() {
+        // An uploaded PDF's address is a private link to the file
+        const url =
+            this.props.type !== 'pdf' &&
+            webArchiveUrl(this.fullUrl, this.props.displayTime)
+        if (!url) {
+            return null
+        }
+        return this.renderActionButton('View in Web Archive', icons.globe, () =>
+            window.open(url, '_blank', 'noopener,noreferrer'),
+        )
+    }
+
     private renderEditButton() {
-        return (
-            <TooltipBox
-                tooltipText={<span>Edit Title</span>}
-                placement="bottom"
-                getPortalRoot={this.props.getRootElement}
-            >
-                <Icon
-                    heightAndWidth="20px"
-                    filePath={icons.edit}
-                    onClick={() => {
-                        this.props.onEditTitleChange(
-                            this.props.normalizedUrl,
-                            this.props.fullTitle ?? this.props.normalizedUrl,
-                        )
-                    }}
-                />
-            </TooltipBox>
+        return this.renderActionButton('Edit Title', icons.edit, () =>
+            this.props.onEditTitleChange(
+                this.props.normalizedUrl,
+                this.props.fullTitle ?? this.props.normalizedUrl,
+            ),
         )
     }
 
@@ -1054,7 +951,6 @@ export default class PageResultView extends PureComponent<Props> {
         return (
             <ItemBox
                 onMouseEnter={this.onMainContentHover}
-                // onMouseOver={this.props.onMainContentHover}
                 onMouseLeave={this.onUnhover}
                 active={this.props.activePage}
                 firstDivProps={{
@@ -1075,12 +971,6 @@ export default class PageResultView extends PureComponent<Props> {
                         </LoadingBox>
                     )}
                     <PageContentBox
-                        // onMouseOver={this.props.onMainContentHover}
-                        // onMouseLeave={
-                        //     this.props.listPickerShowStatus !== 'hide'
-                        //         ? this.listPickerBtnClickHandler
-                        //         : undefined
-                        // }
                         tabIndex={-1}
                         hasSpaces={this.displayLists.length > 0}
                     >
@@ -1093,6 +983,7 @@ export default class PageResultView extends PureComponent<Props> {
                                     <ExtraButtonsActionBar>
                                         {this.renderWatchButton()}
                                         {this.renderSavedCopyButton()}
+                                        {this.renderWebArchiveButton()}
                                         {this.renderEditButton()}
                                         {this.renderVideoResizeButton()}
                                         {this.renderDeleteButton()}
@@ -1183,10 +1074,6 @@ export default class PageResultView extends PureComponent<Props> {
                         }
                     >
                         <ItemBoxBottom
-                            // firstDivProps={{
-                            //     onMouseEnter: this.props.onFooterHover,
-                            //     onMouseOver: this.props.onFooterHover,
-                            // }}
                             creationInfo={{
                                 createdWhen: this.props.displayTime,
                             }}
@@ -1220,36 +1107,6 @@ export default class PageResultView extends PureComponent<Props> {
         )
     }
 }
-
-// const slideInFromBottom = keyframes`
-//   0% {
-//     transform: translateY(100%);
-//     opacity: 0;
-//   }
-//   60% {
-//     transform: translateY(0%);
-//     opacity: 0.9;
-//   }
-//   100% {
-//     transform: translateY(0);
-//     opacity: 1;
-//   }
-// `
-
-// const slideOutToBottom = keyframes`
-//   0% {
-//     transform: translateY(0);
-//     opacity: 1;
-//   }
-//   40% {
-//     transform: translateY(0%);
-//     opacity: 0.9;
-//   }
-//   100% {
-//     transform: translateY(100%);
-//     opacity: 0;
-//   }
-// `
 
 const slideInFromBottom = keyframes`
   from {
