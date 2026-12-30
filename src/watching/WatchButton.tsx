@@ -5,8 +5,9 @@ import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popo
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import TextField from '@worldbrain/memex-common/ts/common-ui/components/text-field'
+import IconButton from 'src/common-ui/components/IconButton'
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
-import { mayOpen } from 'src/page-versions/grabber'
+import { mayOpen } from 'src/page-versions/address'
 import type { Watch, WatchTarget } from './types'
 
 interface Props {
@@ -100,7 +101,6 @@ export default function WatchButton(props: Props) {
                     getPortalRoot={props.getRootElement}
                 >
                     <IconButton
-                        type="button"
                         aria-label={watch ? 'Edit page watch' : 'Watch page'}
                         aria-haspopup="dialog"
                         aria-expanded={open}
@@ -182,21 +182,6 @@ export default function WatchButton(props: Props) {
 
 const Anchor = styled.div`
     display: flex;
-`
-
-const IconButton = styled.button`
-    display: flex;
-    align-items: center;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-
-    &:focus-visible {
-        outline: 2px solid ${(props) => props.theme.colors.prime1};
-        outline-offset: 2px;
-    }
 `
 
 const Menu = styled.div`

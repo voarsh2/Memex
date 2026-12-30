@@ -4,7 +4,7 @@ import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'
 import { TooltipBox } from '@worldbrain/memex-common/ts/common-ui/components/tooltip-box'
 import { getUnderlyingResourceUrl } from 'src/util/uri-utils'
 import type { PageVersionsRemoteInterface } from './types'
-import PageVersionIconButton from './PageVersionIconButton'
+import IconButton from 'src/common-ui/components/IconButton'
 import {
     invalidatePageVersionAvailability,
     usePageVersionAvailability,
@@ -70,8 +70,7 @@ export default function PageCopyButtons(props: {
                 placement="left"
                 getPortalRoot={props.getRootElement}
             >
-                <PageVersionIconButton
-                    type="button"
+                <IconButton
                     aria-label={SAVE}
                     disabled={isSaving}
                     onClick={save}
@@ -82,7 +81,7 @@ export default function PageCopyButtons(props: {
                         padding="5px"
                         hoverOff={isSaving}
                     />
-                </PageVersionIconButton>
+                </IconButton>
             </TooltipBox>
             {hasCopies && (
                 <TooltipBox
@@ -90,8 +89,7 @@ export default function PageCopyButtons(props: {
                     placement="left"
                     getPortalRoot={props.getRootElement}
                 >
-                    <PageVersionIconButton
-                        type="button"
+                    <IconButton
                         aria-label="Saved copies of this page"
                         onClick={() =>
                             props.pageVersions.openPageVersion({
@@ -106,7 +104,7 @@ export default function PageCopyButtons(props: {
                             heightAndWidth="22px"
                             padding="5px"
                         />
-                    </PageVersionIconButton>
+                    </IconButton>
                 </TooltipBox>
             )}
         </>

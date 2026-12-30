@@ -1,24 +1,13 @@
 import React from 'react'
 import styled from 'styled-components'
 
-interface Props extends Omit<
-    React.ButtonHTMLAttributes<HTMLButtonElement>,
-    'aria-label'
-> {
+interface Props extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     'aria-label': string
 }
 
-/** The icon action used by page-copy controls, with a real button underneath. */
-export default function PageVersionIconButton({
-    children,
-    title,
-    ...props
-}: React.PropsWithChildren<Props>) {
-    return (
-        <Button title={title ?? props['aria-label']} {...props}>
-            {children}
-        </Button>
-    )
+/** An icon action with a real button underneath. Wrap in a TooltipBox */
+export default function IconButton(props: React.PropsWithChildren<Props>) {
+    return <Button type="button" {...props} />
 }
 
 const Button = styled.button`
