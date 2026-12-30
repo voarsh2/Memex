@@ -25,7 +25,10 @@ import {
 } from './storage/server'
 import createNotification from 'src/util/notifications'
 import initStorex from './search/memex-storex'
-import { createPersistentStorageManager } from './storage/persistent-storage'
+import {
+    createPersistentStorageManager,
+    fillCopyTerms,
+} from './storage/persistent-storage'
 import { createServices } from './services'
 import {
     createBackgroundModules,
@@ -34,7 +37,7 @@ import {
 } from './background-script/setup'
 import analytics from './analytics'
 import { createServerSync } from './sync/server/setup'
-import { setupPageVersions } from './page-versions/setup'
+import { GRAB_ALARM, setupPageVersions } from './page-versions/setup'
 import { allowYoutubeCaptionRequests } from './util/allow-youtube-captions'
 import type { PageVersionsBackground } from './page-versions/background'
 import { listenForRedirects } from './page-indexing/background/redirect-listener'
@@ -66,6 +69,40 @@ declare const chrome: any
 const installEvent = new Promise<chrome.runtime.InstalledDetails>((resolve) =>
     chrome.runtime.onInstalled.addListener(resolve),
 )
+
+// An alarm which wakes the worker is lost the same way, so is held here too.
+let grabRound: (() => Promise<void>) | undefined
+let grabAlarmPending = false
+let grabRoundRunning = false
+
+async function runGrabRound() {
+    if (!grabRound) {
+        grabAlarmPending = true
+        return
+    }
+    if (grabRoundRunning) {
+        grabAlarmPending = true
+        return
+    }
+    grabAlarmPending = false
+    grabRoundRunning = true
+    try {
+        await grabRound()
+    } catch (err) {
+        console.warn('Could not read saved pages', err)
+    } finally {
+        grabRoundRunning = false
+        if (grabAlarmPending) {
+            void runGrabRound()
+        }
+    }
+}
+
+chrome.alarms.onAlarm.addListener(({ name }) => {
+    if (name === GRAB_ALARM) {
+        void runGrabRound()
+    }
+})
 
 async function main() {
     const rpcManager = setupRpcConnection({
@@ -107,6 +144,7 @@ async function main() {
         getPersistentStorageManager: () => persistentStorageManager,
         getPersonalCloud: () => backgroundModules.personalCloud,
         onPushed: () => void pageVersions?.uploadPending(),
+        onCopiesChange: () => void pageVersions?.pullCopies(),
         keepServerCopies: async (remove) => {
             if (!pageVersions) {
                 throw new Error('Memex is still starting: try again')
@@ -238,6 +276,7 @@ async function main() {
         contentSharingBackend: localBackend.contentSharingBackend,
         personalCloudBackend: localBackend.personalCloudBackend,
         pdfUploads: serverSync.pdfUploads,
+        searchServerPages: serverSync.searchPages,
         // The server's device IDs are UUIDs
         createDeviceId: async () => crypto.randomUUID(),
         personalCloudMediaBackend: localBackend.personalCloudMediaBackend,
@@ -248,6 +287,7 @@ async function main() {
         backendEnv,
     })
     authServices.auth.events.on('changed', ({ user }) => {
+        backgroundModules.search.clearServerMatches()
         if (!user) {
             serverSync.backend.stopListening()
         }
@@ -268,12 +308,26 @@ async function main() {
 
     await storageManager.finishInitialization()
     await persistentStorageManager.finishInitialization()
+    try {
+        await fillCopyTerms(persistentStorageManager, chrome.storage.local)
+    } catch (err) {
+        console.error('Could not index the words of page copies', err)
+        throw new Error('Could not index the words of page copies')
+    }
 
-    pageVersions = setupPageVersions({
+    const copies = setupPageVersions({
         auth: serverSync.auth,
         isHeld: async () => !!(await serverSync.backend.otherAccount()),
         pages: backgroundModules.pages,
+        askModel: backgroundModules.summarizeBG.ask,
+        // The dot of the Notifications item, cleared by opening it
+        notify: () => backgroundModules.activityIndicator.markUnseen(),
     })
+    pageVersions = copies.pageVersions
+    grabRound = copies.grabRound
+    if (grabAlarmPending) {
+        void runGrabRound()
+    }
     // A saved page which has moved is still that page at its new address
     listenForRedirects(chrome.webNavigation, (from, to) =>
         backgroundModules.pages.recordRedirect(from, to),
@@ -284,6 +338,7 @@ async function main() {
     await serverSync.auth.announce()
     // Versions taken while offline or signed out
     void pageVersions.uploadPending()
+    void pageVersions.pullCopies()
     // For copies that missed the install event (see installEvent above)
     await backgroundModules.bgScript.ensureInstallTimestamp()
     await backgroundModules.bgScript.ensureInstallDefaults()

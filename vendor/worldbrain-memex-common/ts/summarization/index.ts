@@ -19,6 +19,11 @@ const NOT_FOR_CHAT =
 export class SummarizationService {
     private current: AbortController | null = null
 
+    /** Ends a reply which is being waited for */
+    stop() {
+        this.current?.abort()
+    }
+
     /** The reply, as it arrives. Asking again stops the one before */
     async *queryAI(
         endpoint: ChatEndpoint,

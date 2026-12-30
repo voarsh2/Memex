@@ -1,5 +1,6 @@
 import {
     ChatEndpoint,
+    ChatMessage,
     OPEN_AI_BASE_URL,
     SummarizationService,
 } from '@worldbrain/memex-common/ts/summarization/index'
@@ -68,6 +69,9 @@ export interface summarizePageBackgroundOptions {
     ) => Promise<string | null>
 }
 
+/** How long a model is given in the background, where local ones are slow */
+const ASK_MS = 2 * 60 * 1000
+
 export default class SummarizeBackground {
     remoteFunctions: SummarizationInterface<'provider'>
 
@@ -120,6 +124,46 @@ export default class SummarizeBackground {
         }
         // The one address takes questions, and lists the models
         return { endpoint: server, modelsUrl: server.url }
+    }
+
+    /** A provider needs a name, where the server has a default */
+    private async modelFor(
+        { endpoint, modelsUrl }: { endpoint: ChatEndpoint; modelsUrl: string },
+        chosen: string,
+    ) {
+        if (chosen || modelsUrl === endpoint.url) {
+            return chosen
+        }
+        const { defaultModel } = await this.summarizationService.listModels(
+            modelsUrl,
+            endpoint.headers,
+        )
+        return defaultModel
+    }
+
+    /** One question to the model the user chose, for work in the background */
+    ask = async (messages: ChatMessage[]): Promise<string> => {
+        const route = await this.chooseRoute()
+        const chosen =
+            await this.options.syncSettings.openAI.get('selectedModel')
+        const model = await this.modelFor(route, chosen)
+        let reply = ''
+        // Its own, as asking stops whatever it was asked before
+        const service = new SummarizationService()
+        // A reply which never ends would hold up whoever waits for it
+        const timer = setTimeout(() => service.stop(), ASK_MS)
+        try {
+            for await (const { t } of service.queryAI(
+                route.endpoint,
+                model,
+                messages,
+            )) {
+                reply += t
+            }
+        } finally {
+            clearTimeout(timer)
+        }
+        return reply
     }
 
     listModels: SummarizationInterface<'provider'>['listModels'] = async () => {
@@ -177,17 +221,12 @@ export default class SummarizeBackground {
             }
 
             try {
-                const { endpoint, modelsUrl } = await this.chooseRoute()
-                let model = AImodel || promptData.model
-                if (!model && modelsUrl !== endpoint.url) {
-                    // A provider needs a name, where the server has a default
-                    model = (
-                        await this.summarizationService.listModels(
-                            modelsUrl,
-                            endpoint.headers,
-                        )
-                    ).defaultModel
-                }
+                const route = await this.chooseRoute()
+                const { endpoint } = route
+                const model = await this.modelFor(
+                    route,
+                    AImodel || promptData.model,
+                )
                 const messages = await buildChatMessages(
                     promptData,
                     (url) => this.options.getPageText(url, tab),
