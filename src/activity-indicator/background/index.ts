@@ -55,10 +55,28 @@ export default class ActivityIndicatorBackground {
 
     checkActivityStatus: ActivityIndicatorInterface['checkActivityStatus'] =
         async () => {
+            // The service clears the flag for anyone signed out, though this
+            // device may have set it
+            if (
+                await this.options.syncSettings.activityIndicator.get(
+                    'feedHasActivity',
+                )
+            ) {
+                return 'has-unseen'
+            }
             return this.service.checkActivityStatus()
         }
 
+    /** For what this device finds itself, beside the server's activity */
+    markUnseen = () =>
+        this.options.syncSettings.activityIndicator.set('feedHasActivity', true)
+
     markActivitiesAsSeen = async () => {
+        // The service only clears it for someone signed in
+        await this.options.syncSettings.activityIndicator.set(
+            'feedHasActivity',
+            false,
+        )
         await this.service.markActivitiesAsSeen()
         return
 
