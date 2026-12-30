@@ -3113,6 +3113,9 @@ export class SidebarContainerLogic extends UILogic<
     /**
      * What is to take these may still be loading, so they are sent until
      * something says it has them
+     *
+     * TODO: have each editor say when it is ready, and send once then.
+     * Resending is behind timing flakiness: after 100 tries it gives up
      */
     private async emitUntilTaken(
         event: Parameters<
