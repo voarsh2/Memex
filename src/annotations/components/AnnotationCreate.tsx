@@ -1,4 +1,5 @@
 import * as React from 'react'
+import type { ContextLocation } from '@worldbrain/memex-common/ts/common-ui/utils/interceptVideoLinks'
 import { createRef } from 'react'
 
 import styled, { css } from 'styled-components'
@@ -59,7 +60,7 @@ export interface AnnotationCreateGeneralProps {
     comment: string
     lists: number[]
     hoverState: NoteResultHoverState
-    contextLocation?: string
+    contextLocation?: ContextLocation
     defaultMinimized: boolean
     isRibbonCommentBox?: boolean
     getYoutubePlayer?(): YoutubePlayer
@@ -491,6 +492,7 @@ export class AnnotationCreate
                         }}
                     >
                         <MemexEditor
+                            contextLocation={this.props.contextLocation}
                             onKeyDown={this.handleInputKeyDown}
                             onContentUpdate={(content) => {
                                 this.props.onCommentChange(content)

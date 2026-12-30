@@ -1,6 +1,7 @@
 import { runInBackground } from 'src/util/webextensionRPC'
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import * as React from 'react'
+import type { ContextLocation } from '@worldbrain/memex-common/ts/common-ui/utils/interceptVideoLinks'
 import styled, { ThemeProvider, css, keyframes } from 'styled-components'
 import ItemBox from '@worldbrain/memex-common/ts/common-ui/components/item-box'
 import ItemBoxBottom, {
@@ -98,7 +99,7 @@ export interface AnnotationProps {
     repliesLoadingState?: UITaskState
     onReplyBtnClick?: React.MouseEventHandler
     isClickable?: boolean
-    contextLocation?: string
+    contextLocation?: ContextLocation
     lastEdited?: Date | number
     annotationFooterDependencies?: AnnotationFooterEventProps
     annotationEditDependencies?: AnnotationEditGeneralProps &
@@ -850,6 +851,7 @@ export default class AnnotationEditable extends React.Component<Props, State> {
                     isShared={this.props.isShared}
                     isBulkShareProtected={this.props.isBulkShareProtected}
                     getYoutubePlayer={this.props.getYoutubePlayer}
+                    contextLocation={this.props.contextLocation}
                     imageSupport={this.props.imageSupport}
                     isEditMode={this.props.isEditing}
                     setEditing={annotationFooterDependencies?.onEditIconClick}

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import type { ContextLocation } from '@worldbrain/memex-common/ts/common-ui/utils/interceptVideoLinks'
 import styled from 'styled-components'
 
 import { getKeyName } from '@worldbrain/memex-common/ts/utils/os-specific-key-names'
@@ -46,7 +47,7 @@ export interface AnnotationEditGeneralProps {
     isShared?: boolean
     isBulkShareProtected?: boolean
     getYoutubePlayer?(): YoutubePlayer
-    contextLocation?: string
+    contextLocation?: ContextLocation
     selector?: string
     getRootElement: () => HTMLElement
     slimEditorActions?: boolean
@@ -193,6 +194,7 @@ class AnnotationEdit extends React.Component<Props> {
             return (
                 <EditorContainer>
                     <MemexEditor
+                        contextLocation={this.props.contextLocation}
                         getYoutubePlayer={this.props.getYoutubePlayer}
                         onContentUpdate={(content) =>
                             this.props.onCommentChange(content)
