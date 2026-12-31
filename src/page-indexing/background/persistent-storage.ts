@@ -1,7 +1,6 @@
 import {
     StorageModule,
     StorageModuleConfig,
-    StorageModuleConstructorArgs,
 } from '@worldbrain/storex-pattern-modules/ts'
 import {
     PERSISTENT_STORAGE_COLLECTIONS,
@@ -37,6 +36,15 @@ const pageVersionsSchema = (
     ],
 })
 
+/** Without content once removed to save space */
+export interface PdfFile {
+    uploadId: string
+    content?: Blob | null
+    capturedAt?: Date | null
+    /** The server would not take it */
+    refused?: boolean
+}
+
 export default class PersistentPageStorage extends StorageModule {
     getConfig = (): StorageModuleConfig => ({
         collections: {
@@ -48,6 +56,16 @@ export default class PersistentPageStorage extends StorageModule {
                     content: { type: 'json' },
                 },
                 indices: [{ field: 'normalizedUrl' }],
+            },
+            [PERSISTENT_STORAGE_COLLECTIONS.pdfFiles]: {
+                version: PERSISTENT_STORAGE_VERSIONS[4].version,
+                fields: {
+                    uploadId: { type: 'string' },
+                    content: { type: 'blob', optional: true },
+                    capturedAt: { type: 'timestamp', optional: true },
+                    refused: { type: 'boolean', optional: true },
+                },
+                indices: [{ field: 'uploadId', pk: true }],
             },
             // A page as it looked when someone saved or annotated it
             [PERSISTENT_STORAGE_COLLECTIONS.pageVersions]: {
@@ -90,6 +108,49 @@ export default class PersistentPageStorage extends StorageModule {
                 operation: 'findObjects',
                 collection: PERSISTENT_STORAGE_COLLECTIONS.pageVersions,
                 args: { pending: 1 },
+            },
+            createPdfFile: {
+                operation: 'createObject',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+            },
+            findPdfFile: {
+                operation: 'findObject',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+                args: { uploadId: '$uploadId:string' },
+            },
+            findAllPdfFiles: {
+                operation: 'findObjects',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+                args: {},
+            },
+            updatePdfFileContent: {
+                operation: 'updateObjects',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+                args: [
+                    { uploadId: '$uploadId:string' },
+                    { content: '$content:blob' },
+                ],
+            },
+            updatePdfFileCapturedAt: {
+                operation: 'updateObjects',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+                args: [
+                    { uploadId: '$uploadId:string' },
+                    { capturedAt: '$capturedAt:timestamp' },
+                ],
+            },
+            updatePdfFileRefused: {
+                operation: 'updateObjects',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+                args: [
+                    { uploadId: '$uploadId:string' },
+                    { refused: '$refused:boolean' },
+                ],
+            },
+            removePdfFile: {
+                operation: 'deleteObjects',
+                collection: PERSISTENT_STORAGE_COLLECTIONS.pdfFiles,
+                args: { uploadId: '$uploadId:string' },
             },
             updatePageVersion: {
                 operation: 'updateObjects',
@@ -212,5 +273,56 @@ export default class PersistentPageStorage extends StorageModule {
         } else {
             await this.operation('createDocContent', params)
         }
+    }
+
+    async findPdfFile(uploadId: string): Promise<PdfFile | null> {
+        return this.operation('findPdfFile', { uploadId })
+    }
+
+    async getAllPdfFiles(): Promise<PdfFile[]> {
+        return this.operation('findAllPdfFiles', {})
+    }
+
+    async storePdfFile(
+        uploadId: string,
+        content: Blob | null,
+        capturedAt?: number,
+    ) {
+        const date = capturedAt == null ? undefined : new Date(capturedAt)
+        const existing = await this.findPdfFile(uploadId)
+        if (!existing) {
+            await this.operation('createPdfFile', {
+                uploadId,
+                content,
+                capturedAt: date,
+            })
+            return
+        }
+        await this.operation('updatePdfFileContent', { uploadId, content })
+        // The earliest is when it was captured: a device which fetched the
+        // file before its date arrived has only that of the download
+        if (date && !(existing.capturedAt && existing.capturedAt <= date)) {
+            await this.operation('updatePdfFileCapturedAt', {
+                uploadId,
+                capturedAt: date,
+            })
+        }
+    }
+
+    /** Frees the space, keeping the row, so that it is not fetched again */
+    async unloadPdfFile(uploadId: string) {
+        await this.operation('updatePdfFileContent', {
+            uploadId,
+            content: null,
+        })
+    }
+
+    async setPdfFileRefused(uploadId: string, refused: boolean) {
+        await this.operation('updatePdfFileRefused', { uploadId, refused })
+    }
+
+    /** For a deleted page */
+    async removePdfFile(uploadId: string) {
+        await this.operation('removePdfFile', { uploadId })
     }
 }

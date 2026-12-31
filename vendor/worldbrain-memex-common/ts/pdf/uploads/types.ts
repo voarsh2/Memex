@@ -11,6 +11,7 @@ export interface PdfUploadServiceInterface {
     uploadPdfContent(params: {
         token: string
         content: Blob | Uint8Array
+        capturedAt?: number
     }): Promise<{ error: null | string }>
     uploadPdf(
         params: PdfUploadParams,
