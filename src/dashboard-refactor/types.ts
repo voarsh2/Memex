@@ -30,7 +30,6 @@ import type { UIServices } from 'src/services/ui/types'
 import type { ContentConversationsInterface } from 'src/content-conversations/background/types'
 import type { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import type { AuthenticatedUser } from '@worldbrain/memex-common/ts/authentication/types'
-import type { PDFRemoteInterface } from 'src/pdf/background/types'
 import type { RemotePageActivityIndicatorInterface } from 'src/page-activity-indicator/background/types'
 import type { SummarizationInterface } from 'src/summarization-llm/background'
 import type { ContentScriptsInterface } from 'src/content-scripts/background/types'
@@ -118,7 +117,6 @@ export type DashboardDependencies = {
     pageIndexingBG: PageIndexingInterface<'caller'>
     pageActivityIndicatorBG: RemotePageActivityIndicatorInterface
     summarizeBG: SummarizationInterface<'caller'>
-    pdfViewerBG: PDFRemoteInterface
     copyToClipboard: (text: string) => Promise<boolean>
     localStorage: {
         get: typeof chrome.storage.local.get

@@ -728,7 +728,6 @@ export default class SearchResultsContainer extends React.Component<
                     filterbyList={this.props.filterByList}
                     searchType={this.props.searchType}
                     isInFocus={page.isInFocus}
-                    uploadedPdfLinkLoadState={page.uploadedPdfLinkLoadState}
                     searchTerms={this.state.searchTerms}
                     renderSpacePicker={() => (
                         <CollectionPicker

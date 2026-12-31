@@ -29,8 +29,6 @@ import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popo
 import { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
 
 import CheckboxNotInput from 'src/common-ui/components/CheckboxNotInput'
-import { TaskState } from 'ui-logic-core/ts/types'
-import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
 import { keyframes } from 'styled-components'
 import CreationInfo from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
@@ -53,7 +51,6 @@ export interface Props
     selectItem: (itemData: any, remove: boolean) => void
     shiftSelectItem: () => void
     isBulkSelected: boolean
-    uploadedPdfLinkLoadState: TaskState
     getRootElement: () => HTMLElement
     copyLoadingState: UITaskState
     inPageMode?: boolean
@@ -107,7 +104,7 @@ export default class PageResultView extends PureComponent<Props> {
 
     private get fullUrl(): string {
         return this.props.type === 'pdf'
-            ? this.props.fullPdfUrl!
+            ? (this.props.fullPdfUrl ?? this.props.fullUrl)
             : this.props.fullUrl
     }
 
@@ -964,12 +961,6 @@ export default class PageResultView extends PureComponent<Props> {
                 onRef={this.itemBoxRef} // Passing the ref as a prop
             >
                 <StyledPageResult>
-                    {this.props.uploadedPdfLinkLoadState === 'running' && (
-                        <LoadingBox>
-                            <LoadingIndicator size={30} />
-                            Loading PDF
-                        </LoadingBox>
-                    )}
                     <PageContentBox
                         tabIndex={-1}
                         hasSpaces={this.displayLists.length > 0}
@@ -1229,26 +1220,6 @@ const PageContentBox = styled.div<{ hasSpaces: boolean }>`
     text-decoration: none;
     border-radius: 10px;
     position: relative;
-`
-
-const LoadingBox = styled.div`
-    position: absolute;
-    top: 0px;
-    left: 0px;
-    height: 100%;
-    width: 100%;
-    border-radius: 10px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-direction: column;
-    grid-gap: 15px;
-    color: ${(props) => props.theme.colors.greyScale7};
-    font-size: 16px;
-    font-weight: 300;
-    background: ${(props) => props.theme.colors.greyScale1}98;
-    backdrop-filter: blur(5px);
-    z-index: 10000000;
 `
 
 const PageActionBox = styled.div<{

@@ -159,7 +159,6 @@ export type PageData = Pick<
     type: 'pdf' | 'page'
     isShared?: boolean
     fullPdfUrl?: string
-    uploadedPdfLinkLoadState?: TaskState
     editTitleState?: string
     text?: string
     isInFocus?: boolean
@@ -258,7 +257,6 @@ export interface RootState {
     pageDeleteState: TaskState
     paginationState: TaskState
     noteUpdateState: TaskState
-    uploadedPdfLinkLoadState: TaskState
     newNoteCreateState: TaskState
     clearInboxLoadState: TaskState
     searchPaginationState: TaskState

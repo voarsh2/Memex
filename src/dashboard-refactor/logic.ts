@@ -266,7 +266,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                 noteUpdateState: 'pristine',
                 newNoteCreateState: 'pristine',
                 searchPaginationState: 'pristine',
-                uploadedPdfLinkLoadState: 'pristine',
                 activeDay: undefined,
                 activePageID: undefined,
                 clearInboxLoadState: 'pristine',
@@ -4714,48 +4713,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                 await this.options.searchBG.resolvePdfPageFullUrls(pdfUrl)
 
             const memexCloudUrl = new URL(PDFurlwithID.originalLocation)
-            const uploadId = memexCloudUrl?.searchParams.get('upload_id')
-
-            // Uploaded PDFs need to have temporary access URLs fetched
-            if (uploadId != null) {
-                // Ignore multi-clicks while it's loading
-                // if (
-                //     previousState.searchResults.uploadedPdfLinkLoadState ===
-                //     'running'
-                // ) {
-                //     return
-                // }
-
-                await executeUITask(
-                    this,
-                    (taskState) => ({
-                        searchResults: {
-                            pageData: {
-                                byId: {
-                                    [id]: {
-                                        uploadedPdfLinkLoadState: {
-                                            $set: taskState,
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                    }),
-                    async () => {
-                        const tempPdfAccess =
-                            await this.options.pdfViewerBG.getTempPdfAccessUrl(
-                                uploadId,
-                            )
-                        if (tempPdfAccess.status === 'available') {
-                            await openPDFInViewer(tempPdfAccess.url, {
-                                tabsAPI: this.options.tabsAPI,
-                                runtimeAPI: this.options.runtimeAPI,
-                            })
-                        }
-                    },
-                )
-                return
-            }
 
             if (memexCloudUrl?.protocol === 'blob:') {
                 // Show dropzone for local-only PDFs
@@ -4763,12 +4720,6 @@ export class DashboardLogic extends UILogic<State, Events> {
                 input.type = 'file'
                 input.onchange = async (e) => {
                     const file = (e.target as HTMLInputElement).files![0]
-                    const reader = new FileReader()
-                    reader.onload = (event) => {
-                        const pdfDataUrl = event.target!.result as string
-                    }
-                    reader.readAsDataURL(file)
-
                     const pdfObjectUrl = URL.createObjectURL(file)
 
                     await openPDFInViewer(pdfObjectUrl, {

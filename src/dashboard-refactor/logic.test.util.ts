@@ -191,7 +191,6 @@ export async function setupTest(
         contentShareByTabsBG: insertBackgroundFunctionTab(
             device.backgroundModules.contentSharing.remoteFunctionsByTab,
         ) as any,
-        pdfViewerBG: device.backgroundModules.pdfBg.remoteFunctions,
         contentConversationsBG:
             device.backgroundModules.contentConversations.remoteFunctions,
         activityIndicatorBG:

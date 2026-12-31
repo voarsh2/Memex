@@ -137,7 +137,6 @@ export class DashboardContainer extends StatefulUIElement<
         | 'pageIndexingBG'
         | 'syncSettingsBG'
         | 'annotationsBG'
-        | 'pdfViewerBG'
         | 'searchBG'
         | 'listsBG'
         | 'authBG'
@@ -169,7 +168,6 @@ export class DashboardContainer extends StatefulUIElement<
         copyPasterBG: runInBackground(),
         syncSettingsBG: runInBackground(),
         annotationsBG: runInBackground(),
-        pdfViewerBG: runInBackground(),
         bgScriptBG: runInBackground(),
         searchBG: runInBackground(),
         listsBG: runInBackground(),
