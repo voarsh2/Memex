@@ -121,6 +121,8 @@ export class ReaderPageViewLogic extends UILogic<
 > {
     private emitAndApplyMutation = emitAndApplyMutation(this)
     private users: UserProfileCache
+    /** Where this page's uploaded file can be opened from, once loaded */
+    private uploadedPdfUrl?: string
     private isReaderInitialized = false
     private sidebarRef: HTMLElement | null = null
     private highlightRenderer!: HighlightRenderer
@@ -1064,7 +1066,20 @@ export class ReaderPageViewLogic extends UILogic<
                             'PDF.js viewer script did not load inside iframe',
                         )
                     }
-                    if (isLocalPDF) {
+                    const uploaded = isLocalPDF
+                        ? await library?.uploadedPdf(state.sourceUrl!)
+                        : null
+                    if (uploaded) {
+                        this.uploadedPdfUrl = URL.createObjectURL(uploaded)
+                        await utils.loadPDFInViewer(
+                            pdfJsViewer,
+                            this.uploadedPdfUrl,
+                        )
+                    } else if (isLocalPDF) {
+                        // TODO(sharing/uploaded-pdfs): a PDF in a space someone
+                        // shared should open in the viewer too. Its file is
+                        // readable by its owner alone: it needs a storage policy
+                        // or function, as get_shared_copy does for page copies
                         this.emitMutation({
                             showDropPDFNotice: { $set: true },
                         })
@@ -1757,7 +1772,12 @@ export class ReaderPageViewLogic extends UILogic<
                 openOriginalStatus: { $set: 'success' },
             })
         } else {
-            window.open(incoming.previousState.sourceUrl as string, '_blank')
+            // An uploaded PDF's address holds nothing: its file is the original
+            window.open(
+                this.uploadedPdfUrl ??
+                    (incoming.previousState.sourceUrl as string),
+                '_blank',
+            )
         }
     }
     showSharePageMenu: EventHandler<'showSharePageMenu'> = async (incoming) => {

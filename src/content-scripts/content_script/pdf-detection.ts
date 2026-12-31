@@ -12,10 +12,13 @@ export const setupPdfViewerListeners = (cbs: {
         for (const mutation of mutations) {
             if (
                 mutation.type === 'attributes' &&
-                mutation.attributeName === 'hidden'
+                mutation.attributeName === 'hidden' &&
+                !pdfViewerErrorEl.hidden
             ) {
-                await cbs.onLoadError()
+                // First, as opening another file hides the error again
                 domErrorObserver.disconnect()
+                await cbs.onLoadError()
+                return
             }
         }
     })

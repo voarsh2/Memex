@@ -70,7 +70,7 @@ import type {
 import type { UndoHistoryEntry } from '@worldbrain/memex-common/ts/in-page-ui/highlighting/types'
 import type { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import { isUrlPDFViewerUrl } from 'src/pdf/util'
-import { isMemexPageAPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
+import { STORED_PDF_CACHE, UPLOADED_PDF_ADDRESS } from 'src/pdf/constants'
 import type { SummarizationInterface } from 'src/summarization-llm/background'
 import { pageActionAllowed } from '@worldbrain/memex-common/ts/subscriptions/storage'
 import { sleepPromise } from 'src/util/promises'
@@ -143,6 +143,61 @@ import {
 // on demand by the browser, as needed. This main function manages the initialisation
 // and dependencies of content scripts.
 
+/** PDF.js's own, on the viewer page */
+declare const PDFViewerApplication: {
+    initializedPromise: Promise<void>
+    loadingBar: { percent: number; show(): void }
+    open(file: string): Promise<void>
+}
+
+/** Shows the file held for a PDF whose address holds none, or no longer does */
+async function openStoredPdf(address: string | null) {
+    // The viewer sets itself up after this script has started
+    if (typeof PDFViewerApplication === 'undefined') {
+        await new Promise((resolve) =>
+            document.addEventListener('webviewerloaded', resolve, {
+                once: true,
+            }),
+        )
+    }
+    await PDFViewerApplication.initializedPromise
+    // It may have to be fetched from the server first: of unknown length
+    PDFViewerApplication.loadingBar.show()
+    PDFViewerApplication.loadingBar.percent = NaN
+    const stored =
+        address &&
+        (await runInBackground<PDFRemoteInterface>()
+            .getStoredCopyUrl(address)
+            .catch(() => null))
+    const content =
+        stored &&
+        (await readStoredPdf(stored).catch((err) => {
+            console.warn('Could not load the stored PDF', err)
+            return null
+        }))
+    if (!content) {
+        await runInBackground<
+            RemoteBGScriptInterface<'caller'>
+        >().openOverviewTab({ openInSameTab: true, missingPdf: true })
+        return
+    }
+    // Opened in place: a data URL is too long for the address, and an object
+    // URL would not outlive a reload
+    await PDFViewerApplication.open(URL.createObjectURL(content))
+}
+
+/** What `getStoredCopyUrl` gave: a data URL, a Cache Storage key or a link */
+async function readStoredPdf(url: string): Promise<Blob> {
+    const cache = await caches.open(STORED_PDF_CACHE)
+    const response = (await cache.match(url)) ?? (await fetch(url))
+    if (!response.ok) {
+        throw new Error(`Could not load the stored PDF (${response.status})`)
+    }
+    const content = await response.blob()
+    await cache.delete(url)
+    return content
+}
+
 export async function main(
     params: {
         loadRemotely?: boolean
@@ -173,26 +228,14 @@ export async function main(
 
     const isPdfViewerRunning = params.getContentFingerprints != null
     if (isPdfViewerRunning) {
-        setupPdfViewerListeners({
-            onLoadError: async () => {
-                const file = new URLSearchParams(location.search).get('file')
-                const stored =
-                    file &&
-                    (await runInBackground<PDFRemoteInterface>()
-                        .getStoredCopyUrl(file)
-                        .catch(() => null))
-                if (stored) {
-                    location.search = `?${new URLSearchParams({
-                        file: stored,
-                    })}`
-                    return
-                }
-                await bgScriptBG.openOverviewTab({
-                    openInSameTab: true,
-                    missingPdf: true,
-                })
-            },
-        })
+        const file = new URLSearchParams(location.search).get('file')
+        if (file?.startsWith(UPLOADED_PDF_ADDRESS)) {
+            void openStoredPdf(file)
+        } else {
+            setupPdfViewerListeners({
+                onLoadError: () => openStoredPdf(file),
+            })
+        }
     } else {
         injectMemexExtDetectionEl()
     }
@@ -255,9 +298,18 @@ export async function main(
     const contentSharingByTabsBG =
         runInBackground<RemoteContentSharingByTabsInterface<'caller'>>()
     const searchBG = runInBackground<RemoteSearchInterface>()
-    const pdfViewerBG = runInBackground<PDFRemoteInterface>()
     const contentScriptsBG =
         runInBackground<ContentScriptsInterface<'caller'>>()
+    const openPDFinViewer = async (originalPageURL: string) => {
+        // arXiv's addresses lack the extension which the viewer goes by
+        const fullPageUrl =
+            originalPageURL.includes('https://arxiv.org/pdf/') &&
+            !originalPageURL.includes('.pdf')
+                ? `${originalPageURL}.pdf`
+                : originalPageURL
+        await contentScriptsBG.openPdfInViewer({ fullPageUrl })
+        return true
+    }
     const syncSettingsBG = runInBackground<RemoteSyncSettingsInterface>()
     const collectionsBG = runInBackground<RemoteCollectionsInterface>()
     const pageActivityIndicatorBG =
@@ -1084,33 +1136,7 @@ export async function main(
                     setState: tooltipUtils.setHighlightsState,
                 },
                 getFullPageUrl: pageInfo.getFullPageUrl,
-                openPDFinViewer: async (originalPageURL) => {
-                    let urlToOpen = originalPageURL
-
-                    if (
-                        urlToOpen.includes('memex.cloud') &&
-                        urlToOpen.includes('upload_id')
-                    ) {
-                        const url = new URL(urlToOpen)
-                        const uploadId = url.searchParams.get('upload_id')
-                        const access =
-                            await pdfViewerBG.getTempPdfAccessUrl(uploadId)
-                        if (access.status === 'available') {
-                            urlToOpen = access.url
-                        }
-                    }
-                    if (
-                        urlToOpen.includes('https://arxiv.org/pdf/') &&
-                        !urlToOpen.includes('.pdf')
-                    ) {
-                        urlToOpen = urlToOpen.concat('.pdf')
-                    }
-
-                    await contentScriptsBG.openPdfInViewer({
-                        fullPageUrl: urlToOpen,
-                    })
-                    return true
-                },
+                openPDFinViewer,
 
                 events: sidebarEvents,
                 browserAPIs: chrome,
@@ -1217,7 +1243,6 @@ export async function main(
                 searchDisplayProps: {
                     activityIndicatorBG,
                     searchBG,
-                    pdfViewerBG: runInBackground(),
                     summarizeBG,
                     analyticsBG,
                     authBG,
@@ -1245,31 +1270,8 @@ export async function main(
                     localStorage: chrome.storage.local,
                     services: createUIServices(),
                     bgScriptBG,
-                    openPDFinViewer: async (originalPageURL) => {
-                        let urlToOpen = originalPageURL
-
-                        if (
-                            urlToOpen.includes('memex.cloud') &&
-                            urlToOpen.includes('upload_id')
-                        ) {
-                            const url = new URL(urlToOpen)
-                            const uploadId = url.searchParams.get('upload_id')
-                            const access =
-                                await pdfViewerBG.getTempPdfAccessUrl(uploadId)
-                            if (access.status === 'available') {
-                                urlToOpen = access.url
-                            }
-                        }
-                        if (
-                            urlToOpen.includes('https://arxiv.org/pdf/') &&
-                            !urlToOpen.includes('.pdf')
-                        ) {
-                            urlToOpen = urlToOpen.concat('.pdf')
-                        }
-
-                        await contentScriptsBG.openPdfInViewer({
-                            fullPageUrl: urlToOpen,
-                        })
+                    openPDFinViewer: async (url) => {
+                        await openPDFinViewer(url)
                     },
                 },
                 upgradeModalProps: {
@@ -2055,12 +2057,6 @@ export function setupWebUIActions(args: {
         document.addEventListener(MEMEX_OPEN_LINK_EVENT_NAME, async (event) => {
             const detail = event.detail as MemexOpenLinkDetail
             confirmRequest(detail.requestId)
-
-            // Handle local PDFs first (memex.cloud URLs)
-            if (isMemexPageAPdf({ url: detail.originalPageUrl })) {
-                await args.bgScriptBG.openOverviewTab({ missingPdf: true })
-                return
-            }
 
             await args.contentScriptsBG.openPageWithSidebarInSelectedListMode({
                 fullPageUrl: detail.originalPageUrl,

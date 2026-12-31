@@ -3,6 +3,7 @@ import { makeRemotelyCallable, runInTab } from 'src/util/webextensionRPC'
 import type { InPageUIContentScriptRemoteInterface } from 'src/in-page-ui/content_script/types'
 import { announceTabClosed, announceTabReady, whenTabReady } from './tab-ready'
 import { openPDFInViewer } from 'src/pdf/util'
+import { UPLOADED_PDF_ADDRESS } from 'src/pdf/constants'
 import { doesUrlPointToPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
 import { sleepPromise } from 'src/util/promises'
 import type { ContentSharingClientStorage } from 'src/content-sharing/background/storage'
@@ -131,7 +132,11 @@ export class ContentScriptsBackground {
         something: (tabId: number) => Promise<void>,
     ) {
         let activeTab: chrome.tabs.Tab
-        if (doesUrlPointToPdf(fullPageUrl)) {
+        if (
+            doesUrlPointToPdf(fullPageUrl) ||
+            // With or without the upload ID after it
+            fullPageUrl.startsWith(UPLOADED_PDF_ADDRESS)
+        ) {
             await openPDFInViewer(fullPageUrl, {
                 tabsAPI: this.options.browserAPIs.tabs,
                 runtimeAPI: this.options.browserAPIs.runtime,

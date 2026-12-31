@@ -2169,6 +2169,12 @@ var webViewerOpenFileViaURL;
       return;
     }
 
+    // Memex: an uploaded PDF's address only names it, with nothing served
+    // there. The content script opens the stored file
+    if (file && file.lastIndexOf("https://memex.cloud/", 0) === 0) {
+      return;
+    }
+
     if (file) {
       PDFViewerApplication.open(file);
     }

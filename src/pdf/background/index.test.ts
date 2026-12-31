@@ -1,10 +1,9 @@
 import expect from 'expect'
+// setupJest replaces the global Blob with an empty class
+import { Blob as NodeBlob } from 'buffer'
+import { LocationSchemeType } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
+import { ServerError } from '@worldbrain/memex-common/ts/sync-server/client'
 import { PDFBackground } from '.'
-import {
-    signToken,
-    verifyToken,
-} from '@worldbrain/memex-common/ts/utils/secure-tokens'
-import { setupBackgroundIntegrationTest } from 'src/tests/background-integration-tests'
 
 jest.mock('src/util/webextensionRPC', () => ({
     runInTab: () => ({
@@ -13,146 +12,347 @@ jest.mock('src/util/webextensionRPC', () => ({
     }),
 }))
 
-describe('PDF uploads', () => {
-    it('should work', async () => {
-        // const setup = await setupBackgroundIntegrationTest()
-        const token = await signToken({
-            data: { bla: 'test' },
-            secret: new TextEncoder().encode('blabla'),
-            expiration: '2s',
-        })
-        await verifyToken({ token, secret: new TextEncoder().encode('blab') })
-    })
+// Jest runs in Node, which has no FileReader
+jest.mock('@worldbrain/memex-common/ts/utils/blob-to-data-url', () => ({
+    blobToDataUrl: async (blob: Blob) =>
+        Buffer.from(await blob.arrayBuffer()).toString(),
+}))
+
+const NOW = Date.parse('2026-12-30T00:00:00Z')
+const LAST_MONTH = new Date('2026-11-01T00:00:00Z')
+const LAST_WEEK = new Date('2026-12-20T00:00:00Z')
+const KEEP_A_MONTH = { mode: 'recent', days: 30 } as const
+
+const blob = (text: string) =>
+    new NodeBlob([text], { type: 'application/pdf' }) as any as Blob
+const textOf = async (file: Blob) =>
+    Buffer.from(await file.arrayBuffer()).toString()
+
+const upload = (uploadId: string, status = 'uploaded') => ({
+    locationScheme: LocationSchemeType.UploadStorage,
+    location: uploadId,
+    normalizedUrl: `${uploadId}.pdf`,
+    status,
 })
 
-describe('PDF uploads which fail', () => {
-    it('leave the save alone, and are sent when it is saved again', async () => {
-        const locators: any[] = []
-        let signedIn = false
-        const sent: string[] = []
-        const pdf = new PDFBackground({
-            manifestVersion: '3',
-            generateUploadId: () => 'upload-1',
-            getNow: () => 1,
-            fetch: async () => ({ blob: async () => 'file' }),
-            pageStorage: {
-                findLocatorsByNormalizedUrl: async () => locators,
-                storeLocators: async (args) => locators.push(...args.locators),
-                updateLocatorStatus: async (args) => {
-                    locators[0].status = args.status
-                },
+type File = { content?: Blob | null; capturedAt?: Date; refused?: boolean }
+
+/** A device with what is given on it, and a server */
+function setup(
+    given: {
+        locators?: any[]
+        files?: { [uploadId: string]: File }
+        server?: { [uploadId: string]: Blob }
+        deletedPages?: string[]
+        /** What the address of a web PDF, or the tab showing one, holds */
+        web?: () => string
+    } = {},
+) {
+    const state = {
+        signedIn: true,
+        locators: given.locators ?? [],
+        files: new Map(Object.entries(given.files ?? {})),
+        server: new Map(Object.entries(given.server ?? {})),
+        sent: [] as string[],
+        fetched: [] as string[],
+    }
+    const locatorsOf = async (normalizedUrl: string) =>
+        state.locators.filter((l) => l.normalizedUrl === normalizedUrl)
+    const pdf = new PDFBackground({
+        manifestVersion: '3',
+        generateUploadId: () => 'new-upload',
+        getNow: () => NOW,
+        fetch: async (url: string) => {
+            state.fetched.push(url)
+            const file = state.server.get(url) ?? blob(given.web?.() ?? '')
+            return { ok: true, blob: async () => file }
+        },
+        pageStorage: {
+            findAllLocators: async () => state.locators,
+            findLocatorsByNormalizedUrl: locatorsOf,
+            findLocatorsByLocation: async () => [],
+            pageExists: async (url: string) =>
+                !given.deletedPages?.includes(url),
+            storeLocators: async ({ locators }) =>
+                state.locators.push(...locators),
+            updateLocatorStatus: async ({ normalizedUrl, status }) => {
+                for (const locator of await locatorsOf(normalizedUrl)) {
+                    locator.status = status
+                }
             },
-            pdfUploads: {
-                getUploadToken: async ({ uploadId }) =>
-                    signedIn
-                        ? { error: null, token: uploadId }
-                        : { error: 'not-authenticated' },
-                uploadPdfContent: async ({ token }) => {
-                    sent.push(token)
-                    return { error: null }
-                },
+        },
+        persistentStorage: {
+            findPdfFile: async (id: string) => state.files.get(id) ?? null,
+            getAllPdfFiles: async () =>
+                [...state.files].map(([uploadId, file]) => ({
+                    uploadId,
+                    ...file,
+                })),
+            storePdfFile: async (id: string, content: Blob, at?: number) => {
+                state.files.set(id, { content, capturedAt: new Date(at!) })
             },
-        } as any)
-        const save = async (isNew: boolean) => {
-            await pdf.handlePagePut({
-                identifier: {
-                    normalizedUrl: 'a.pdf',
-                    fullUrl: 'file:///a.pdf',
-                },
-                isNew,
-                isPdf: true,
-                isLocalPdf: isNew,
-                tabId: 1,
-            })
-            await new Promise((resolve) => setTimeout(resolve, 10))
-        }
-        const environment = process.env.NODE_ENV
-        // Nothing is sent from tests otherwise
-        process.env.NODE_ENV = 'production'
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-        try {
-            await save(true)
-            expect(locators.map((l) => l.status)).toEqual(['uploading'])
-            signedIn = true
-            await save(false)
-            await save(false)
-        } finally {
-            process.env.NODE_ENV = environment
-            warn.mockRestore()
-        }
-        expect(locators.map((l) => l.status)).toEqual(['uploaded'])
-        expect(sent).toEqual(['upload-1'])
+            unloadPdfFile: async (id: string) => {
+                state.files.get(id)!.content = null
+            },
+            removePdfFile: async (id: string) => void state.files.delete(id),
+            setPdfFileRefused: async (id: string, refused: boolean) => {
+                Object.assign(state.files.get(id) ?? {}, { refused })
+            },
+        },
+        notify: () => {},
+        pdfUploads: {
+            getUploadToken: async ({ uploadId }) =>
+                state.signedIn
+                    ? { error: null, token: uploadId }
+                    : { error: 'not-authenticated' },
+            uploadPdfContent: async ({ token, content }) => {
+                state.sent.push(token)
+                state.server.set(token, content as Blob)
+                return { error: null }
+            },
+            // The fake fetch takes an upload ID as its link
+            getDownloadToken: async ({ uploadId }) =>
+                state.server.has(uploadId)
+                    ? { error: null, token: uploadId, url: uploadId }
+                    : { error: 'id-does-not-exist' },
+        },
+    } as any)
+
+    const save = async (fullUrl: string, normalizedUrl: string) => {
+        await pdf.handlePagePut({
+            identifier: { normalizedUrl, fullUrl },
+            isNew: true,
+            isPdf: true,
+            isLocalPdf: fullUrl.startsWith('file:'),
+            tabId: 1,
+        })
+        await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    return { pdf, state, save }
+}
+
+let warn: jest.SpyInstance
+beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => warn.mockRestore())
+
+describe('PDFs saved from disk', () => {
+    it('are kept here, and sent when saved again if that failed', async () => {
+        const { state, save } = setup({ web: () => '%PDF-local' })
+        state.signedIn = false
+
+        await save('file:///a.pdf', 'a.pdf')
+
+        expect(await textOf(state.files.get('new-upload')!.content!)).toBe(
+            '%PDF-local',
+        )
+        expect(state.locators.map((l) => l.status)).toEqual(['uploading'])
+
+        state.signedIn = true
+        await save('file:///a.pdf', 'a.pdf')
+        await save('file:///a.pdf', 'a.pdf')
+
+        expect(state.sent).toEqual(['new-upload'])
+        expect(state.locators.map((l) => l.status)).toEqual(['uploaded'])
     })
 })
 
 describe('PDFs from the web', () => {
     it('are fetched from their address, and only kept if they are PDFs', async () => {
         const web = 'https://memex.test/paper.pdf'
-        const locators: any[] = [
-            { locationScheme: 'normalized-url-v1', originalLocation: web },
-        ]
         let body = '<html>sign in</html>'
-        const sent: string[] = []
-        const fetched: string[] = []
-        const pdf = new PDFBackground({
-            manifestVersion: '3',
-            generateUploadId: () => 'upload-1',
-            getNow: () => 1,
-            fetch: async (url: string) => {
-                fetched.push(url)
-                const text = body
-                return {
-                    ok: true,
-                    blob: async () => ({
-                        slice: (from: number, to: number) => ({
-                            text: async () => text.slice(from, to),
-                        }),
-                        text,
-                    }),
-                }
-            },
-            pageStorage: {
-                findLocatorsByNormalizedUrl: async () => locators,
-                storeLocators: async (args) => locators.push(...args.locators),
-                updateLocatorStatus: async (args) => {
-                    locators[1].status = args.status
+        const { state, save } = setup({
+            locators: [
+                {
+                    locationScheme: 'normalized-url-v1',
+                    normalizedUrl: 'a.pdf',
+                    originalLocation: web,
                 },
-            },
-            pdfUploads: {
-                getUploadToken: async ({ uploadId }) => ({
-                    error: null,
-                    token: uploadId,
-                }),
-                uploadPdfContent: async ({ content }) => {
-                    sent.push((content as any).text)
-                    return { error: null }
-                },
-            },
-        } as any)
-        const save = async () => {
-            await pdf.handlePagePut({
-                identifier: { normalizedUrl: 'a.pdf', fullUrl: web },
-                isNew: false,
-                isPdf: true,
-                isLocalPdf: false,
-            })
-            await new Promise((resolve) => setTimeout(resolve, 10))
+            ],
+            web: () => body,
+        })
+
+        await save(web, 'a.pdf')
+        expect(state.sent).toEqual([])
+        expect(state.files.size).toBe(0)
+
+        body = '%PDF-1.7 the paper'
+        await save(web, 'a.pdf')
+        await save(web, 'a.pdf')
+
+        expect(state.fetched).toEqual([web, web])
+        expect(await textOf(state.server.get('new-upload')!)).toBe(body)
+        expect(state.locators[1].status).toBe('uploaded')
+    })
+})
+
+describe('uploading what this device holds', () => {
+    const given = () => ({
+        locators: [
+            upload('sent'),
+            upload('failed', 'uploading'),
+            upload('deleted', 'uploading'),
+        ],
+        files: Object.fromEntries(
+            ['sent', 'failed', 'deleted', 'unnamed'].map((id) => [
+                id,
+                { content: blob('%PDF-') },
+            ]),
+        ),
+        deletedPages: ['deleted.pdf'],
+    })
+
+    it('sends all of it to a new account', async () => {
+        const { pdf, state } = setup(given())
+
+        await pdf.local.markUnsent()
+        await pdf.local.uploadToAccount()
+
+        expect(state.sent).toEqual(['sent', 'failed'])
+    })
+
+    it('retries only failed uploads, and drops files of deleted pages', async () => {
+        const { pdf, state } = setup(given())
+
+        await pdf.local.uploadToAccount()
+        await pdf.local.uploadToAccount()
+
+        expect(state.sent).toEqual(['failed'])
+        expect([...state.files.keys()]).toEqual(['sent', 'failed'])
+    })
+})
+
+describe('a PDF the server will not take', () => {
+    it('is not sent again, until a new account is to have it', async () => {
+        const { pdf, state } = setup({
+            locators: [upload('big', 'uploading')],
+            files: { big: { content: blob('%PDF-') } },
+        })
+        let attempts = 0
+        ;(pdf.local as any).deps.pdfUploads.uploadPdfContent = async () => {
+            attempts++
+            throw new ServerError('Too large', 400, '', '{"statusCode":"413"}')
         }
-        const environment = process.env.NODE_ENV
-        process.env.NODE_ENV = 'production'
-        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-        try {
-            await save()
-            expect(sent).toEqual([])
-            body = '%PDF-1.7 the paper'
-            await save()
-            await save()
-        } finally {
-            process.env.NODE_ENV = environment
-            warn.mockRestore()
+
+        await pdf.local.uploadToAccount()
+        await pdf.local.uploadToAccount()
+        expect(attempts).toBe(1)
+
+        await pdf.local.markUnsent()
+        await pdf.local.uploadToAccount()
+        expect(attempts).toBe(2)
+        expect(state.files.get('big')!.content).toBeTruthy()
+    })
+})
+
+describe('keeping recent PDFs only', () => {
+    it('does not fetch one uploaded before the period', async () => {
+        const { pdf, state } = setup({
+            locators: [{ ...upload('one'), lastVisited: +LAST_MONTH }],
+            server: { one: blob('%PDF-') },
+        })
+
+        await pdf.local.applyRetention({ mode: 'recent', days: 7 })
+
+        expect(state.fetched).toEqual([])
+    })
+
+    const run = async (file: File, served?: string) => {
+        const { pdf, state } = setup({
+            locators: [upload('one')],
+            files: { one: file },
+            server: served ? { one: blob(served) } : {},
+        })
+        await pdf.local.applyRetention(KEEP_A_MONTH)
+        return { state, file: state.files.get('one')! }
+    }
+
+    it('removes an old one which the server holds', async () => {
+        const { file } = await run(
+            { content: blob('%PDF-old'), capturedAt: LAST_MONTH },
+            '%PDF-old',
+        )
+        expect(file.content).toBeNull()
+    })
+
+    it('keeps an old one which the server lacks, or holds differently', async () => {
+        for (const served of [undefined, '%PDF-new']) {
+            const { file } = await run(
+                { content: blob('%PDF-old'), capturedAt: LAST_MONTH },
+                served,
+            )
+            expect(file.content).toBeTruthy()
         }
-        expect(sent).toEqual(['%PDF-1.7 the paper'])
-        expect(fetched).toEqual([web, web])
-        expect(locators[1].status).toBe('uploaded')
+    })
+
+    it('keeps a recent one', async () => {
+        const { file, state } = await run(
+            { content: blob('%PDF-new'), capturedAt: LAST_WEEK },
+            '%PDF-new',
+        )
+        expect(file.content).toBeTruthy()
+        expect(state.fetched).toEqual([])
+    })
+
+    it('does not fetch a removed old one again', async () => {
+        const { state } = await run(
+            { content: null, capturedAt: LAST_MONTH },
+            '%PDF-old',
+        )
+        expect(state.fetched).toEqual([])
+    })
+
+    it('fetches one never held here, dating it from now', async () => {
+        const { pdf, state } = setup({
+            locators: [upload('one')],
+            server: { one: blob('%PDF-') },
+        })
+
+        await pdf.local.applyRetention(KEEP_A_MONTH)
+
+        expect(state.files.get('one')!.capturedAt).toEqual(new Date(NOW))
+    })
+})
+
+describe('opening a PDF whose address does not load', () => {
+    const open = 'https://memex.cloud/ct/x.pdf?upload_id=one'
+
+    it('gives the file held here, though the server copy is gone', async () => {
+        const { pdf } = setup({
+            files: { one: { content: blob('%PDF-local') } },
+        })
+
+        await expect(pdf.getStoredCopyUrl(open)).resolves.toBe('%PDF-local')
+    })
+
+    it('fetches and keeps a removed one, with its capture date', async () => {
+        const { pdf, state } = setup({
+            locators: [upload('one')],
+            files: { one: { content: null, capturedAt: LAST_MONTH } },
+            server: { one: blob('%PDF-restored') },
+        })
+
+        await expect(pdf.getStoredCopyUrl('one.pdf')).resolves.toBe(
+            '%PDF-restored',
+        )
+        expect(state.files.get('one')!.capturedAt).toEqual(LAST_MONTH)
+    })
+
+    it('leaves one too big for a message in Cache Storage', async () => {
+        const big = { size: 32 * 1024 * 1024 + 1 } as Blob
+        const { pdf } = setup({ files: { one: { content: big } } })
+        const put = jest.fn()
+        const { caches, Response } = globalThis as any
+        Object.assign(globalThis, {
+            caches: { open: async () => ({ put, keys: async () => [] }) },
+            Response: class {},
+        })
+
+        const url = await pdf.getStoredCopyUrl(open)
+
+        expect(url).toContain(`https://stored-pdf.invalid/${NOW}/one/`)
+        expect(put).toHaveBeenCalledWith(url, expect.anything())
+        Object.assign(globalThis, { caches, Response })
     })
 })

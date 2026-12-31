@@ -1,4 +1,5 @@
 import {
+    isMissingFile,
     mediaPath,
     ServerAddress,
     SupabaseClient,
@@ -15,6 +16,7 @@ import { followedSharedLists } from '@worldbrain/memex-common/ts/sync-server/fol
 import { acceptListKey } from '@worldbrain/memex-common/ts/sync-server/invites'
 import { SharedListRoleID } from '@worldbrain/memex-common/ts/content-sharing/types'
 import { createPageLinkListTitle } from '@worldbrain/memex-common/ts/content-sharing/utils'
+import { LocationSchemeType } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { isOfContentType } from './content-type'
 import { safeHtml } from './safe-html'
@@ -448,6 +450,37 @@ export class ServerLibrary {
                 apikey: client.server.key,
                 Authorization: `Bearer ${token}`,
             },
+        }
+    }
+
+    /**
+     * The file of a PDF which was uploaded from one's own device, as its
+     * address at memex.cloud holds nothing to load. Null if there is none
+     */
+    async uploadedPdf(originalUrl: string): Promise<Blob | null> {
+        const access = await this.deps.auth.getAccess()
+        if (!access) {
+            return null
+        }
+        const locators = await this.rowsByUrl<{
+            location: string
+            locationScheme: string
+        }>('locators', 'normalizedUrl', [normalizeUrl(originalUrl)])
+        const upload = locators.find(
+            (locator) =>
+                locator.locationScheme === LocationSchemeType.UploadStorage,
+        )
+        if (!upload) {
+            return null
+        }
+        const path = await mediaPath(access.userId, 'pdf', upload.location)
+        try {
+            return await access.client.download(access.token, path)
+        } catch (err) {
+            if (isMissingFile(err)) {
+                return null
+            }
+            throw err
         }
     }
 

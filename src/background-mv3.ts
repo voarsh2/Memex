@@ -36,8 +36,10 @@ import {
     setupBackgroundModules,
 } from './background-script/setup'
 import analytics from './analytics'
+import { AsyncMutex } from '@worldbrain/memex-common/ts/utils/async-mutex'
 import { createServerSync } from './sync/server/setup'
 import { GRAB_ALARM, setupPageVersions } from './page-versions/setup'
+import { setupLocalCopies } from './sync/server/local-copies'
 import { allowYoutubeRequests } from './util/allow-youtube-requests'
 import type { PageVersionsBackground } from './page-versions/background'
 import { listenForRedirects } from './page-indexing/background/redirect-listener'
@@ -139,24 +141,32 @@ async function main() {
     })
     // Each is only there once the background modules have been set up
     let pageVersions: PageVersionsBackground | undefined
+    const localCopies = setupLocalCopies({
+        getPageVersions: () => pageVersions,
+        getPdfs: () => backgroundModules.pdfBg.local,
+        getBackend: () => serverSync.backend,
+        storage: chrome.storage,
+        notify: createNotification,
+    })
     const serverSync = createServerSync({
         getStorageManager: () => storageManager,
         getPersistentStorageManager: () => persistentStorageManager,
         getPersonalCloud: () => backgroundModules.personalCloud,
+        getPdfs: () => backgroundModules.pdfBg.local,
         onPushed: () => void pageVersions?.uploadPending(),
-        onCopiesChange: () => void pageVersions?.pullCopies(),
-        keepServerCopies: async (remove) => {
-            if (!pageVersions) {
-                throw new Error('Memex is still starting: try again')
-            }
-            await pageVersions.keepServerCopies(remove)
-        },
+        onCopiesChange: () => void localCopies.update(),
+        keepServerCopies: localCopies.keepAll,
         onFeedChange: () => void copyFollowedLists(),
     })
+    serverSync.backend.events.on(
+        'fileUnavailable',
+        ({ key, error }: { key: [string, string]; error: string }) =>
+            localCopies.reportUnavailable({ assetId: key.join(':'), error }),
+    )
     // One at a time, or two would each add what neither found there
-    let copying = Promise.resolve()
+    const copying = new AsyncMutex()
     const copyFollowedLists = () =>
-        (copying = copying.then(async () => {
+        copying.run(async () => {
             const { pageActivityIndicator } = backgroundModules
             try {
                 await pageActivityIndicator.syncFollowedLists()
@@ -165,7 +175,7 @@ async function main() {
             } catch (err) {
                 captureException(err)
             }
-        }))
+        })
     // Those which an invitation lets one add to, as lists of one's own
     const joinInvitedLists = async () => {
         const access = await serverSync.auth.getAccess()
@@ -338,7 +348,7 @@ async function main() {
     await serverSync.auth.announce()
     // Versions taken while offline or signed out
     void pageVersions.uploadPending()
-    void pageVersions.pullCopies()
+    void localCopies.update()
     // For copies that missed the install event (see installEvent above)
     await backgroundModules.bgScript.ensureInstallTimestamp()
     await backgroundModules.bgScript.ensureInstallDefaults()

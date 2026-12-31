@@ -22,7 +22,9 @@ import {
 } from 'src/imports/background/state-manager'
 import { setupImportBackgroundModule } from 'src/imports/background'
 import BackgroundScript from '.'
-import { setupNotificationClickListener } from 'src/util/notifications'
+import createNotification, {
+    setupNotificationClickListener,
+} from 'src/util/notifications'
 import { StorageChangesManager } from 'src/util/storage-changes'
 import { AuthBackground } from 'src/authentication/background'
 import { FeaturesBeta } from 'src/features/background/feature-beta'
@@ -319,6 +321,8 @@ export function createBackgroundModules(options: {
         syncSettings: syncSettingsStore,
         generateUploadId: () => generateServerId('uploadAuditLogEntry'),
         pageStorage: pages.storage,
+        persistentStorage: pages.persistentStorage,
+        notify: createNotification,
         pdfUploads,
         getNow,
         fetch,

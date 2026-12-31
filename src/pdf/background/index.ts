@@ -1,7 +1,4 @@
-import type {
-    PdfUploadServiceInterface,
-    RequestPdfSuccessResult,
-} from '@worldbrain/memex-common/ts/pdf/uploads/types'
+import type { PdfUploadServiceInterface } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import type { SyncSettingsStore } from '../../sync-settings/util'
 import type PageStorage from '../../page-indexing/background/storage'
 import type { PDFRemoteInterface } from './types'
@@ -14,17 +11,27 @@ import type { PagePutHandler } from 'src/page-indexing/background/types'
 import { runInTab } from 'src/util/webextensionRPC'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { findWebLocator } from '../util'
+import { STORED_PDF_CACHE, UPLOADED_PDF_ADDRESS } from '../constants'
 import type { InPDFPageUIContentScriptRemoteInterface } from 'src/in-page-ui/content_script/types'
 import type { ContentIdentifier } from 'src/search'
-import { CLOUDFLARE_WORKER_URLS } from '@worldbrain/memex-common/ts/content-sharing/storage/constants'
-import { RETRIEVE_PDF_ROUTE } from '@worldbrain/memex-common/ts/pdf/uploads/constants'
+import type PersistentPageStorage from 'src/page-indexing/background/persistent-storage'
+import { blobToDataUrl } from '@worldbrain/memex-common/ts/utils/blob-to-data-url'
+import { isUpload, LocalPdfs } from './local-pdfs'
+import {
+    createPageVersionSettings,
+    getRetention,
+} from 'src/page-versions/settings'
+
+// Chrome rejects runtime messages at 64 MiB. Data URLs are larger than their
+// source bytes, so leave room for the RPC envelope and headers.
+const MAX_PDF_DATA_URL_BYTES = 32 * 1024 * 1024
 
 export class PDFBackground {
     static OPEN_PDF_VIEWER_ONE_TIME_KEY =
         '@PDFViewer-should_use_viewer_next_open'
 
     remoteFunctions: PDFRemoteInterface
-    private uploading = new Set<string>()
+    readonly local: LocalPdfs
 
     constructor(
         private deps: {
@@ -36,12 +43,25 @@ export class PDFBackground {
             generateUploadId: () => string | number
             syncSettings: SyncSettingsStore<'pdfIntegration'>
             pageStorage: PageStorage
+            persistentStorage: PersistentPageStorage
             fetch: typeof fetch
             getNow: () => number
+            notify: (notification: {
+                title: string
+                message: string
+            }) => unknown
         },
     ) {
+        this.local = new LocalPdfs({
+            ...deps,
+            storage: deps.persistentStorage,
+            getRetentionPolicy: () =>
+                getRetention(
+                    createPageVersionSettings(deps.storageAPI.local),
+                    'pdfRetention',
+                ),
+        })
         this.remoteFunctions = {
-            getTempPdfAccessUrl: this.getTempPdfAccessUrl,
             getStoredCopyUrl: this.getStoredCopyUrl,
             openPdfViewerForNextPdf: async () => {
                 await deps.storageAPI.local.set({
@@ -56,29 +76,6 @@ export class PDFBackground {
         }
     }
 
-    private getTempPdfAccessUrl: PDFRemoteInterface['getTempPdfAccessUrl'] =
-        async (uploadId) => {
-            const result = await this.deps.pdfUploads.getDownloadToken({
-                uploadId,
-            })
-
-            const workerUrl =
-                process.env.NODE_ENV === 'production'
-                    ? CLOUDFLARE_WORKER_URLS.production
-                    : CLOUDFLARE_WORKER_URLS.staging
-
-            if ('token' in result) {
-                return {
-                    status: 'available',
-                    url:
-                        result.url ??
-                        `${workerUrl}${RETRIEVE_PDF_ROUTE}?token=${result.token}`,
-                }
-            }
-
-            return { status: 'unavailable', capability: 'pdf-storage' }
-        }
-
     handlePagePut: PagePutHandler = async (event) => {
         if (!event.isPdf) {
             return
@@ -87,25 +84,65 @@ export class PDFBackground {
         // const isAutoUploadEnabled = await this.deps.syncSettings.pdfIntegration.get(
         //     'shouldAutoUpload',
         // )
-        const { normalizedUrl } = event.identifier
-        if (this.uploading.has(normalizedUrl)) {
-            return
-        }
-        this.uploading.add(normalizedUrl)
         // Not waited for: saving must not depend on the file getting there.
         // One which does not go is tried again when its page is next saved
-        this.uploadPdf({
-            tabId: event.tabId,
-            identifier: event.identifier,
-        })
+        this.local
+            .whileSending(event.identifier.normalizedUrl, () =>
+                this.uploadPdf(event),
+            )
             .catch((err) => console.warn('Could not upload PDF', err))
-            .finally(() => this.uploading.delete(normalizedUrl))
     }
 
-    /** A link to the kept file of a PDF whose address no longer works */
+    /**
+     * The kept file of a PDF which does not load from its address, as a data
+     * URL, since messages carry only JSON. One too big for that is left in
+     * Cache Storage, under the returned URL. A server link, if none is kept
+     */
     getStoredCopyUrl: PDFRemoteInterface['getStoredCopyUrl'] = async (
         fileUrl,
     ) => {
+        // An upload's own address names the file; a web address is looked up
+        const uploadId =
+            fileUrl.startsWith(UPLOADED_PDF_ADDRESS) &&
+            new URL(fileUrl).searchParams.get('upload_id')
+        const upload = uploadId
+            ? { location: uploadId }
+            : await this.findUploadOfFile(fileUrl)
+        if (!upload) {
+            return null
+        }
+        try {
+            // Fetched and kept again if it was removed to save space
+            const content = await this.local.ensure(upload.location)
+            if (content) {
+                return content.size <= MAX_PDF_DATA_URL_BYTES
+                    ? await blobToDataUrl(content)
+                    : await this.keepInCache(upload.location, content)
+            }
+        } catch (err) {
+            console.warn('Could not access uploaded PDF', err)
+        }
+        return this.local.accessUrl(upload.location)
+    }
+
+    private async keepInCache(uploadId: string, content: Blob) {
+        const cache = await caches.open(STORED_PDF_CACHE)
+        const now = this.deps.getNow()
+        // Left by a tab which closed before reading its file
+        for (const request of await cache.keys()) {
+            const savedAt = Number(new URL(request.url).pathname.split('/')[1])
+            if (!(now - savedAt < 60 * 1000)) {
+                await cache.delete(request)
+            }
+        }
+        // Only a key, in the form of a web address. One for each request, as
+        // the tab which reads it then deletes it
+        const url = `https://stored-pdf.invalid/${now}/${uploadId}/${Math.random()}`
+        await cache.put(url, new Response(content))
+        return url
+    }
+
+    private async findUploadOfFile(fileUrl: string) {
         const candidates = [
             ...((await this.deps.pageStorage.findLocatorsByLocation(
                 normalizeUrl(fileUrl),
@@ -113,21 +150,18 @@ export class PDFBackground {
             ...((await this.deps.pageStorage.findLocatorsByLocation(fileUrl)) ??
                 []),
         ]
-        const normalizedUrls = new Set(
-            candidates.map((locator) => locator.normalizedUrl),
-        )
-        let upload
+        const normalizedUrls = new Set([
+            // A kept PDF's page is also known by its own address
+            normalizeUrl(fileUrl),
+            ...candidates.map((locator) => locator.normalizedUrl),
+        ])
         for (const normalizedUrl of normalizedUrls) {
-            upload = await this.findUploadLocator(normalizedUrl)
+            const upload = await this.findUploadLocator(normalizedUrl)
             if (upload) {
-                break
+                return upload
             }
         }
-        if (upload?.status !== 'uploaded') {
-            return null
-        }
-        const access = await this.getTempPdfAccessUrl(upload.location)
-        return access.status === 'available' ? access.url : null
+        return null
     }
 
     private async findUploadLocator(normalizedUrl: string) {
@@ -135,9 +169,7 @@ export class PDFBackground {
             await this.deps.pageStorage.findLocatorsByNormalizedUrl(
                 normalizedUrl,
             )
-        return locators.find(
-            (loc) => loc.locationScheme === LocationSchemeType.UploadStorage,
-        )
+        return locators.find(isUpload)
     }
 
     private uploadPdf = async (params: {
@@ -148,9 +180,7 @@ export class PDFBackground {
             await this.deps.pageStorage.findLocatorsByNormalizedUrl(
                 params.identifier.normalizedUrl,
             )
-        const existingStorageLocator = locators.find(
-            (loc) => loc.locationScheme === LocationSchemeType.UploadStorage,
-        )
+        const existingStorageLocator = locators.find(isUpload)
         // A PDF on the web is fetched from there; one from disk is taken from
         // the tab which shows it
         const webUrl = findWebLocator(locators)?.originalLocation
@@ -161,6 +191,10 @@ export class PDFBackground {
             return
         }
         let uploadId = existingStorageLocator?.location
+        // One the server would not take is not tried on each save
+        if (uploadId && (await this.local.find(uploadId))?.refused) {
+            return
+        }
         if (!uploadId) {
             uploadId = this.deps.generateUploadId() as string
             await this.deps.pageStorage.storeLocators({
@@ -187,27 +221,16 @@ export class PDFBackground {
             : runInTab<InPDFPageUIContentScriptRemoteInterface>(params.tabId)
         await contentScriptRPC?.setPdfUploadState(true)
         try {
-            if (process.env.NODE_ENV !== 'test') {
-                const tokenResult = await this.deps.pdfUploads.getUploadToken({
-                    uploadId,
-                })
-                if (tokenResult.error) {
-                    throw new Error(
-                        `Got error while trying to get PDF upload token: ${tokenResult.error}`,
-                    )
-                }
-                const { token } = tokenResult as RequestPdfSuccessResult
-                const content = webUrl
-                    ? await this.fetchPdf(webUrl)
-                    : await this.readPdfFromTab(contentScriptRPC)
-                await this.deps.pdfUploads.uploadPdfContent({ token, content })
-            }
-
-            await this.deps.pageStorage.updateLocatorStatus({
-                locationScheme: LocationSchemeType.UploadStorage,
-                normalizedUrl: params.identifier.normalizedUrl,
-                status: 'uploaded',
-            })
+            const content = webUrl
+                ? await this.fetchPdf(webUrl)
+                : await this.readPdfFromTab(contentScriptRPC)
+            const capturedAt = this.deps.getNow()
+            await this.local.store(uploadId, content, capturedAt)
+            await this.local.send(uploadId, content, capturedAt)
+            await this.local.setUploadStatus(
+                params.identifier.normalizedUrl,
+                'uploaded',
+            )
         } finally {
             await contentScriptRPC?.setPdfUploadState(false)
         }
