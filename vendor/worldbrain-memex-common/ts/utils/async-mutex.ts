@@ -34,6 +34,16 @@ export class AsyncMutex {
         }
     }
 
+    /** Runs `work` once everything which locked before it is done */
+    async run<T>(work: () => Promise<T>): Promise<T> {
+        const { releaseMutex } = await this.lock()
+        try {
+            return await work()
+        } finally {
+            releaseMutex()
+        }
+    }
+
     async wait() {
         await this._allJobs
     }

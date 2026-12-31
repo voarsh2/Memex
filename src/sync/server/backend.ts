@@ -9,7 +9,6 @@ import {
     DownloadClientUpdates,
     PersonalCloudClientInstruction,
     PersonalCloudBackend,
-    PersonalCloudUpdate,
     PersonalCloudUpdatePush,
     PersonalCloudUpdateType,
     PersonalCloudClientInstructionType,
@@ -34,6 +33,7 @@ import {
     type MediaRecordKey,
 } from '@worldbrain/memex-common/ts/sync-server/records'
 import { accountKey } from './account'
+import type { LocalPdfs } from 'src/pdf/background/local-pdfs'
 import { hasLocalAccountData, type LocalAccountStorage } from './local-data'
 
 const BATCH_SIZE = 500
@@ -95,6 +95,14 @@ interface Connection {
     marker: string
 }
 
+/** That a file was stored, for other devices to fetch */
+export interface MediaFile {
+    kind: string
+    id: string
+    path: string
+    capturedAt?: number
+}
+
 export class SupabasePersonalCloudBackend
     extends NullPersonalCloudBackend
     implements RecordsOnlyBackend
@@ -120,6 +128,10 @@ export class SupabasePersonalCloudBackend
             /** Where the contents of pages are kept */
             getPersistentStorageManager: () => StorageManager &
                 LocalAccountStorage
+            getPdfs: () => Pick<
+                LocalPdfs,
+                'find' | 'read' | 'store' | 'skipOld'
+            >
             listen?: ListenForChanges
             /** Followed lists, or what is new in them, may have changed */
             onFeedChange?: () => void
@@ -127,6 +139,8 @@ export class SupabasePersonalCloudBackend
             onCopiesChange?: () => void
             /** The sync engine's ID for this device */
             getDeviceId: () => Promise<string | number | null | undefined>
+            /** Runs before this device's first upload to a new account */
+            beforeFirstUpload?: () => Promise<void>
             /** The server answered: anything else waiting can be sent */
             onPushed?: () => void
             /** Pending local mutations which are not yet in the server log */
@@ -147,6 +161,7 @@ export class SupabasePersonalCloudBackend
             checkpoints: () => this.checkpoints,
             getStorageManager: deps.getStorageManager,
             getPersistentStorageManager: deps.getPersistentStorageManager,
+            getPdfs: deps.getPdfs,
             prefix: (access) => `file:${this.pullMarker(access)}:`,
         })
     }
@@ -284,24 +299,33 @@ export class SupabasePersonalCloudBackend
         // Signed in: start listening, and catch up
         this.triggerSyncContinuation()
         const started = `started:${marker}`
-        if (await this.checkpoints.get(UPLOAD_ALL)) {
+        const prepareFirstUpload = async () => {
+            // Only once, or what an interrupted upload sent would go again
+            if (await this.checkpoints.get(started)) {
+                return
+            }
             await this.checkpoints.put({
                 consumer: started,
                 cursor: 0,
                 key: { status: 'in-progress' },
             })
+            try {
+                await this.deps.beforeFirstUpload?.()
+            } catch (err) {
+                await this.checkpoints.delete(started)
+                throw err
+            }
+        }
+        if (await this.checkpoints.get(UPLOAD_ALL)) {
+            await prepareFirstUpload()
             await this.checkpoints.delete(UPLOAD_ALL)
             return true
         }
         const row = await this.checkpoints.get(marker)
         const reset = row && lastSequence < row.cursor
         if (reset) {
+            await prepareFirstUpload()
             await this.checkpoints.delete(this.pullMarker(access))
-            await this.checkpoints.put({
-                consumer: started,
-                cursor: 0,
-                key: { status: 'in-progress' },
-            })
             return true
         }
         // The completion marker may predate a later first-upload attempt (for
@@ -316,15 +340,8 @@ export class SupabasePersonalCloudBackend
         // Noted, so that an interrupted first upload is finished. Earlier
         // development builds dropped changes, and noted their first upload as
         // `upload:`: such a device sends everything once more
-        if (
-            (await this.checkpoints.get(`upload:${accountKey(access)}`)) ||
-            (await this.checkpoints.get(started))
-        ) {
-            await this.checkpoints.put({
-                consumer: started,
-                cursor: 0,
-                key: { status: 'in-progress' },
-            })
+        if (await this.checkpoints.get(`upload:${accountKey(access)}`)) {
+            await prepareFirstUpload()
             return true
         }
         // TODO(sync/first-upload): Do not decide this from the first 1,000
@@ -338,11 +355,7 @@ export class SupabasePersonalCloudBackend
             })
             return false
         }
-        await this.checkpoints.put({
-            consumer: started,
-            cursor: 0,
-            key: { status: 'in-progress' },
-        })
+        await prepareFirstUpload()
         return true
     }
 
@@ -632,18 +645,16 @@ export class SupabasePersonalCloudBackend
 
     private async noteUnsentMediaRecord(
         access: ServerAccess | null,
-        kind: string,
-        id: string,
-        path: string,
+        media: MediaFile,
     ) {
         const current = await this.deps.auth.getAccess()
         if (!access || !current || accountKey(current) !== accountKey(access)) {
             return
         }
         await this.checkpoints.put({
-            consumer: `${this.mediaNotificationMarker(access)}${kind}:${id}`,
+            consumer: `${this.mediaNotificationMarker(access)}${media.kind}:${media.id}`,
             cursor: 0,
-            key: { kind, id, path },
+            key: media,
         })
         this.scheduleMediaRetry()
     }
@@ -684,13 +695,8 @@ export class SupabasePersonalCloudBackend
             .startsWith(this.mediaNotificationMarker(access))
             .toArray()
         for (const row of pending) {
-            const { kind, id, path } = row.key as {
-                kind: string
-                id: string
-                path: string
-            }
             try {
-                await this.recordMediaSerial(kind, id, path, access)
+                await this.recordMediaSerial(row.key as MediaFile, access)
             } catch {
                 // recordMedia leaves the checkpoint in place and schedules
                 // another attempt. Do not prevent later records/downloads.
@@ -732,23 +738,17 @@ export class SupabasePersonalCloudBackend
     }
 
     /** Tells other devices that a file was stored. */
-    async recordMedia(
-        kind: string,
-        id: string,
-        path: string,
-        expectedAccess?: ServerAccess,
-    ) {
+    async recordMedia(media: MediaFile, expectedAccess?: ServerAccess) {
         return this.serializePush(() =>
-            this.recordMediaSerial(kind, id, path, expectedAccess),
+            this.recordMediaSerial(media, expectedAccess),
         )
     }
 
     private async recordMediaSerial(
-        kind: string,
-        id: string,
-        path: string,
+        media: MediaFile,
         expectedAccess?: ServerAccess,
     ) {
+        const { kind, id, path, capturedAt } = media
         const currentAccess = await this.deps.auth.getAccess()
         try {
             if (
@@ -772,7 +772,7 @@ export class SupabasePersonalCloudBackend
                         collection: MEDIA_COLLECTION,
                         key: [kind, id] as MediaRecordKey,
                         operation: 'put',
-                        value: { path } as MediaRecordData,
+                        value: { path, capturedAt } as MediaRecordData,
                         changedWhen: this.now(),
                     },
                 ],
@@ -785,9 +785,7 @@ export class SupabasePersonalCloudBackend
         } catch (err) {
             await this.noteUnsentMediaRecord(
                 expectedAccess ?? currentAccess,
-                kind,
-                id,
-                path,
+                media,
             )
             throw err
         }

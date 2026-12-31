@@ -683,7 +683,7 @@ describe('sync to a Supabase server', () => {
         )
     }, 60000)
 
-    it('keeps a file to fetch unless the server has no such file', async () => {
+    it('acknowledges a file when the server copy is missing', async () => {
         const { backend, server, signInAndUpload } = await setup()
         await signInAndUpload()
         server.rows.clear()
@@ -979,6 +979,18 @@ describe('sync to a Supabase server', () => {
         expect(await second.backend.needsFirstUpload()).toBe(true)
         await second.backend.markFirstUploadQueued()
         expect(await second.backend.needsFirstUpload()).toBe(false)
+    })
+
+    it('recovers local PDFs before the next account first upload', async () => {
+        const context = await setup(undefined, { saved: false })
+        await context.signIn()
+        await context.personalCloud.waitForSync()
+        await context.backend.forgetAccounts()
+        const recover = jest.fn(async () => {})
+        ;(context.backend as any).deps.beforeFirstUpload = recover
+
+        expect(await context.backend.needsFirstUpload()).toBe(true)
+        expect(recover).toHaveBeenCalled()
     })
 
     it('resumes at startup, as the original did', async () => {

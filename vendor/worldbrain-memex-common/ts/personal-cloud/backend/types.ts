@@ -65,6 +65,9 @@ export interface PersonalCloudBackendEvents {
     // These are the changes detected by listing to the database while
     // streaming changes, not the ones counted by the countChanges() method
     incomingChangesPending(event: { changeCountDelta: number }): void
+
+    // A file of a saved page which the server no longer has
+    fileUnavailable(event: { key: [string, string]; error: string }): void
 }
 
 export interface UploadToMediaParams {

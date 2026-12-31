@@ -7,6 +7,7 @@ import { listenForChanges } from '@worldbrain/memex-common/ts/sync-server/live'
 import { keepWorkerAlive } from 'src/util/service-worker-utils'
 import { SupabaseMediaBackend, SupabasePdfUploads } from './media'
 import { createServerSyncRemoteFunctions } from './remote'
+import type { LocalPdfs } from 'src/pdf/background/local-pdfs'
 import { ServerStateStore } from '@worldbrain/memex-common/ts/sync-server/store'
 
 declare const chrome: any
@@ -20,15 +21,26 @@ export function createServerSync(deps: {
     onFeedChange: () => void
     onCopiesChange: () => void
     keepServerCopies: (remove: () => Promise<void>) => Promise<void>
+    getPdfs: () => Pick<
+        LocalPdfs,
+        'find' | 'read' | 'store' | 'skipOld' | 'markUnsent' | 'uploadToAccount'
+    >
 }) {
     const store = new ServerStateStore(chrome.storage.local)
     const auth = new SupabaseAuthService({ store })
     const backend = new SupabasePersonalCloudBackend({
         auth,
         store,
-        onPushed: deps.onPushed,
+        onPushed: () => {
+            deps.onPushed()
+            // PDFs which did not get there, without holding the push up
+            deps.getPdfs()
+                .uploadToAccount()
+                .catch((err) => console.warn('Could not upload PDFs', err))
+        },
         getStorageManager: deps.getStorageManager,
         getPersistentStorageManager: deps.getPersistentStorageManager,
+        getPdfs: deps.getPdfs,
         getPendingActions: () =>
             deps.getPersonalCloud().actionQueue.pendingActionCount,
         listen: listenForChanges,
@@ -36,6 +48,7 @@ export function createServerSync(deps: {
         onCopiesChange: deps.onCopiesChange,
         getDeviceId: () =>
             deps.getPersonalCloud().options.settingStore.get('deviceId'),
+        beforeFirstUpload: () => deps.getPdfs().markUnsent(),
     })
 
     /** Empties the device, to be filled from the account. Restarts */

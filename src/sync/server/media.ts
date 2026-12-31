@@ -4,8 +4,12 @@ import {
     mediaPath,
     ServerError,
 } from '@worldbrain/memex-common/ts/sync-server/client'
-import type { SupabaseAuthService } from '@worldbrain/memex-common/ts/sync-server/auth'
-import type { SupabasePersonalCloudBackend } from './backend'
+import type {
+    ServerAccess,
+    SupabaseAuthService,
+} from '@worldbrain/memex-common/ts/sync-server/auth'
+import { AsyncMutex } from '@worldbrain/memex-common/ts/utils/async-mutex'
+import type { MediaFile, SupabasePersonalCloudBackend } from './backend'
 import { accountKey } from './account'
 
 /** How long a link to a stored PDF works */
@@ -17,23 +21,17 @@ const isRefused = (err: unknown) =>
 
 async function announceMedia(
     backend: SupabasePersonalCloudBackend,
-    access: Awaited<ReturnType<SupabaseAuthService['getAccess']>>,
-    kind: string,
-    id: string,
-    path: string,
+    access: ServerAccess,
+    media: MediaFile,
 ) {
-    if (!access) {
-        return
-    }
     try {
-        await backend.recordMedia(kind, id, path, access)
+        await backend.recordMedia(media, access)
     } catch (err) {
         // The file upload succeeded. The backend has stored a durable
         // notification checkpoint, so retrying the whole file upload here
         // would only duplicate work.
         console.warn('Could not announce uploaded media', {
-            kind,
-            id,
+            ...media,
             error: err,
         })
     }
@@ -42,7 +40,7 @@ async function announceMedia(
 /** The files the sync engine asks to have sent or fetched */
 export class SupabaseMediaBackend implements PersonalCloudMediaBackend {
     /** The engine asks for many at once; they are sent one at a time */
-    private uploading: Promise<unknown> = Promise.resolve()
+    private uploads = new AsyncMutex()
 
     constructor(
         private deps: {
@@ -51,8 +49,8 @@ export class SupabaseMediaBackend implements PersonalCloudMediaBackend {
         },
     ) {}
 
-    uploadToMedia: PersonalCloudMediaBackend['uploadToMedia'] = (params) => {
-        const upload = this.uploading.then(async () => {
+    uploadToMedia: PersonalCloudMediaBackend['uploadToMedia'] = (params) =>
+        this.uploads.run(async () => {
             const access = await this.deps.auth.getAccess()
             if (!access) {
                 throw new Error('Not signed in to the sync server')
@@ -79,11 +77,12 @@ export class SupabaseMediaBackend implements PersonalCloudMediaBackend {
             // Tells other devices that there is a file to fetch. A failed
             // notification is retried as its own durable checkpoint; it must
             // not make the already-uploaded file look unsent.
-            await announceMedia(this.deps.backend, access, info.type, id, path)
+            await announceMedia(this.deps.backend, access, {
+                kind: info.type,
+                id,
+                path,
+            })
         })
-        this.uploading = upload.catch(() => {})
-        return upload
-    }
 
     downloadFromMedia: PersonalCloudMediaBackend['downloadFromMedia'] = async ({
         path,
@@ -139,6 +138,7 @@ export class SupabasePdfUploads implements PdfUploadServiceInterface {
     uploadPdfContent: PdfUploadServiceInterface['uploadPdfContent'] = async ({
         token,
         content,
+        capturedAt,
     }) => {
         const access = await this.signedIn()
         if (!access) {
@@ -154,19 +154,19 @@ export class SupabasePdfUploads implements PdfUploadServiceInterface {
         if (payload.account !== accountKey(access) || !uploadId) {
             return { error: 'not-authenticated' }
         }
+        const path = await access.path(uploadId)
         await access.client.upload(
             access.token,
-            await access.path(uploadId),
+            path,
             content instanceof Uint8Array ? new Blob([content]) : content,
             'application/pdf',
         )
-        await announceMedia(
-            this.deps.backend,
-            access,
-            'pdf',
-            uploadId,
-            await access.path(uploadId),
-        )
+        await announceMedia(this.deps.backend, access, {
+            kind: 'pdf',
+            id: uploadId,
+            path,
+            capturedAt,
+        })
         return { error: null }
     }
 

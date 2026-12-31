@@ -12,6 +12,7 @@ function setup() {
     }
     const invokeSyncDownload = jest.fn(async () => {})
     const countPendingDownloads = jest.fn(async () => 0)
+    const keepServerCopies = jest.fn((remove: () => Promise<void>) => remove())
     const functions = createServerSyncRemoteFunctions({
         auth: auth as any,
         store: null,
@@ -20,7 +21,7 @@ function setup() {
         addDataToAccount: async () => {},
         invalidatePushes: () => void calls.push('invalidate'),
         countPendingDownloads,
-        keepServerCopies: (remove) => remove(),
+        keepServerCopies,
         forgetAccounts: async () => void calls.push('forget'),
         replaceDeviceData: async () => {},
     })
@@ -30,6 +31,7 @@ function setup() {
         functions,
         invokeSyncDownload,
         countPendingDownloads,
+        keepServerCopies,
     }
 }
 
@@ -58,6 +60,16 @@ describe('deleting the account', () => {
 
         expect(await functions.deleteAccount()).toEqual({
             error: 'Could not delete',
+        })
+        expect(calls).toEqual([])
+    })
+
+    it('keeps the account when its files could not all be brought here', async () => {
+        const { functions, calls, keepServerCopies } = setup()
+        keepServerCopies.mockRejectedValue(new Error('archive-1: offline'))
+
+        expect(await functions.deleteAccount()).toEqual({
+            error: 'archive-1: offline',
         })
         expect(calls).toEqual([])
     })

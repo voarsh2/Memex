@@ -239,6 +239,11 @@ export default class PageStorage extends StorageModule {
                     fingerprint: '$fingerprint:string',
                 },
             },
+            findAllLocators: {
+                operation: 'findObjects',
+                collection: 'locators',
+                args: {},
+            },
             createLocator: {
                 operation: 'createObject',
                 collection: 'locators',
@@ -641,6 +646,10 @@ export default class PageStorage extends StorageModule {
         return this.operation('findLocatorsByNormalizedUrl', {
             normalizedUrl,
         })
+    }
+
+    async findAllLocators(): Promise<ContentLocator[]> {
+        return this.operation('findAllLocators', {})
     }
 
     async storeLocators(params: {

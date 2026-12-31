@@ -9,6 +9,7 @@ export const MEDIA_COLLECTION = ':media'
 export type MediaRecordKey = [kind: string, id: string]
 export interface MediaRecordData {
     path: string
+    capturedAt?: number
 }
 
 /** Lists followed, which each device reads from the shared lists themselves */

@@ -18,10 +18,14 @@ import {
     ServerError,
 } from '@worldbrain/memex-common/ts/sync-server/client'
 import type { ServerRecord } from '@worldbrain/memex-common/ts/sync-server/client'
+import type { MediaRecordKey } from '@worldbrain/memex-common/ts/sync-server/records'
+import type { LocalPdfs } from 'src/pdf/background/local-pdfs'
 import { fileUpdate } from './translate'
 import { accountKey } from './account'
+import { lostFile, LocalPreservationResult } from './local-preservation'
 
 const LIST_SIZE = 1000
+const ACCOUNT_CHANGED = 'The sync account changed during preservation'
 /** How often to look for files which never arrived here */
 const CHECK_MS = 24 * 60 * 60 * 1000
 
@@ -62,6 +66,10 @@ export class FileDownloads {
             checkpoints: () => Dexie.Table
             getStorageManager: () => StorageManager
             getPersistentStorageManager: () => StorageManager
+            getPdfs: () => Pick<
+                LocalPdfs,
+                'find' | 'read' | 'store' | 'skipOld'
+            >
             /** Starts the checkpoint of each file of an account */
             prefix: (access: ServerAccess) => string
         },
@@ -127,77 +135,162 @@ export class FileDownloads {
         }
     }
 
+    /** The access now, if it is still to the same account */
+    private async stillSignedIn(access: ServerAccess) {
+        const now = await this.deps.auth.getAccess()
+        return now && accountKey(now) === accountKey(access) ? now : null
+    }
+
     /** Whether something saved here lacks this file */
-    private async isMissing([kind, id]: any[]) {
+    private async isMissing(key: MediaRecordKey) {
+        const [kind] = key
+        // PDFs are brought back as the retention setting asks
+        if (kind === 'pdf') {
+            return false
+        }
         // TODO(sync/content-identity): define one stable docContent identity
         // and use it in both file matching and translation. URL + content type
         // is the current compatibility key, not a general identity contract.
-        const storage = this.deps.getStorageManager()
-        if (kind === 'favIcon') {
-            return !(await storage
-                .collection('favIcons')
-                .countObjects({ hostname: id }))
-        }
         // Not for a page which has been deleted here
-        return (
-            !!(await storage.collection('pages').countObjects({ url: id })) &&
-            !(await this.deps
-                .getPersistentStorageManager()
-                .collection('docContent')
-                .countObjects({ normalizedUrl: id, storedContentType: kind }))
-        )
+        if (kind !== 'favIcon' && !(await this.isWanted(key))) {
+            return false
+        }
+        return !(await this.isStoredLocally(key))
     }
 
-    /**
-     * Fetched before the change is handed over, so that a failure leaves it
-     * noted, to be tried again. False if the file is gone, e.g. with its page
-     */
-    private async fetch(access: ServerAccess, path: string) {
+    /** Whether its page is still here: a deleted one's file is not missed */
+    private async isWanted([kind, id]: MediaRecordKey) {
+        const storage = this.deps.getStorageManager()
+        const pages = storage.collection('pages')
+        if (kind === 'favIcon') {
+            return !!(await pages.countObjects({ hostname: id }))
+        }
+        const urls =
+            kind === 'pdf'
+                ? (
+                      await storage
+                          .collection('locators')
+                          .findObjects<any>({ location: id })
+                  ).map((locator) => locator.normalizedUrl)
+                : [id]
+        return !!(await pages.countObjects({ url: { $in: urls } }))
+    }
+
+    /** Where a file other than a PDF is kept */
+    private localRow([kind, id]: MediaRecordKey) {
+        return kind === 'favIcon'
+            ? {
+                  collection: this.deps
+                      .getStorageManager()
+                      .collection('favIcons'),
+                  where: { hostname: id },
+                  field: 'favIcon',
+              }
+            : {
+                  collection: this.deps
+                      .getPersistentStorageManager()
+                      .collection('docContent'),
+                  where: { normalizedUrl: id, storedContentType: kind },
+                  field: 'content',
+              }
+    }
+
+    private async isStoredLocally(key: MediaRecordKey) {
+        if (key[0] === 'pdf') {
+            return !!(await this.deps.getPdfs().find(key[1]))?.content
+        }
+        const { collection, where, field } = this.localRow(key)
+        return (await collection.findObject(where))?.[field] != null
+    }
+
+    private async store(key: MediaRecordKey, file: Blob, capturedAt?: number) {
+        const [kind, id] = key
+        if (kind === 'pdf') {
+            await this.deps.getPdfs().store(id, file, capturedAt)
+            return
+        }
+        const { collection, where, field } = this.localRow(key)
+        let value: unknown = file
+        if (kind !== 'favIcon') {
+            const text = await file.text()
+            value = kind === 'pdfContent' ? JSON.parse(text) : text
+        }
+        if (await collection.findObject(where)) {
+            await collection.updateObjects(where, { [field]: value })
+        } else {
+            await collection.createObject({ ...where, [field]: value })
+        }
+    }
+
+    /** Null if the server no longer has it, e.g. it went with its page */
+    private async fetch(
+        access: ServerAccess,
+        [kind, id]: MediaRecordKey,
+        path: string,
+    ): Promise<Blob | null> {
         try {
-            this.fetched.set(
-                path,
-                await access.client.download(access.token, path),
-            )
-            return true
+            return kind === 'pdf'
+                ? await this.deps.getPdfs().read(id)
+                : await access.client.download(access.token, path)
         } catch (err) {
             if (isMissingFile(err)) {
-                return false
+                return null
             }
             throw err
         }
     }
 
+    /**
+     * Each is fetched before its change is handed over, so that a failure
+     * leaves it noted, to be tried again
+     */
     async *download(
         access: ServerAccess,
     ): AsyncIterableIterator<DownloadClientUpdates> {
         let failure: Error
         for (const noted of await this.noted(access).toArray()) {
             const { key, data } = noted.key
+            const [kind, id] = key
             // This can run for longer than a sign-in token lasts
-            const current = await this.deps.auth.getAccess()
-            if (!current || accountKey(current) !== accountKey(access)) {
+            const current = await this.stillSignedIn(access)
+            if (!current) {
                 return
             }
-            let found: boolean
-            try {
-                found = await this.fetch(current, data.path)
-            } catch (err) {
-                if (!(err instanceof ServerError)) {
-                    throw err // Offline: what is left stays noted
+            const pdf =
+                kind === 'pdf' ? await this.deps.getPdfs().find(id) : null
+            // A PDF removed to save space stays removed, and one too old to
+            // be kept here is not fetched
+            const skipped =
+                kind === 'pdf' &&
+                !pdf &&
+                (await this.deps.getPdfs().skipOld(id, data.capturedAt))
+            if (!skipped && (!pdf || pdf.content)) {
+                let file: Blob | null
+                try {
+                    file = await this.fetch(current, key, data.path)
+                } catch (err) {
+                    if (!(err instanceof ServerError)) {
+                        throw err // Offline: what is left stays noted
+                    }
+                    failure = err // Stays noted; the others can still arrive
+                    continue
                 }
-                failure = err // Stays noted; the others can still arrive
-                continue
-            }
-            const stillCurrent = await this.deps.auth.getAccess()
-            if (
-                !stillCurrent ||
-                accountKey(stillCurrent) !== accountKey(access)
-            ) {
-                this.fetched.delete(data.path)
-                return
-            }
-            if (found) {
-                yield batchOf(fileUpdate({ key, data }), this.deps.now())
+                if (!(await this.stillSignedIn(access))) {
+                    return
+                }
+                if (!file) {
+                    if (await this.isWanted(key)) {
+                        this.deps.events.emit('fileUnavailable', {
+                            key,
+                            error: `File ${kind}:${id} is not available on the server`,
+                        })
+                    }
+                } else if (kind === 'pdf') {
+                    await this.store(key, file, data.capturedAt)
+                } else {
+                    this.fetched.set(data.path, file)
+                    yield batchOf(fileUpdate({ key, data }), this.deps.now())
+                }
             }
             await this.deps.checkpoints().delete(noted.consumer)
             this.deps.events.emit('incomingChangesProcessed', { count: 1 })
@@ -205,5 +298,58 @@ export class FileDownloads {
         if (failure) {
             throw failure
         }
+    }
+
+    /**
+     * Brings here every file the server has, before the account is deleted.
+     * The check for missing files is daily and only knows of local records,
+     * so the server's own list is gone through
+     */
+    async ensureAllLocal(): Promise<LocalPreservationResult> {
+        const result: LocalPreservationResult = {
+            failures: [],
+            unavailable: [],
+        }
+        const access = await this.deps.auth.getAccess()
+        if (!access) {
+            result.failures.push(lostFile('media', 'Not signed in'))
+            return result
+        }
+        const pages = inPages(0, LIST_SIZE, (after) =>
+            access.client.files(access.token, after, LIST_SIZE),
+        )
+        for await (const rows of pages) {
+            for (const { key, data } of rows) {
+                const assetId = key.join(':')
+                try {
+                    if (await this.isStoredLocally(key)) {
+                        continue
+                    }
+                    // Throws rather than skips, so that no file goes unreported
+                    const current = await this.stillSignedIn(access)
+                    if (!current) {
+                        throw new Error(ACCOUNT_CHANGED)
+                    }
+                    const file = await this.fetch(current, key, data.path)
+                    if (!file) {
+                        if (await this.isWanted(key)) {
+                            result.unavailable.push(
+                                lostFile(assetId, 'The server file is missing'),
+                            )
+                        }
+                    } else if (await this.stillSignedIn(access)) {
+                        await this.store(key, file, data.capturedAt)
+                    } else {
+                        throw new Error(ACCOUNT_CHANGED)
+                    }
+                } catch (err) {
+                    result.failures.push(lostFile(assetId, err))
+                }
+            }
+        }
+        if (!(await this.stillSignedIn(access))) {
+            result.failures.push(lostFile('media', ACCOUNT_CHANGED))
+        }
+        return result
     }
 }
