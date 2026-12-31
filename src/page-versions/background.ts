@@ -22,6 +22,11 @@ import {
 import type { SettingStore } from 'src/util/settings'
 import type { PageWatch } from 'src/ai-tasks/page-change'
 import type { WatchStorage } from 'src/watching/storage'
+import {
+    lostFile,
+    LocalPreservationResult,
+} from 'src/sync/server/local-preservation'
+import { blobsEqual } from 'src/util/blobs-equal'
 
 /*
  * TODO(watching/frequency): one schedule serves two jobs, deciding whether a
@@ -73,10 +78,9 @@ export class PageVersionsBackground {
     /** One version for each load of a page, however many notes are made */
     private loads = new Map<string, Promise<string | undefined>>()
     private uploading: Promise<void> | null = null
-    private pulling: Promise<void> | null = null
     /** Told of a change while already looking */
-    private pullAgain = false
     /** While what the server holds is being brought back */
+    private pulling?: Promise<void>
     private holdingUploads = false
     /** Copies whose files are still being added */
     private keeping = new Set<string>()
@@ -482,7 +486,7 @@ export class PageVersionsBackground {
                     await storage.setPageVersionArchive({
                         id: version.id,
                         pending: 0,
-                        archive: null,
+                        archive: version.archive ?? null,
                     })
                 }
             } catch (err) {
@@ -496,26 +500,17 @@ export class PageVersionsBackground {
 
     /**
      * Keeps the text of every copy the server has on this device too, so that
-     * search finds what was copied on another one. The files stay there
+     * search finds what was copied on another one, with their archives back to
+     * the cutoff
      */
-    pullCopies(): Promise<void> {
-        this.pullAgain = true
-        this.pulling ??= (async () => {
-            try {
-                while (this.pullAgain) {
-                    this.pullAgain = false
-                    await this.pullOnce()
-                }
-            } catch (err) {
-                console.warn('Could not fetch page copies', err)
-            } finally {
-                this.pulling = null
-            }
-        })()
+    pullCopies(options: { archiveSince?: Date } = {}): Promise<void> {
+        this.pulling = this.pullOnce(options.archiveSince).catch((err) =>
+            console.warn('Could not fetch page copies', err),
+        )
         return this.pulling
     }
 
-    private async pullOnce() {
+    private async pullOnce(archiveSince?: Date) {
         const { remote, storage } = this.deps
         // Read first: what was sent by now is in the server's answer
         const here = await storage.getAllPageVersions()
@@ -554,6 +549,40 @@ export class PageVersionsBackground {
                 }
             }
         }
+        await this.keepArchives(new Set(ids), archiveSince)
+    }
+
+    /**
+     * Fetches the archives captured since the cutoff, all without one, and
+     * removes older ones which the server is seen to hold
+     */
+    private async keepArchives(ids: Set<string>, since?: Date) {
+        const { remote, storage } = this.deps
+        for (const copy of await storage.getAllPageVersions()) {
+            if (!ids.has(copy.id)) {
+                continue
+            }
+            const wanted = !since || copy.capturedAt >= since
+            try {
+                if (wanted && !copy.archive) {
+                    await this.ensureArchiveLocal(copy.id)
+                } else if (!wanted && copy.archive && !copy.pending) {
+                    const served = await remote.download(copy.id)
+                    if (served && (await blobsEqual(copy.archive, served))) {
+                        await storage.setPageVersionArchive({
+                            id: copy.id,
+                            pending: copy.pending,
+                            archive: null,
+                        })
+                    }
+                }
+            } catch (err) {
+                console.warn(
+                    `Could not fetch or remove page archive ${copy.id}`,
+                    err,
+                )
+            }
+        }
     }
 
     /**
@@ -561,37 +590,53 @@ export class PageVersionsBackground {
      * Uploads wait meanwhile, or one would be sent there and dropped here. What
      * is brought back is left to be sent to whichever account is next
      */
-    async keepServerCopies(remove: () => Promise<void>): Promise<void> {
+    async keepServerCopies(
+        remove: (result: LocalPreservationResult) => Promise<void>,
+    ): Promise<void> {
         const { remote, storage } = this.deps
         // A second call ending would let uploads go while the first still runs
         if (this.holdingUploads) {
-            throw new Error('Your account is already being deleted')
+            throw new Error('Page copies are already being brought back')
         }
         this.holdingUploads = true
         try {
             await this.archiving
             await this.uploading
+            const result: LocalPreservationResult = {
+                failures: [],
+                unavailable: [],
+            }
             for (const version of (await remote?.listAll?.()) ?? []) {
-                const local = await storage.getPageVersion(version.id)
-                let archive = local?.archive
                 try {
-                    archive ??= await remote.download(version.id)
+                    const local = await storage.getPageVersion(version.id)
+                    const archive =
+                        local?.archive ?? (await remote.download(version.id))
+                    if (archive) {
+                        await storage.putPageVersion({
+                            ...version,
+                            archive,
+                            pending: 1,
+                        })
+                    } else {
+                        result.unavailable.push(
+                            lostFile(
+                                version.id,
+                                'The server returned no archive',
+                            ),
+                        )
+                    }
                 } catch (err) {
                     // Already lost on the server: nothing is left to keep
                     if (isMissingFile(err)) {
-                        continue
+                        result.unavailable.push(
+                            lostFile(version.id, 'The server file is missing'),
+                        )
+                    } else {
+                        result.failures.push(lostFile(version.id, err))
                     }
-                    throw err
-                }
-                if (archive) {
-                    await storage.putPageVersion({
-                        ...version,
-                        archive,
-                        pending: 1,
-                    })
                 }
             }
-            await remove()
+            await remove(result)
         } finally {
             this.holdingUploads = false
         }
@@ -629,12 +674,24 @@ export class PageVersionsBackground {
         if (!id) {
             return null
         }
-        const local = await this.deps.storage.getPageVersion(id)
-        if (local?.archive) {
-            return blobToDataUrl(local.archive)
+        const archive = await this.ensureArchiveLocal(id)
+        return archive ? blobToDataUrl(archive) : null
+    }
+
+    /** The kept archive, else the server's, which is then kept with its copy */
+    private async ensureArchiveLocal(id: string): Promise<Blob | null> {
+        const copy = await this.deps.storage.getPageVersion(id)
+        if (copy?.archive) {
+            return copy.archive
         }
-        // Not stored: the server holds it, and archives are large
-        const fetched = await this.deps.remote?.download(id)
-        return fetched ? blobToDataUrl(fetched) : null
+        const fetched = (await this.deps.remote?.download(id)) ?? null
+        if (fetched && copy) {
+            await this.deps.storage.setPageVersionArchive({
+                id,
+                pending: copy.pending,
+                archive: fetched,
+            })
+        }
+        return fetched
     }
 }

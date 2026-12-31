@@ -34,6 +34,8 @@ export interface PageVersion {
     pending: 0 | 1
 }
 
+export type RetentionPolicy = { mode: 'all' } | { mode: 'recent'; days: number }
+
 /** Kept in local extension storage, under `pageVersions.` */
 export interface PageVersionSettings {
     /** Unless false: take a copy when a page is saved or annotated */
@@ -46,6 +48,12 @@ export interface PageVersionSettings {
     judgeChanges?: boolean
     /** Only if true: open saved pages now and then, as it uses background tabs */
     grabInBackground?: boolean
+    /** Which uploaded PDFs are kept on this device */
+    pdfRetention?: RetentionPolicy
+    /** Which web archives are */
+    archiveRetention?: RetentionPolicy
+    /** What both were set by, before they were set apart */
+    binaryRetention?: RetentionPolicy
 }
 
 /** A version, or whichever is newest of a page */

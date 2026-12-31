@@ -27,7 +27,7 @@ async function show() {
     const stored = id && (await background.getPageArchive({ id }))
     if (!stored) {
         about.textContent =
-            'There is no saved copy of this page yet. One is taken when you next visit it.'
+            'This saved copy is not available on this device or on the server.'
         return
     }
     const archive = await unpackArchive(await (await fetch(stored)).blob())

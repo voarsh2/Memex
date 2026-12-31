@@ -91,16 +91,25 @@ export class SupabasePageVersions implements PageVersionRemote {
     }
 
     byId: PageVersionRemote['byId'] = async (ids) => {
+        if (await this.deps.isHeld?.()) {
+            return []
+        }
         const { client, token } = await this.deps.auth.requireAccess()
         return (await client.pageVersionsById(token, ids)).map(fromRow)
     }
 
     deletedIds: PageVersionRemote['deletedIds'] = async (ids) => {
+        if (await this.deps.isHeld?.()) {
+            return []
+        }
         const { client, token } = await this.deps.auth.requireAccess()
         return client.deletedPageVersionIds(token, ids)
     }
 
     listAll: PageVersionRemote['listAll'] = async () => {
+        if (await this.deps.isHeld?.()) {
+            return []
+        }
         const { client, token } = await this.deps.auth.requireAccess()
         return (await client.allPageVersions(token)).map(fromRow)
     }
@@ -125,7 +134,7 @@ export class SupabasePageVersions implements PageVersionRemote {
 
     download: PageVersionRemote['download'] = async (id) => {
         const access = await this.deps.auth.getAccess()
-        if (!access) {
+        if (!access || (await this.deps.isHeld?.())) {
             return null
         }
         const { client, token } = access

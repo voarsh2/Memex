@@ -1,4 +1,11 @@
+// setupJest replaces the global Blob with an empty class
+import { Blob } from 'buffer'
 import { PageVersionsBackground } from './background'
+
+// Jest runs in Node, which has no FileReader
+jest.mock('@worldbrain/memex-common/ts/utils/blob-to-data-url', () => ({
+    blobToDataUrl: async (blob: Blob) => blob.text(),
+}))
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -188,7 +195,10 @@ describe('copies which have been deleted', () => {
             } as any,
             captureTab: jest.fn(),
             getLoadId: async () => 'load',
-            remote: remote as any,
+            remote: {
+                download: jest.fn(async () => null),
+                ...remote,
+            } as any,
         })
         const ids = async () =>
             (await background.listPageVersions(url)).map(({ id }) => id)
@@ -245,12 +255,14 @@ describe('keeping what the server holds before it is deleted', () => {
         return { background, putPageVersion }
     }
 
+    const nothingLost = { failures: [], unavailable: [] }
+
     it('brings the copies back before removing anything', async () => {
         const archive = new Blob(['page'])
         const { background, putPageVersion } = setup(
             jest.fn(async () => archive),
         )
-        await background.keepServerCopies(async () => {
+        const remove = jest.fn(async () => {
             expect(putPageVersion).toHaveBeenCalledWith({
                 id: 'only-there',
                 title: 'Herons',
@@ -258,65 +270,157 @@ describe('keeping what the server holds before it is deleted', () => {
                 pending: 1,
             })
         })
-        expect(putPageVersion).toHaveBeenCalled()
+        await background.keepServerCopies(remove)
+        expect(remove).toHaveBeenCalledWith(nothingLost)
     })
 
-    it('removes nothing if a copy cannot be downloaded', async () => {
+    it('holds uploads until the removal is done', async () => {
+        const { background } = setup(jest.fn(async () => new Blob(['page'])))
+        const again = jest.fn(async () => {})
+        await background.keepServerCopies(async () => {
+            await expect(background.keepServerCopies(again)).rejects.toThrow(
+                'already being brought back',
+            )
+        })
+        await background.keepServerCopies(again)
+        expect(again).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports every copy it could not bring back', async () => {
         const { background } = setup(
             jest.fn(async () => {
                 throw new Error('offline')
             }),
         )
         const remove = jest.fn(async () => {})
-        await expect(background.keepServerCopies(remove)).rejects.toThrow(
-            'offline',
-        )
-        expect(remove).not.toHaveBeenCalled()
+        await background.keepServerCopies(remove)
+        expect(remove).toHaveBeenCalledWith({
+            ...nothingLost,
+            failures: [{ assetId: 'only-there', error: 'offline' }],
+        })
     })
 })
 
-describe('Copies made on other devices', () => {
-    const copy = (id: string, extra: object = {}) => ({
-        id,
-        normalizedUrl: 'site.com/a',
-        textHash: id,
-        capturedAt: new Date(),
-        title: id,
-        text: id,
-        pending: 0 as const,
-        ...extra,
+const copy = (id: string, extra: object = {}) => ({
+    id,
+    normalizedUrl: 'site.com/a',
+    textHash: id,
+    capturedAt: new Date(),
+    title: id,
+    text: id,
+    pending: 0 as const,
+    ...extra,
+})
+
+/** A device holding the copies given, and what it asks of the server */
+function device(copies: any[], remote: object = {}) {
+    const here = new Map<string, any>(copies.map((c) => [c.id, c]))
+    const background = new PageVersionsBackground({
+        storage: {
+            getAllPageVersions: async () => [...here.values()],
+            getPendingPageVersions: async () =>
+                [...here.values()].filter((c) => c.pending),
+            getPageVersion: async (id: string) => here.get(id) ?? null,
+            putPageVersion: async (c: any) => here.set(c.id, c),
+            setPageVersionArchive: async (change: any) =>
+                here.set(change.id, { ...here.get(change.id), ...change }),
+            deletePageVersion: async (id: string) => here.delete(id),
+        } as any,
+        captureTab: jest.fn(),
+        getLoadId: async () => 'load',
+        remote: {
+            ids: async () => [...here.keys()],
+            byId: async (ids: string[]) => ids.map((id) => copy(id)),
+            deletedIds: async () => [],
+            download: async () => null,
+            ...remote,
+        } as any,
+    })
+    return { background, here, ids: () => [...here.keys()].sort() }
+}
+
+describe('page archive storage', () => {
+    const DECEMBER = new Date('2026-12-01T00:00:00Z')
+    const old = (archive: any) =>
+        copy('old', { capturedAt: new Date('2026-11-01T00:00:00Z'), archive })
+    const recent = (archive: any) =>
+        copy('recent', {
+            capturedAt: new Date('2026-12-30T00:00:00Z'),
+            archive,
+        })
+
+    it('retains an archive after uploading it', async () => {
+        const archive = new Blob(['page'])
+        const { background, here } = device(
+            [copy('new', { pending: 1, archive })],
+            { upload: async () => true },
+        )
+
+        await background.uploadPending()
+
+        expect(here.get('new')).toMatchObject({ pending: 0, archive })
     })
 
-    function setup(there: string[] | null, deleted = ['deleted-elsewhere']) {
-        const here = new Map(
+    it('fetches only those captured since the cutoff, all without one', async () => {
+        const download = jest.fn(async () => new Blob(['archive']))
+        const { background } = device([recent(null), old(null)], { download })
+
+        await background.pullCopies({ archiveSince: DECEMBER })
+        expect(download.mock.calls).toEqual([['recent']])
+
+        await background.pullCopies()
+        expect(download.mock.calls).toEqual([['recent'], ['old']])
+    })
+
+    it.each([
+        ['removes', 'the same', async () => new Blob(['local'])],
+        ['keeps', 'longer', async () => new Blob(['local-and-more'])],
+        [
+            'keeps',
+            'unreachable',
+            async () => {
+                throw new Error('offline')
+            },
+        ],
+    ])(
+        '%s an old one when the server copy is %s',
+        async (does, _, download) => {
+            const { background, here } = device([old(new Blob(['local']))], {
+                download,
+            })
+            const warn = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {})
+
+            await background.pullCopies({ archiveSince: DECEMBER })
+
+            expect(!here.get('old').archive).toBe(does === 'removes')
+            warn.mockRestore()
+        },
+    )
+})
+
+describe('Copies made on other devices', () => {
+    const synced = (there: string[] | null, deleted: string[]) =>
+        device(
             [
                 copy('sent'),
-                copy('deleted-elsewhere'),
+                copy('deleted-elsewhere', { archive: new Blob(['archive']) }),
                 copy('waiting', { pending: 1 }),
-                copy('brought-back', { archive: new Blob() }),
-            ].map((c) => [c.id, c]),
-        )
-        const background = new PageVersionsBackground({
-            storage: {
-                getAllPageVersions: async () => [...here.values()],
-                getPageVersion: async (id: string) => here.get(id) ?? null,
-                putPageVersion: async (c: any) => here.set(c.id, c),
-                deletePageVersion: async (id: string) => here.delete(id),
-            } as any,
-            captureTab: jest.fn(),
-            getLoadId: async () => 'load',
-            remote: {
+                copy('brought-back', { archive: new Blob(['archive']) }),
+            ],
+            {
                 ids: async () => there,
-                byId: async (ids: string[]) => ids.map((id) => copy(id)),
                 deletedIds: async (ids: string[]) =>
                     ids.filter((id) => deleted.includes(id)),
-            } as any,
-        })
-        return { background, ids: () => [...here.keys()].sort() }
-    }
+            },
+        )
 
     it('keeps the text of each here, and drops those deleted elsewhere', async () => {
-        const { background, ids } = setup(['sent', 'made-elsewhere'])
+        const { background, ids } = synced(
+            ['sent', 'made-elsewhere'],
+            ['deleted-elsewhere'],
+        )
 
         await background.pullCopies()
 
@@ -330,7 +434,7 @@ describe('Copies made on other devices', () => {
 
     it('keeps those a server lacks without having deleted them', async () => {
         // As after it was reset or restored
-        const { background, ids } = setup([], [])
+        const { background, ids } = synced([], [])
 
         await background.pullCopies()
 
@@ -339,48 +443,51 @@ describe('Copies made on other devices', () => {
     })
 
     it('leaves all as it is when the server cannot be asked', async () => {
-        const { background, ids } = setup(null)
+        const { background, ids } = synced(null, ['deleted-elsewhere'])
+        const before = ids()
 
         await background.pullCopies()
 
-        expect(ids()).toEqual([
-            'brought-back',
-            'deleted-elsewhere',
-            'sent',
-            'waiting',
-        ])
+        expect(ids()).toEqual(before)
     })
 
-    it('drops an archived local copy when the server recorded its deletion', async () => {
-        const deleted = 'deleted-elsewhere'
-        const here = new Map(
-            [
-                copy('sent'),
-                copy(deleted, { archive: new Blob(['archive']) }),
-            ].map((c) => [c.id, c]),
-        )
-        const deletePageVersion = jest.fn(async (id: string) => {
-            here.delete(id)
-        })
-        const background = new PageVersionsBackground({
-            storage: {
-                getAllPageVersions: async () => [...here.values()],
-                getPageVersion: async (id: string) => here.get(id),
-                deletePageVersion,
-            } as any,
-            captureTab: jest.fn(),
-            getLoadId: async () => 'load',
-            remote: {
-                ids: async () => ['sent'],
-                byId: async () => [],
-                deletedIds: async (ids: string[]) =>
-                    ids.filter((id) => id === deleted),
-            } as any,
+    it('fetches the archive of a newly discovered copy', async () => {
+        const archive = new Blob(['new archive'])
+        const { background, here } = device([], {
+            ids: async () => ['new'],
+            download: async () => archive,
         })
 
         await background.pullCopies()
 
-        expect(deletePageVersion).toHaveBeenCalledWith(deleted)
-        expect(here.has(deleted)).toBe(false)
+        expect(here.get('new')).toMatchObject({ archive, pending: 0 })
+    })
+
+    it('asks again for an archive the server did not give before', async () => {
+        const archive = new Blob(['retried archive'])
+        const download = jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce(archive)
+        const { background, here } = device([copy('existing')], { download })
+
+        await background.pullCopies()
+        expect(here.get('existing').archive).toBeUndefined()
+
+        await background.pullCopies()
+        expect(here.get('existing').archive).toBe(archive)
+    })
+
+    it('opens a removed archive and keeps it again', async () => {
+        const archive = new Blob(['opened archive'])
+        const { background, here } = device(
+            [copy('existing', { archive: null })],
+            { download: async () => archive },
+        )
+
+        expect(await background.getPageArchive({ id: 'existing' })).toBe(
+            'opened archive',
+        )
+        expect(here.get('existing').archive).toBe(archive)
     })
 })
