@@ -1168,4 +1168,34 @@ describe('SpacePickerLogic', () => {
         expect(entryPickerLogic['focusIndex']).toBe(-1)
         expect(testLogic.state.focusedListRenderedId).toEqual(null)
     })
+
+    it('should unselect a Space when its entry is pressed', async ({
+        device,
+    }) => {
+        const unselected: Array<string | number> = []
+        const { testLogic, annotationsCache } = await setupLogicHelper({
+            device,
+            skipTestData: true,
+            shouldHydrateCacheOnInit: false,
+            initialSelectedListIds: [1],
+            unselectEntry: async (id) => {
+                unselected.push(id)
+            },
+        })
+        const { unifiedId } = annotationsCache.addList({
+            name: 'a',
+            type: 'user-list',
+            localId: 1,
+            unifiedAnnotationIds: [],
+            hasRemoteAnnotationsToLoad: false,
+        })
+        await testLogic.init()
+
+        await testLogic.processEvent('pressEntry', {
+            entry: { localId: 1, unifiedId } as any,
+        })
+
+        expect(unselected).toEqual([1])
+        expect(testLogic.state.selectedListIds).toEqual([])
+    })
 })

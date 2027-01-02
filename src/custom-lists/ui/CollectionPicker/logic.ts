@@ -858,6 +858,15 @@ export default class SpacePickerLogic extends UILogic<
         await this._pressEntry(event.entry.localId, previousState)
     }
 
+    /** For a handler which goes on to work with what it has just changed */
+    private applyAndEmitMutation(
+        state: SpacePickerState,
+        mutation: UIMutation<SpacePickerState>,
+    ): SpacePickerState {
+        this.emitMutation(mutation)
+        return this.withMutation(state, mutation)
+    }
+
     private async _pressEntry(
         localListId: number,
         previousState: SpacePickerState,
