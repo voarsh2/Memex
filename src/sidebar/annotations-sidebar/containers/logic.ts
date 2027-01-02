@@ -771,6 +771,21 @@ export class SidebarContainerLogic extends UILogic<
                 loadState: { $set: 'running' },
             })
 
+            // Read first: the dashboard's sidebar has no page yet and leaves
+            // early below, and what comes between may wait on the network
+            const isAutoAddEnabled = await this.syncSettings.extension.get(
+                'shouldAutoAddSpaces',
+            )
+            this.emitMutation({
+                isAutoAddEnabled: { $set: isAutoAddEnabled ?? true },
+            })
+            if (isAutoAddEnabled == null) {
+                await this.syncSettings.extension.set(
+                    'shouldAutoAddSpaces',
+                    true,
+                )
+            }
+
             const currentUser = await this.options.authBG?.getCurrentUser()
             if (currentUser) {
                 this.emitMutation({
@@ -860,25 +875,6 @@ export class SidebarContainerLogic extends UILogic<
             const highlightColors = await this.fetchHighlightColors()
 
             this.emitMutation({ highlightColors: { $set: highlightColors } })
-
-            // Load the setting for the auto-adding of notes to spaces
-            const isAutoAddEnabled = await this.syncSettings.extension.get(
-                'shouldAutoAddSpaces',
-            )
-
-            if (isAutoAddEnabled == null) {
-                this.emitMutation({
-                    isAutoAddEnabled: { $set: true },
-                })
-                return this.syncSettings.extension.set(
-                    'shouldAutoAddSpaces',
-                    true,
-                )
-            } else {
-                this.emitMutation({
-                    isAutoAddEnabled: { $set: isAutoAddEnabled },
-                })
-            }
         })
         annotationsCache.events.addListener(
             'newAnnotationsState',

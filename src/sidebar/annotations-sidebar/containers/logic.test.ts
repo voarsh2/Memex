@@ -101,7 +101,9 @@ const setupLogicHelper = async ({
         await setupTestData(device)
     }
 
-    const windowAPI = new WindowMock({ fullPageUrl })
+    const windowAPI = new WindowMock({
+        fullPageUrl: fullPageUrl ?? DATA.TAB_URL_1,
+    })
 
     const analytics = new FakeAnalytics()
     const sidebarLogic = new SidebarContainerLogic({
@@ -296,6 +298,17 @@ describe('SidebarContainerLogic', () => {
             },
             { shouldSkip: true },
         )
+
+        it('should load the auto-add setting without a page, as on the dashboard', async ({
+            device,
+        }) => {
+            const { sidebar } = await setupLogicHelper({
+                device,
+                fullPageUrl: null,
+            })
+
+            expect(sidebar.state.isAutoAddEnabled).toBe(true)
+        })
 
         it('should be able to toggle sidebar lock', async ({ device }) => {
             const { sidebar } = await setupLogicHelper({ device })
@@ -1562,9 +1575,7 @@ describe('SidebarContainerLogic', () => {
                 mainBtnPressed: true,
             })
 
-            expect(
-                sidebar.state.annotations.byId[unifiedAnnotationId],
-            ).toEqual(
+            expect(sidebar.state.annotations.byId[unifiedAnnotationId]).toEqual(
                 expect.objectContaining({
                     comment: 'edited comment',
                     privacyLevel: AnnotationPrivacyLevels.SHARED,
