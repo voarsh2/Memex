@@ -31,7 +31,8 @@ describe('Storage initialization', () => {
             getDexieHistory(setup.storageManager.registry),
         )
 
-        expect(normalizeDexieHistory(dexieHistory)).toEqual(
+        const history = normalizeDexieHistory(dexieHistory)
+        expect(history.slice(0, 42)).toEqual(
             normalizeDexieHistory([
                 {
                     schema: {
@@ -1539,5 +1540,21 @@ describe('Storage initialization', () => {
                 },
             ]),
         )
+
+        // Reading and playback progress: each version only adds a collection
+        const added = [
+            ['consumptionProgress', 'resourceKey', '2026-12-31'],
+            ['consumptionReadingProgress', 'resourceKey', '2027-01-01'],
+            ['consumptionSessions', 'id, resourceKey', '2027-01-01T12:00:00Z'],
+        ]
+        expect(history.length).toEqual(42 + added.length)
+        added.forEach(([collection, indices, date], i) => {
+            const { schema } = history[41 + i]
+            expect(history[42 + i]).toEqual({
+                schema: { ...schema, [collection]: indices },
+                dexieSchemaVersion: 43 + i,
+                storexSchemaVersion: new Date(date),
+            })
+        })
     })
 })
