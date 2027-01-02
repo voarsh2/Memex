@@ -318,6 +318,10 @@ export interface AnnotationsSidebarProps extends SidebarContainerState {
     showSpacesTab: () => void
     isAutoAddEnabled: boolean
     toggleAutoAdd: () => void
+    addAnnotationToList: (
+        unifiedAnnotationId: UnifiedAnnotation['unifiedId'],
+        localListId: number,
+    ) => void
     toggleAutoAddBulk: (toggleState: boolean) => void
     bulkSelectAnnotations: (annotationIds: string[]) => void
     bulkSelectionState: string[]
@@ -362,6 +366,8 @@ interface AnnotationsSidebarState {
     showAllNotesShareMenu: boolean
     showPageSpacePicker: boolean
     showSortDropDown: boolean
+    /** The Space whose view also shows the page's notes it leaves out */
+    notesOutsideShownFor?: UnifiedList['unifiedId'] | null
     linkCopyState: boolean
     othersOrOwnAnnotationsState: {
         [unifiedId: string]: 'othersAnnotations' | 'ownAnnotations' | 'all'
@@ -777,6 +783,75 @@ export class AnnotationsSidebar extends React.Component<
             <LoadingIndicatorStyled size={size ? size : undefined} />
         </LoadingIndicatorContainer>
     )
+
+    /**
+     * A Space's view holds only the notes put in it, so say what else there
+     * is on the page. Nothing is added, and so shared, unless asked
+     */
+    private renderNotesOutsideList(listData: UnifiedList) {
+        if (listData.localId == null) {
+            return null
+        }
+        const notes = Object.values(this.props.annotations.byId).filter(
+            (note) =>
+                note.localId != null &&
+                note.normalizedPageUrl === this.props.normalizedPageUrl &&
+                !note.unifiedListIds.includes(listData.unifiedId),
+        )
+        if (!notes.length) {
+            return null
+        }
+        const shown = this.state.notesOutsideShownFor === listData.unifiedId
+        return (
+            <NotesOutside data-testid="notes-outside-space">
+                <NotesOutsideToggle
+                    onClick={() =>
+                        this.setState({
+                            notesOutsideShownFor: shown
+                                ? null
+                                : listData.unifiedId,
+                        })
+                    }
+                >
+                    <Icon
+                        icon={shown ? 'arrowDown' : 'arrowRight'}
+                        heightAndWidth="16px"
+                        color="greyScale5"
+                        hoverOff
+                    />
+                    {notes.length} more {notes.length === 1 ? 'note' : 'notes'}{' '}
+                    on this page, not in this Space
+                </NotesOutsideToggle>
+                {shown &&
+                    notes.map((note) => (
+                        <NoteOutside key={note.unifiedId}>
+                            <NoteOutsideText>
+                                {note.body && (
+                                    <NoteOutsideHighlight>
+                                        {plainTextOf(note.body)}
+                                    </NoteOutsideHighlight>
+                                )}
+                                {note.comment && (
+                                    <span>{plainTextOf(note.comment)}</span>
+                                )}
+                            </NoteOutsideText>
+                            <PrimaryAction
+                                size="small"
+                                type="tertiary"
+                                icon="plus"
+                                label="Add to Space"
+                                onClick={() =>
+                                    this.props.addAnnotationToList(
+                                        note.unifiedId,
+                                        listData.localId,
+                                    )
+                                }
+                            />
+                        </NoteOutside>
+                    ))}
+            </NotesOutside>
+        )
+    }
 
     private renderListAnnotations(
         unifiedListId: UnifiedList['unifiedId'],
@@ -1303,6 +1378,7 @@ export class AnnotationsSidebar extends React.Component<
                     </>
                 )}
                 {listAnnotations}
+                {this.renderNotesOutsideList(listData)}
                 {this.renderAnnotationDropdowns()}
                 <Spacer height={120} />
             </FollowedNotesContainer>
@@ -4743,6 +4819,60 @@ const AnnotationBox = styled.div<{
     position: relative;
     margin-bottom: 5px;
 `
+
+const NotesOutside = styled.div`
+    display: flex;
+    flex-direction: column;
+    grid-gap: 8px;
+    margin-top: 10px;
+`
+
+const NotesOutsideToggle = styled.button`
+    display: flex;
+    align-items: center;
+    grid-gap: 5px;
+    padding: 5px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    color: ${(props) => props.theme.colors.greyScale5};
+`
+
+const NoteOutside = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    grid-gap: 5px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px dashed ${(props) => props.theme.colors.greyScale3};
+`
+
+const NoteOutsideText = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    grid-gap: 5px;
+    font-size: 13px;
+    line-height: 19px;
+    color: ${(props) => props.theme.colors.greyScale6};
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    overflow: hidden;
+`
+
+const NoteOutsideHighlight = styled.div`
+    padding-left: 8px;
+    border-left: 3px solid ${(props) => props.theme.colors.prime1};
+`
+
+/** Highlights and notes are kept as HTML */
+const plainTextOf = (html: string) =>
+    new DOMParser().parseFromString(html, 'text/html').body.textContent.trim()
 
 const FollowedNotesContainer = styled.div<{ zIndex: number }>`
     display: flex;

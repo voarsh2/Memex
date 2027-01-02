@@ -412,6 +412,73 @@ describe('SidebarContainerLogic', () => {
     })
 
     describe('spaces tab', () => {
+        it('should put a note the Space left out into it', async ({
+            device,
+        }) => {
+            const { sidebar, annotationsCache } = await setupLogicHelper({
+                device,
+                withAuth: true,
+                skipTestData: true,
+            })
+            const { customLists, directLinking } = device.backgroundModules
+            const { localListId } =
+                await customLists.remoteFunctions.createCustomList({
+                    name: 'A Space',
+                })
+            const localId = await insertBackgroundFunctionTab(
+                directLinking.remoteFunctions,
+            ).createAnnotation(
+                { pageUrl: DATA.TAB_URL_1, comment: 'left out' },
+                { skipPageIndexing: true },
+            )
+            const { unifiedId: listId } = annotationsCache.addList({
+                type: 'user-list',
+                name: 'A Space',
+                localId: localListId,
+                unifiedAnnotationIds: [],
+                hasRemoteAnnotationsToLoad: false,
+                creator: DATA.CREATOR_1,
+            })
+            const { unifiedId: noteId } = annotationsCache.addAnnotation({
+                localId,
+                normalizedPageUrl: normalizeUrl(DATA.TAB_URL_1),
+                comment: 'left out',
+                createdWhen: 1,
+                lastEdited: 1,
+                privacyLevel: AnnotationPrivacyLevels.PRIVATE,
+                unifiedListIds: [],
+                localListIds: [],
+                creator: DATA.CREATOR_1,
+            })
+
+            await sidebar.processEvent('updateListsForAnnotation', {
+                added: localListId,
+                deleted: null,
+                unifiedAnnotationId: noteId,
+            })
+
+            expect(
+                annotationsCache.annotations.byId[noteId].unifiedListIds,
+            ).toContain(listId)
+            expect(
+                annotationsCache.lists.byId[listId].unifiedAnnotationIds,
+            ).toContain(noteId)
+
+            await sidebar.processEvent('setSpacePickerAnnotationInstance', {
+                state: {
+                    instanceId: `${listId}-${noteId}`,
+                    position: 'footer',
+                },
+            })
+            await sidebar.processEvent('updateListsForAnnotation', {
+                added: null,
+                deleted: localListId,
+                unifiedAnnotationId: noteId,
+            })
+
+            expect(sidebar.state.spacePickerAnnotationInstance).toBeNull()
+        })
+
         it(
             'should hydrate the page annotations cache with annotations and lists data from the DB upon init',
             async ({ device }) => {

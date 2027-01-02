@@ -971,6 +971,34 @@ export class SidebarContainerLogic extends UILogic<
 
     private cacheAnnotationsSubscription: PageAnnotationsCacheEvents['newAnnotationsState'] =
         (nextAnnotations) => {
+            // A note has a card on its tab and one in each of its Spaces.
+            // Foreign lists won't show up in the spaces tab
+            const cards = normalizedStateToArray(nextAnnotations).flatMap(
+                (annot) =>
+                    [
+                        undefined,
+                        ...annot.unifiedListIds.filter(
+                            (unifiedListId) =>
+                                !this.options.annotationsCache.lists.byId[
+                                    unifiedListId
+                                ]?.isForeignList,
+                        ),
+                    ].map(
+                        (location) =>
+                            [
+                                generateAnnotationCardInstanceId(
+                                    annot,
+                                    location,
+                                ),
+                                annot,
+                            ] as const,
+                    ),
+            )
+            // Taking a note out of the Space being viewed removes its card,
+            // and so any menu open from it
+            const cardIds = new Set(cards.map(([id]) => id))
+            const ifShown = (id: string | null) => (cardIds.has(id) ? id : null)
+
             this.emitMutation({
                 noteCreateState: { $set: 'success' },
                 annotations: { $set: nextAnnotations },
@@ -979,50 +1007,19 @@ export class SidebarContainerLogic extends UILogic<
                         prev: SidebarContainerState['annotationCardInstances'],
                     ) =>
                         fromPairs(
-                            normalizedStateToArray(nextAnnotations)
-                                .map((annot) => {
-                                    const cardIdForMyAnnotsTab =
-                                        generateAnnotationCardInstanceId(annot)
-
-                                    return [
-                                        ...annot.unifiedListIds
-                                            // Don't create annot card instances for foreign lists (won't show up in spaces tab)
-                                            .filter(
-                                                (unifiedListId) =>
-                                                    !this.options
-                                                        .annotationsCache.lists
-                                                        .byId[unifiedListId]
-                                                        ?.isForeignList,
-                                            )
-                                            .map((unifiedListId) => {
-                                                const cardIdForListInstance =
-                                                    generateAnnotationCardInstanceId(
-                                                        annot,
-                                                        unifiedListId,
-                                                    )
-
-                                                return [
-                                                    cardIdForListInstance,
-                                                    prev[
-                                                        cardIdForListInstance
-                                                    ] ??
-                                                        initAnnotationCardInstance(
-                                                            annot,
-                                                        ),
-                                                ]
-                                            }),
-                                        [
-                                            cardIdForMyAnnotsTab,
-                                            prev[cardIdForMyAnnotsTab] ??
-                                                initAnnotationCardInstance(
-                                                    annot,
-                                                ),
-                                        ],
-                                    ]
-                                })
-                                .flat(),
+                            cards.map(([id, annot]) => [
+                                id,
+                                prev[id] ?? initAnnotationCardInstance(annot),
+                            ]),
                         ),
                 },
+                spacePickerAnnotationInstance: {
+                    $apply: (
+                        prev: SidebarContainerState['spacePickerAnnotationInstance'],
+                    ) => (cardIds.has(prev?.instanceId) ? prev : null),
+                },
+                shareMenuAnnotationInstanceId: { $apply: ifShown },
+                copyPasterAnnotationInstanceId: { $apply: ifShown },
                 // Ensure conversation states exist for any shared annotation in any shared list
                 conversations: {
                     $apply: (prev: SidebarContainerState['conversations']) => {

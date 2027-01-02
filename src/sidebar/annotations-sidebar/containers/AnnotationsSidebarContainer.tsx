@@ -1778,6 +1778,16 @@ export class AnnotationsSidebarContainer<
                             toggleAutoAdd={() =>
                                 this.processEvent('toggleAutoAdd', null)
                             }
+                            addAnnotationToList={(
+                                unifiedAnnotationId,
+                                localListId,
+                            ) =>
+                                this.processEvent('updateListsForAnnotation', {
+                                    added: localListId,
+                                    deleted: null,
+                                    unifiedAnnotationId,
+                                })
+                            }
                             toggleAutoAddBulk={(toggleState) => {
                                 this.processEvent('toggleAutoAddBulk', {
                                     shouldAutoAdd: toggleState,
