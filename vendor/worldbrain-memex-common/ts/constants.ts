@@ -14,6 +14,7 @@ export const EVENT_PROVIDER_DOMAINS = [
     // 'facebook.com', Commented out as this would match many non-event pages
     'zoom.us',
     'lu.ma',
+    'luma.com',
 ]
 
 export const EVENT_PROVIDER_URLS = [

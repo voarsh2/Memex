@@ -78,6 +78,12 @@ export interface PageVersionsRemoteInterface {
     setWatch(args: { target: WatchTarget; watch: Watch | null }): Promise<void>
     /** Changes to show the reader, newest first */
     listUpdates(): Promise<PageUpdate[]>
+    dismissDate(args: { pageUrl: string; key: string }): Promise<void>
+    recordKeptDate(args: { pageUrl: string; noteUrl: string }): Promise<void>
+    listAgenda(args: {
+        locale?: string
+        query?: string
+    }): Promise<import('src/agenda/build-agenda').AgendaCard[]>
     /** Every copy of a page, newest first */
     listPageVersions(url: string): Promise<PageVersionSummary[]>
     /** Keeps the page in the tab in front as it is now. Null if it couldn't */

@@ -11,6 +11,10 @@ import ListShareModal from '@worldbrain/memex-common/ts/content-sharing/ui/list-
 import { sizeConstants } from 'src/dashboard-refactor/constants'
 import { StatefulUIElement } from 'src/util/ui-logic'
 import NotificationsView from 'src/watching/NotificationsView'
+import { createAnnotation } from 'src/annotations/annotation-save-logic'
+import { keepNote } from 'src/agenda/keep-note'
+import { stateToSearchParams } from './util'
+import AgendaView from 'src/agenda/AgendaView'
 import { pageVersions } from 'src/util/remote-functions-background'
 import { DashboardLogic } from './logic'
 import type { RootState, Events, DashboardDependencies } from './types'
@@ -954,6 +958,46 @@ export class DashboardContainer extends StatefulUIElement<
 
         return (
             <SearchResultsContainer
+                agenda={
+                    searchResults.searchType === 'events' && (
+                        <AgendaView
+                            filters={{
+                                ...stateToSearchParams(
+                                    this.state,
+                                    this.props.annotationsCache,
+                                ),
+                                // Not the bound which pages through results
+                                untilWhen: searchFilters.dateTo,
+                            }}
+                            keep={async (card, item) => {
+                                const { savePromise } = await createAnnotation({
+                                    annotationData: {
+                                        fullPageUrl: card.url,
+                                        pageTitle: card.title,
+                                        comment: keepNote(item, card.title),
+                                    },
+                                    annotationsBG: this.props.annotationsBG,
+                                    contentSharingBG: this.props.contentShareBG,
+                                    syncSettingsBG: this.props.syncSettingsBG,
+                                    skipPageIndexing: true,
+                                })
+                                await pageVersions.recordKeptDate({
+                                    pageUrl: card.pageUrl,
+                                    noteUrl: await savePromise,
+                                })
+                            }}
+                            dismiss={(args) => pageVersions.dismissDate(args)}
+                            listAgenda={(args) =>
+                                pageVersions.listAgenda(args)
+                            }
+                            openNote={(noteId) =>
+                                this.processEvent('goToHighlightInNewTab', {
+                                    noteId,
+                                })
+                            }
+                        />
+                    )
+                }
                 inPageMode={this.props.inPageMode}
                 onConsumptionProgressCleared={() =>
                     this.processEvent('search', null)

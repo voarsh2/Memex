@@ -86,6 +86,8 @@ export type Props = RootState &
         | 'onEventSearchSwitch'
     > & {
         annotationsCache: PageAnnotationsCacheInterface // TODO: Ideally this doesn't need to be passed down here
+        /** Shown in place of the results, under the same tabs */
+        agenda?: React.ReactNode
         isSpacesSidebarLocked?: boolean
         isNotesSidebarShown?: boolean
         searchFilters?: any
@@ -1189,8 +1191,10 @@ export default class SearchResultsContainer extends React.Component<
                         ref={this.ResultsScrollContainerRef}
                     >
                         {this.renderTutorialBox()}
-                        {this.renderResultsByDay()}
-                        {this.props.areResultsExhausted &&
+                        {/* The Events tab is its own list, by date */}
+                        {this.props.agenda || this.renderResultsByDay()}
+                        {!this.props.agenda &&
+                            this.props.areResultsExhausted &&
                             this.props.searchState === 'success' &&
                             this.props.clearInboxLoadState !== 'running' &&
                             this.props.searchResults.allIds.length > 0 && (

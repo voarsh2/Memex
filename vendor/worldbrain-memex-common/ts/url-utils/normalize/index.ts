@@ -12,7 +12,13 @@ export const PROTOCOL_PATTERN = /^\w+:\/\//
  * but specific params from the query string.
  */
 function applyQueryParamsRules(url: string): string {
-    const parsedUrl = new URL(url)
+    let parsedUrl: URL
+    try {
+        parsedUrl = new URL(url)
+    } catch {
+        // Not a web address, as a local file's ID with its protocol gone
+        return url
+    }
     const rulesObj = queryParamRules.get(parsedUrl.hostname)
 
     // Base case; domain doesn't have any special normalization rules

@@ -108,7 +108,13 @@ export class PageVersionsBackground {
             }) => Promise<{ keep: boolean; note?: string; alert?: boolean }>
             watches?: Pick<
                 WatchStorage,
-                'watchOf' | 'getWatch' | 'setWatch' | 'listUpdates'
+                | 'watchOf'
+                | 'getWatch'
+                | 'setWatch'
+                | 'listUpdates'
+                | 'listAgenda'
+                | 'dismissDate'
+                | 'recordKeptDate'
             >
             /** A watched page has a change to show its reader */
             onAlert?: () => unknown
@@ -135,6 +141,9 @@ export class PageVersionsBackground {
             getWatch: this.deps.watches?.getWatch,
             setWatch: this.deps.watches?.setWatch,
             listUpdates: this.deps.watches?.listUpdates,
+            listAgenda: this.deps.watches?.listAgenda,
+            dismissDate: this.deps.watches?.dismissDate,
+            recordKeptDate: this.deps.watches?.recordKeptDate,
         }
     }
 

@@ -27,6 +27,10 @@ export const COLLECTION_DEFINITIONS: StorageModuleCollections = {
             description: { type: 'text', optional: true },
             // Set while its changes are wanted: { lookFor?: string }
             watch: { type: 'json', optional: true },
+            // Dates found on the page which its reader said are not events
+            dismissedDates: { type: 'json', optional: true },
+            // The notes which keeping such a date created
+            keptDateNotes: { type: 'json', optional: true },
         },
         indices: [
             { field: 'url', pk: true },

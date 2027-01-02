@@ -1,6 +1,17 @@
 import type StorageManager from '@worldbrain/storex/ts'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import type { PageVersion } from 'src/page-versions/types'
+import { AgendaCard, buildAgenda } from 'src/agenda/build-agenda'
+import { SPECIAL_LIST_IDS } from '@worldbrain/memex-common/ts/storage/modules/lists/constants'
+import {
+    consumptionState,
+    findConsumptionProgress,
+} from '@worldbrain/memex-common/ts/consumption-progress/filter'
+import type { AnyConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import {
+    CONSUMPTION_PROGRESS_COLLECTION,
+    READING_CONSUMPTION_PROGRESS_COLLECTION,
+} from '@worldbrain/memex-common/ts/consumption-progress/constants'
 import type {
     PageUpdate,
     Watch,
@@ -15,11 +26,13 @@ type PageRecord = {
     url: string
     fullUrl?: string
     fullTitle?: string
-    watch?: Watch | EffectivePageWatch | null
+    watch?: Watch | null
+    dismissedDates?: string[] | null
+    keptDateNotes?: string[] | null
 }
 type ListRecord = {
     id: number
-    watch?: Watch | EffectivePageWatch | null
+    watch?: Watch | null
 }
 type ListEntryRecord = { listId: number; pageUrl: string }
 
@@ -65,7 +78,16 @@ export class WatchStorage {
         },
     ) {}
 
-    private collection(name: 'pages' | 'customLists' | 'pageListEntries') {
+    private collection(
+        name:
+            | 'pages'
+            | 'customLists'
+            | 'pageListEntries'
+            | 'bookmarks'
+            | 'annotations'
+            | 'consumptionProgress'
+            | 'consumptionReadingProgress',
+    ) {
         return this.deps.storageManager.collection(name)
     }
 
@@ -100,7 +122,7 @@ export class WatchStorage {
     }
 
     /** What one page is watched for, or null. Asked on each visit */
-    async watchOf(pageUrl: string): Promise<PageWatch | null> {
+    async watchOf(pageUrl: string): Promise<EffectivePageWatch | null> {
         const url = normalizeUrl(pageUrl)
         const entries = await this.collection(
             'pageListEntries',
@@ -117,8 +139,8 @@ export class WatchStorage {
     }
 
     /** By URL, each watched page: itself, or through a space it is in */
-    async watchedPages(): Promise<Map<string, PageWatch>> {
-        const watched = new Map<string, PageWatch>()
+    async watchedPages(): Promise<Map<string, EffectivePageWatch>> {
+        const watched = new Map<string, EffectivePageWatch>()
         const add = (url: string, record: Watched) => {
             const found = watched.get(url)
             watched.set(
@@ -153,6 +175,117 @@ export class WatchStorage {
         }
         return watched
     }
+
+    /** What highlights, notes and pages say is coming */
+    listAgenda = async (
+        args: { locale?: string; query?: string } = {},
+    ): Promise<AgendaCard[]> => {
+        const all = <T>(name: Parameters<WatchStorage['collection']>[0]) =>
+            this.collection(name).findObjects<T>({})
+        const notes = await all<{
+            url: string
+            pageUrl: string
+            pageTitle?: string
+            body?: string
+            comment?: string
+            createdWhen: Date
+        }>('annotations')
+        const bookmarks = await all<{ url: string; time: number }>('bookmarks')
+        const entries = await all<ListEntryRecord & { createdAt: Date }>(
+            'pageListEntries',
+        )
+        const lists = await all<ListRecord & { name: string }>('customLists')
+        const watched = await this.watchedPages()
+        const copies = new Map<string, PageVersion>()
+        for (const copy of await this.deps.getCopies()) {
+            const held = copies.get(copy.normalizedUrl)
+            if (!held || +copy.capturedAt > +held.capturedAt) {
+                copies.set(copy.normalizedUrl, copy)
+            }
+        }
+
+        const progress = [
+            ...(await all<AnyConsumptionProgress>(
+                CONSUMPTION_PROGRESS_COLLECTION,
+            )),
+            ...(await all<AnyConsumptionProgress>(
+                READING_CONSUMPTION_PROGRESS_COLLECTION,
+            )),
+        ]
+        const saved = new Map<string, number>()
+        const add = (url: string, when: Date | number) =>
+            saved.set(url, Math.max(saved.get(url) ?? 0, +when))
+        bookmarks.forEach(({ url, time }) => add(url, time))
+        entries.forEach(({ pageUrl, createdAt }) => add(pageUrl, createdAt))
+
+        const urls = new Set([
+            ...saved.keys(),
+            ...watched.keys(),
+            ...notes.map((note) => note.pageUrl),
+        ])
+        const pages = await this.collection('pages').findObjects<
+            PageRecord & { text?: string }
+        >({ url: { $in: [...urls] } })
+        // Inbox and the like are not Spaces the reader made
+        const special = new Set<number>(Object.values(SPECIAL_LIST_IDS))
+        const listNames = new Map(
+            lists
+                .filter((list) => !special.has(list.id))
+                .map((list) => [list.id, list.name]),
+        )
+
+        return buildAgenda({
+            ...args,
+            notes: notes.map((note) => ({
+                ...note,
+                createdWhen: +(note.createdWhen ?? 0),
+            })),
+            pages: pages.map((page) => {
+                const copy = copies.get(page.url)
+                const listIds = entries
+                    .filter((entry) => entry.pageUrl === page.url)
+                    .map((entry) => entry.listId)
+                const url = page.fullUrl ?? `https://${page.url}`
+                return {
+                    pageUrl: page.url,
+                    listIds,
+                    progress: consumptionState(
+                        findConsumptionProgress(progress, url),
+                    ),
+                    dismissed: page.dismissedDates ?? [],
+                    url,
+                    title: page.fullTitle || page.url,
+                    text: copy?.text || page.text || '',
+                    readWhen: +(copy?.capturedAt ?? saved.get(page.url) ?? 0),
+                    watched: watched.has(page.url),
+                    spaces: listIds
+                        .map((id) => listNames.get(id))
+                        .filter(Boolean),
+                }
+            }),
+        })
+    }
+
+    private async addToPage(
+        pageUrl: string,
+        field: 'dismissedDates' | 'keptDateNotes',
+        value: string,
+    ) {
+        const where = { url: pageUrl }
+        const [page] =
+            await this.collection('pages').findObjects<PageRecord>(where)
+        await this.collection('pages').updateObjects(where, {
+            [field]: [...(page?.[field] ?? []), value],
+        })
+    }
+
+    /** Says a date found on a page is no event, on every device */
+    dismissDate = (args: { pageUrl: string; key: string }) =>
+        this.addToPage(args.pageUrl, 'dismissedDates', args.key)
+
+    /** So that what Keep made can be told from the reader's other notes */
+    recordKeptDate = (args: { pageUrl: string; noteUrl: string }) =>
+        this.addToPage(args.pageUrl, 'keptDateNotes', args.noteUrl)
 
     /** Newest first */
     listUpdates = async (): Promise<PageUpdate[]> => {
