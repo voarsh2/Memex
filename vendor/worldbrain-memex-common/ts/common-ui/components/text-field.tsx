@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { ChangeEventHandler } from 'react'
 import styled, { css } from 'styled-components'
 import { ColorThemeKeys, IconKeys } from '../styles/types'

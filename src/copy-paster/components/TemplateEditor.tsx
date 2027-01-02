@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { PureComponent } from 'react'
 import { Template } from '../types'
 import styled, { css } from 'styled-components'

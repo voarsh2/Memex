@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { HTMLProps } from 'react'
 import styled, { css, keyframes } from 'styled-components'
 import Icon from '@worldbrain/memex-common/ts/common-ui/components/icon'

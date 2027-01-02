@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import styled from 'styled-components'
 import KeyboardShortcuts from '../../common-ui/components/keyboard-shortcuts'

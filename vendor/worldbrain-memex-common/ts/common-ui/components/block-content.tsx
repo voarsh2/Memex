@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { useEffect, useState, useRef } from 'react'
 import type { YoutubeService } from '../../services/youtube'
 import type { YoutubePlayerOptions } from '../../services/youtube/types'

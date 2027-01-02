@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import { UILogic, UIEvent, UIEventHandler } from 'ui-logic-core/ts'
 import type { TaskState } from 'ui-logic-core/ts/types'
 import { getBulkEditItems } from './utils'

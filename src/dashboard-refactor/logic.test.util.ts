@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import { theme } from 'src/common-ui/components/design-library/theme'
 import { TestLogicContainer } from 'src/tests/ui-logic-test-container'
 

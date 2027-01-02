@@ -185,6 +185,8 @@
         "@types/pdfjs-dist": "^2.10.378",
         "@types/pg": "^8.15.6",
         "@types/qrcode": "^1.5.6",
+        "@types/react": "~19.2.0",
+        "@types/react-dom": "~19.2.0",
         "@vitejs/plugin-react": "^4.3.2",
         "@worldbrain/storex-data-tools": "^0.1.0",
         "atob": "^2.1.2",

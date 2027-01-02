@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import analytics from 'src/analytics'
 import type { Template } from './types'

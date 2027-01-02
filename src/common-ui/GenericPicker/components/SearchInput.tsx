@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { ChangeEventHandler } from 'react'
 import styled, { css } from 'styled-components'
 import { fontSizeSmall } from 'src/common-ui/components/design-library/typography'

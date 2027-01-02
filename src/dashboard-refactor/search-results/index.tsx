@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import styled, { css, keyframes } from 'styled-components'
 import { Waypoint } from 'react-waypoint'

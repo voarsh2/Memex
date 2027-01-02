@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { createRef } from 'react'
 import styled, { css } from 'styled-components'
 import * as icons from 'src/common-ui/components/design-library/icons'

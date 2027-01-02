@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import {
     getFeedUrl,

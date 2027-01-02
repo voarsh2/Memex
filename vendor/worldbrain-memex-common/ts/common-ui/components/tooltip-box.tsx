@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { useEffect, useState } from 'react'
 import type Popper from '@popperjs/core'
 import { usePopper } from 'react-popper'
@@ -6,7 +7,7 @@ import ReactDOM from 'react-dom'
 
 export interface Props {
     targetElementRef?: HTMLElement
-    tooltipText?: string | JSX.Element
+    tooltipText?: React.ReactNode
     placement?: Popper.Placement
     offsetX?: number
     offsetY?: number

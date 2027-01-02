@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import ProgressStepContainer from 'src/common-ui/components/progress-step-container'
 

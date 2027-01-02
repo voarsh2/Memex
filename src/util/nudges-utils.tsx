@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { Component } from 'react'
 import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
 import {
@@ -73,7 +74,7 @@ export async function disableNudgeType(
 export function renderNudgeTooltip(
     nudgeTitle: string | JSX.Element,
     nudgeText: string | JSX.Element,
-    hotKeys: JSX.Element | string | null,
+    hotKeys: React.ReactNode,
     width: string,
     hideNudge: () => void,
     snoozeNudge: () => void,

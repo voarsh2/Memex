@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import type { AIModelList } from '@worldbrain/memex-common/ts/summarization/types'
 import { MEMEX_IS_FREE } from '@worldbrain/memex-common/ts/subscriptions/constants'

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import { UIEvent, UISignal } from '../main-ui/classes/logic'
 import { UITaskState } from '../main-ui/types'
 import { ImageSupportInterface } from '../image-support/types'

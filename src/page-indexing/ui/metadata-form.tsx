@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import type { PageIndexingInterface } from '../background/types'
 import type { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'

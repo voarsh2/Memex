@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { RefObject } from 'react'
 import { getWebAppUrl } from '@worldbrain/memex-common/ts/content-sharing/utils'
 import { Rnd } from 'react-rnd'

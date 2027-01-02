@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React, { RefObject, useRef } from 'react'
 import styled from 'styled-components'
 import Icon from '../../common-ui/components/icon'

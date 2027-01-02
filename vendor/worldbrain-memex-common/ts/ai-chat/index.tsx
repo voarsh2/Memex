@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import ModelPicker from './model-picker'
 import React from 'react'
 import Logic from './logic'

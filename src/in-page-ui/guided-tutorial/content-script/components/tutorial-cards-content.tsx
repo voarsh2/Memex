@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import { reactEventHandler } from 'src/util/ui-logic'
 import styled from 'styled-components'
@@ -13,7 +14,7 @@ const icon = chrome.runtime.getURL('/img/memex-icon.svg')
 
 // tutorial step like in the mockup
 export type TutorialStepContent = {
-    subtitle: JSX.Element | string | React.Component
+    subtitle: React.ReactNode
     keyboardShortcut?: string
     top?: string
     bottom?: string

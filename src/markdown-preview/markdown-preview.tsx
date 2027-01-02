@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import styled, { ThemeProvider } from 'styled-components'
 import Markdown from '@worldbrain/memex-common/ts/common-ui/components/markdown'

@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { Anchor } from 'src/highlighting/types'
 import type {
     SharedAnnotation,

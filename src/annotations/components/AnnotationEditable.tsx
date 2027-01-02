@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import { runInBackground } from 'src/util/webextensionRPC'
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import * as React from 'react'

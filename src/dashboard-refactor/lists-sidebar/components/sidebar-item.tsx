@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import React from 'react'
 import { fonts } from 'src/dashboard-refactor/styles'
 import styled, { css } from 'styled-components'

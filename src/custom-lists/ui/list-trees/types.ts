@@ -1,3 +1,4 @@
+import type { JSX } from 'react'
 import type { DragEventHandler } from 'react'
 import type { NormalizedState } from '@worldbrain/memex-common/ts/common-ui/utils/normalized-state'
 import type {
