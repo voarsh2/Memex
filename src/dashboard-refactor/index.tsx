@@ -344,6 +344,10 @@ export class DashboardContainer extends StatefulUIElement<
             <FiltersBar
                 spaceSidebarLocked={this.state.listsSidebar.isSidebarLocked}
                 searchFilters={searchFilters}
+                consumptionFilter={searchFilters.consumptionFilter}
+                onConsumptionFilterChange={(filter) =>
+                    this.processEvent('setConsumptionFilter', { filter })
+                }
                 isDisplayed={searchFilters.searchFiltersOpen}
                 showTagsFilter={searchFilters.isTagFilterActive}
                 showDatesFilter={searchFilters.isDateFilterActive}
@@ -764,6 +768,9 @@ export class DashboardContainer extends StatefulUIElement<
                     this.processEvent('confirmListDelete', null)
                 }}
                 switchToFeed={() => this.processEvent('switchToFeed', null)}
+                onContinue={() =>
+                    this.processEvent('continueInProgress', null)
+                }
                 onListSelection={(listId) => {
                     this.processEvent('setSelectedListId', { listId })
                 }}
@@ -948,6 +955,9 @@ export class DashboardContainer extends StatefulUIElement<
         return (
             <SearchResultsContainer
                 inPageMode={this.props.inPageMode}
+                onConsumptionProgressCleared={() =>
+                    this.processEvent('search', null)
+                }
                 imageSupport={this.props.imageSupportBG}
                 annotationsCache={this.props.annotationsCache}
                 showSpacesTab={(pageUrl) => {
@@ -1156,6 +1166,14 @@ export class DashboardContainer extends StatefulUIElement<
                             day,
                             pageResultId: pageResultId,
                             synthEvent: event,
+                        })
+                    },
+                    onResumeClick: (day, pageResultId) => async (event) => {
+                        this.processEvent('clickPageResult', {
+                            day,
+                            pageResultId: pageResultId,
+                            synthEvent: event,
+                            resume: true,
                         })
                     },
                     onMatchingTextToggleClick:
@@ -1971,7 +1989,7 @@ export class DashboardContainer extends StatefulUIElement<
                         </ListSidebarContent>
                         <MainContent inPageMode={this.props.inPageMode}>
                             {this.state.listsSidebar.selectedListId ===
-                            SPECIAL_LIST_STRING_IDS.FEED ? (
+                              SPECIAL_LIST_STRING_IDS.FEED ? (
                                 <NotificationsView
                                     watching={pageVersions}
                                     onShowSpaces={() =>

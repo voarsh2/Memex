@@ -30,6 +30,7 @@ export class ContentScriptsBackground {
             contentScriptReady: async ({ tab }) => announceTabReady(tab.id),
             goToAnnotationFromDashboardSidebar:
                 this.goToAnnotationFromDashboardSidebar,
+            openPageAtReadingPosition: this.openPageAtReadingPosition,
             openPageWithSidebarInSelectedListMode:
                 this.openPageWithSidebarInSelectedListMode,
             reloadTab: this.reloadTab,
@@ -130,9 +131,11 @@ export class ContentScriptsBackground {
     private async doSomethingInNewTab(
         fullPageUrl: string,
         something: (tabId: number) => Promise<void>,
+        isPdf?: boolean,
     ) {
         let activeTab: chrome.tabs.Tab
         if (
+            isPdf ||
             doesUrlPointToPdf(fullPageUrl) ||
             // With or without the upload ID after it
             fullPageUrl.startsWith(UPLOADED_PDF_ADDRESS)
@@ -221,6 +224,19 @@ export class ContentScriptsBackground {
                     }
                     return Promise.resolve()
                 }),
+            )
+        }
+
+    openPageAtReadingPosition: ContentScriptsInterface<'provider'>['openPageAtReadingPosition'] =
+        async ({ tab }, { fullPageUrl, isPdf }) => {
+            await this.doSomethingInNewTab(
+                fullPageUrl,
+                async (tabId) => {
+                    await runInTab<InPageUIContentScriptRemoteInterface>(
+                        tabId,
+                    ).resumeReading()
+                },
+                isPdf,
             )
         }
 

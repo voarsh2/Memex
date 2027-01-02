@@ -17,6 +17,7 @@ import type { FullTextSearchService } from './full-text-search'
 import type { PublicApiServiceInterface } from '@worldbrain/memex-common/ts/public-api/types'
 import type { PdfUploadServiceInterface } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import type { BlueskyServiceInterface } from '@worldbrain/memex-common/ts/bsky/service/types'
+import type { ConsumptionProgressService } from '../features/consumption-progress/service'
 
 type UIServices = 'logicRegistry' | 'device'
 export type UIElementServices<Wanted extends keyof Services = never> = Pick<
@@ -46,4 +47,5 @@ export type Services = SharedServices & {
     summarization: SummarizationService
     publicApi: PublicApiServiceInterface
     pdfUploadService: PdfUploadServiceInterface
+    consumptionProgress: ConsumptionProgressService
 }

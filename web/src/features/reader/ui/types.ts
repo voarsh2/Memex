@@ -43,6 +43,7 @@ export interface ReaderPageViewDependencies {
         | 'youtube'
         | 'memexExtension'
         | 'contentSharing'
+        | 'consumptionProgress'
     >
     storage: Pick<
         StorageModules,

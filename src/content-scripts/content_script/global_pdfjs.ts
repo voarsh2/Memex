@@ -1,6 +1,8 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/display/api'
 import html2canvas from 'html2canvas'
 import * as Global from './global'
+import { setupSavedPageReading } from 'src/consumption-progress/content-script'
+import { pdfContentUrl } from '@worldbrain/memex-common/ts/consumption-progress/progress'
 import {
     FingerprintSchemeType,
     ContentFingerprint,
@@ -74,4 +76,15 @@ Global.main({
         },
     })
     await inPageUI.showSidebar()
+
+    const pdfDocument = await waitForDocument()
+    const { pdfViewer } = (globalThis as any).PDFViewerApplication
+    setupSavedPageReading({
+        url: pdfContentUrl(pdfDocument),
+        scrollElement: document.getElementById('viewerContainer')!,
+        getPage: () => ({
+            pageNumber: pdfViewer.currentPageNumber,
+            pageCount: pdfDocument.numPages,
+        }),
+    })
 })

@@ -56,6 +56,7 @@ import { LoggedOutAccessBox } from './space-access-box'
 import type { BlueskyList } from '@worldbrain/memex-common/ts/bsky/storage/types'
 import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 import truncate from 'truncate'
+import { parseConsumptionFilter, progressResourceKeyForUrl } from '@worldbrain/memex-common/ts/consumption-progress/filter'
 
 const LIST_DESCRIPTION_CHAR_LIMIT = 400
 
@@ -82,6 +83,7 @@ export default class CollectionDetailsLogic extends UILogic<
     // Without search, we're expanding the mainListEntries as we paginate
     mainListEntries: CollectionDetailsListEntry[] = []
     mainLatestEntryIndex = 0
+    private clearingProgressKeys = new Set<string>()
     // If there's an active search query, the 1-based page is stored in this request
     latestSearchRequest?: SharedListEntrySearchRequest
 
@@ -253,6 +255,18 @@ export default class CollectionDetailsLogic extends UILogic<
             importUrlDisplayMode: 'queued',
             actionBarSearchAndAddMode: null,
             showStartImportButton: false,
+            youtubeProgress: {},
+            consumptionFilter: parseConsumptionFilter(this.dependencies.query.consumption),
+            searchControlsVisible: Boolean(
+                this.dependencies.query.q?.trim() ||
+                    this.dependencies.query.fromDate ||
+                    this.dependencies.query.toDate ||
+                    parseConsumptionFilter(this.dependencies.query.consumption),
+            ),
+            consumptionProgress: undefined,
+            consumptionProgressLoadState: 'pristine',
+            clearingProgress: {},
+            clearProgressErrors: {},
             ...extDetectionInitialState(),
             ...editableAnnotationsInitialState(),
             ...annotationConversationInitialState(),
@@ -264,6 +278,88 @@ export default class CollectionDetailsLogic extends UILogic<
             ...incoming,
             event: { isUpdate: false },
         })
+        if (this.dependencies.services.library) {
+            if (parseConsumptionFilter(this.dependencies.query.consumption)) {
+                this.emitMutation({ consumptionProgressLoadState: { $set: 'running' } })
+            }
+            try {
+                const consumptionProgress = await this.dependencies.services.consumptionProgress.list()
+                this.emitMutation({ consumptionProgress: { $set: consumptionProgress } })
+                if (parseConsumptionFilter(this.dependencies.query.consumption)) {
+                    await this.processUIEvent('applyInitialConsumptionFilter', {
+                        previousState: incoming.previousState,
+                        event: {
+                            query: this.dependencies.query.q ?? '',
+                            filter: parseConsumptionFilter(this.dependencies.query.consumption)!,
+                            from: this.dependencies.query.fromDate ?? '',
+                            to: this.dependencies.query.toDate ?? '',
+                            progress: consumptionProgress,
+                        },
+                    })
+                } else {
+                    this.emitMutation({ consumptionProgressLoadState: { $set: 'success' } })
+                }
+            } catch (error) {
+                this.emitMutation({ consumptionProgressLoadState: { $set: 'error' } })
+                console.error('Could not load consumption progress', error)
+            }
+        }
+    }
+
+    applyInitialConsumptionFilter: EventHandler<'applyInitialConsumptionFilter'> = async ({ event }) => {
+        await this.processUIEvent('loadSearchResults', {
+            // Search uses only searchType and consumptionFilter from this state;
+            // use the logic's authoritative initial values, not a reconstruction
+            // of state mutations emitted by load().
+            previousState: {
+                ...this.getInitialState(),
+                consumptionFilter: event.filter,
+                consumptionProgress: event.progress,
+            },
+            event: {
+                query: event.query,
+                sharedListIds: this.dependencies.listID,
+                startDateFilterValue: event.from,
+                endDateFilterValue: event.to,
+                consumptionFilter: event.filter,
+            },
+        })
+    }
+
+    clearConsumptionProgress: EventHandler<'clearConsumptionProgress'> = async ({ event, previousState }) => {
+        const resourceKey = progressResourceKeyForUrl(event.url)
+        if (this.clearingProgressKeys.has(resourceKey)) {
+            return
+        }
+        let progressCleared = false
+        this.clearingProgressKeys.add(resourceKey)
+        this.emitMutation({ clearingProgress: { [resourceKey]: { $set: true } }, clearProgressErrors: { [resourceKey]: { $set: false } } })
+        try {
+            await this.dependencies.services.consumptionProgress.clear(resourceKey)
+            const consumptionProgress = await this.dependencies.services.consumptionProgress.list()
+            progressCleared = true
+            event.onResult?.(true)
+            this.emitMutation({ consumptionProgress: { $set: consumptionProgress }, clearingProgress: { [resourceKey]: { $set: false } } })
+            if (previousState.consumptionFilter) {
+                await this.processUIEvent('loadSearchResults', {
+                    previousState: { ...previousState, consumptionProgress },
+                    event: {
+                        query: previousState.searchQuery,
+                        sharedListIds: this.dependencies.listID,
+                        startDateFilterValue: previousState.startDateFilterValue,
+                        endDateFilterValue: previousState.endDateFilterValue,
+                        consumptionFilter: previousState.consumptionFilter,
+                    },
+                })
+            }
+        } catch (error) {
+            if (!progressCleared) {
+                event.onResult?.(false)
+            }
+            this.emitMutation({ clearingProgress: { [resourceKey]: { $set: false } }, clearProgressErrors: { [resourceKey]: { $set: true } } })
+        } finally {
+            this.clearingProgressKeys.delete(resourceKey)
+        }
     }
 
     load: EventHandler<'load'> = async (incoming) => {
@@ -483,6 +579,7 @@ export default class CollectionDetailsLogic extends UILogic<
                     sharedListIds: this.dependencies.listID,
                     startDateFilterValue: previousState.startDateFilterValue,
                     endDateFilterValue: previousState.endDateFilterValue,
+                    consumptionFilter: previousState.consumptionFilter,
                 },
             })
         }
@@ -705,6 +802,27 @@ export default class CollectionDetailsLogic extends UILogic<
         })
     }
 
+    setConsumptionFilter: EventHandler<'setConsumptionFilter'> = async ({ event, previousState }) => {
+        this.emitMutation({
+            consumptionFilter: { $set: event },
+            resultLoadingState: { $set: 'running' },
+        })
+        if (this.dependencies.services.library && previousState.consumptionProgress) {
+            await this.processUIEvent('loadSearchResults', {
+                previousState: { ...previousState, consumptionFilter: event },
+                event: {
+                    query: previousState.searchQuery,
+                    sharedListIds: this.dependencies.listID,
+                    startDateFilterValue: previousState.startDateFilterValue,
+                    endDateFilterValue: previousState.endDateFilterValue,
+                    consumptionFilter: event,
+                },
+            })
+        } else {
+            this.emitMutation({ resultLoadingState: { $set: 'success' } })
+        }
+    }
+
     loadSearchResults: EventHandler<'loadSearchResults'> = async (incoming) => {
         this.emitMutation({
             resultLoadingState: { $set: 'running' },
@@ -719,15 +837,20 @@ export default class CollectionDetailsLogic extends UILogic<
             this.dependencies.services.library && searchType !== 'pages'
                 ? searchType
                 : undefined
+        const consumptionFilter = parseConsumptionFilter(
+            incoming.event.consumptionFilter ?? incoming.previousState.consumptionFilter,
+        )
 
         if (
             !incoming.event.query?.length &&
             !startNlpDate &&
             !endNlpDate &&
-            !contentType
+            !contentType &&
+            !consumptionFilter
         ) {
             delete this.latestSearchRequest
             this.emitMutation({
+                searchControlsVisible: { $set: false },
                 searchQuery: { $set: '' },
                 listData: {
                     pageSize: { $set: PAGE_SIZE },
@@ -745,6 +868,10 @@ export default class CollectionDetailsLogic extends UILogic<
             return
         }
 
+        this.emitMutation({
+            searchControlsVisible: { $set: true },
+        })
+
         const startDateFilterValue = parseInt(
             startNlpDate?.getTime().toString().slice(0, -3).concat('000'),
         )
@@ -760,6 +887,7 @@ export default class CollectionDetailsLogic extends UILogic<
             page: 1,
             pageSize: PAGE_SIZE,
             contentType,
+            consumptionFilter,
         }
         const request = this.latestSearchRequest
         this.emitMutation({
@@ -768,15 +896,28 @@ export default class CollectionDetailsLogic extends UILogic<
                 $set: incoming.event.startDateFilterValue,
             },
             endDateFilterValue: { $set: incoming.event.endDateFilterValue },
-            resultLoadingState: { $set: 'success' },
             listData: {
                 pageSize: { $set: PAGE_SIZE },
             },
         })
 
-        let result = await this.dependencies.services.fullTextSearch.searchListEntries(
-            this.latestSearchRequest,
-        )
+        let result
+        try {
+            result = await this.dependencies.services.fullTextSearch.searchListEntries(
+                this.latestSearchRequest,
+            )
+        } catch (error) {
+            if (request === this.latestSearchRequest) {
+                this.emitMutation({
+                    listData: { listEntries: { $set: [] } },
+                    resultLoadingState: { $set: 'error' },
+                    ...(consumptionFilter
+                        ? { consumptionProgressLoadState: { $set: 'error' } }
+                        : {}),
+                })
+            }
+            return
+        }
 
         // Typing on, or choosing another filter, overtakes this search
         if (request !== this.latestSearchRequest) {
@@ -826,8 +967,20 @@ export default class CollectionDetailsLogic extends UILogic<
                     },
                 },
             })
+            this.emitMutation({ resultLoadingState: { $set: 'success' } })
+            if (consumptionFilter) {
+                this.emitMutation({
+                    consumptionProgressLoadState: { $set: 'success' },
+                })
+            }
         } else {
-            this.emitMutation({ listData: { $set: undefined } })
+            this.emitMutation({
+                listData: { $set: undefined },
+                resultLoadingState: { $set: 'error' },
+                ...(consumptionFilter
+                    ? { consumptionProgressLoadState: { $set: 'error' } }
+                    : {}),
+            })
         }
     }
 

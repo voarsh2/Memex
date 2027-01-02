@@ -20,7 +20,10 @@
         "smoke:install": "node scripts/extension-install-smoke.mjs",
         "smoke:ui": "node scripts/extension-ui-smoke.mjs",
         "smoke:sidebar": "node scripts/extension-sidebar-smoke.mjs",
-        "smoke:sync": "node scripts/extension-sync-smoke.mjs"
+        "smoke:sync": "node scripts/extension-sync-smoke.mjs",
+        "smoke:retention": "node scripts/extension-retention-smoke.mjs",
+        "smoke:pdf-progress": "node scripts/pdf-progress-browser-smoke.mjs",
+        "smoke:consumption-progress": "node scripts/consumption-progress-browser-smoke.mjs"
     },
     "husky": {
         "hooks": {}

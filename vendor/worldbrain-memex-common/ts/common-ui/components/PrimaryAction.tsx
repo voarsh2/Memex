@@ -561,6 +561,9 @@ export type ButtonProps = {
     label?: React.ReactNode
     subLabel?: string | React.ReactNode
     onClick?: React.MouseEventHandler
+    onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>
+    'aria-haspopup'?: React.AriaAttributes['aria-haspopup']
+    'aria-expanded'?: boolean
     disabled?: boolean
     innerRef?: React.Ref<HTMLElement>
     fontSize?: string
@@ -600,6 +603,9 @@ export function PrimaryAction(props: ButtonProps) {
             autoFocus={props.autoFocus}
             tabIndex={props.tabIndex}
             onClick={props.disabled === true ? undefined : props.onClick}
+            onKeyDown={props.onKeyDown}
+            aria-haspopup={props['aria-haspopup']}
+            aria-expanded={props['aria-expanded']}
             disabled={props.disabled}
             ref={props.innerRef as React.Ref<HTMLButtonElement>}
             backgroundColor={props.backgroundColor}

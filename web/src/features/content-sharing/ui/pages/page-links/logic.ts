@@ -220,7 +220,9 @@ export default class PageLinkCreationLogic extends UILogic<
                 entryId: listEntryId.toString(),
             },
             {
-                query: { noAutoOpen: 'true' },
+                query: {
+                    noAutoOpen: 'true',
+                },
                 state: { pdfBlob },
             },
         )

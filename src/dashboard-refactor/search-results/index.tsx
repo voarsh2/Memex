@@ -163,6 +163,7 @@ export type Props = RootState &
         shiftSelectItems: (itemId: string, type: 'notes' | 'pages') => void
         focusLockUntilMouseStart: boolean
         openImageInPreview: (imageSource: string) => Promise<void>
+        onConsumptionProgressCleared: () => void
     }
 
 export interface State {
@@ -394,6 +395,7 @@ export default class SearchResultsContainer extends React.Component<
                         )
                     }
                     getRootElement={this.props.getRootElement}
+                    onConsumptionProgressCleared={this.props.onConsumptionProgressCleared}
                     lastEdited={
                         noteData.isEdited
                             ? new Date(noteData.displayTime)
@@ -721,6 +723,9 @@ export default class SearchResultsContainer extends React.Component<
                     getListDetailsById={this.props.getListDetailsById}
                     getRootElement={this.props.getRootElement}
                     {...interactionProps}
+                    onConsumptionProgressCleared={
+                        this.props.onConsumptionProgressCleared
+                    }
                     {...pickerProps}
                     {...page}
                     lists={this.getLocalListIdsForCacheIds(page.lists)}

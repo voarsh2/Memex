@@ -35,6 +35,9 @@ export async function launchExtension(extensionDir, options = {}) {
         `--user-data-dir=${profile}`,
         `--load-extension=${path.resolve(extensionDir)}`,
         `--disable-extensions-except=${path.resolve(extensionDir)}`,
+        // Quiet, and video still plays: without a working audio device its
+        // clock all but stops
+        '--mute-audio',
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-background-networking',
@@ -221,5 +224,8 @@ export async function launchExtension(extensionDir, options = {}) {
         }
     }
 
-    return { extensionId, background, open, errors, close, profile }
+    return {
+        extensionId, background, open, errors, close, profile,
+        attachPage: (targetId, label) => attach({ targetId }, label),
+    }
 }

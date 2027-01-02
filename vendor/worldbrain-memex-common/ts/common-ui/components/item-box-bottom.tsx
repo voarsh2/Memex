@@ -23,6 +23,13 @@ const Bottom = styled.div<{ variant: string; borderTop: boolean }>`
         css`
             border-top: unset;
         `}
+
+    @media (max-width: 480px) {
+        align-items: stretch;
+        white-space: normal;
+        overflow: visible;
+        padding: 6px 8px;
+    }
 `
 
 const Actions = styled.div`
@@ -32,6 +39,14 @@ const Actions = styled.div`
     grid-gap: 3px;
     user-select: none;
     width: fill-available;
+
+    @media (max-width: 480px) {
+        width: 100%;
+        flex-wrap: wrap;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 6px;
+    }
 `
 
 const ActionNode = styled.div`
@@ -44,6 +59,11 @@ const ActionNode = styled.div`
     user-select: none;
     width: fit-content;
     min-width: 30px;
+
+    @media (max-width: 480px) {
+        min-height: 40px;
+        height: auto !important;
+    }
 `
 
 export type AllowedDivProps = Pick<
@@ -330,6 +350,21 @@ const FooterButton = styled.div<{
                 color: props.theme.colors.greyScale5;
             }
         `}
+
+    @media (max-width: 480px) {
+        width: 100%;
+        min-height: 40px;
+        height: auto;
+        padding: 7px 8px;
+        white-space: normal;
+        text-align: center;
+
+        ${ButtonTextContainer} {
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
 `
 
 const ButtonBox = styled.div`
@@ -337,6 +372,13 @@ const ButtonBox = styled.div`
     font-size: 14px;
     height: fill-available;
     height: -moz-available;
+
+    @media (max-width: 480px) {
+        flex: 1 1 calc(50% - 3px);
+        min-width: 0;
+        max-width: calc(50% - 3px);
+        height: auto;
+    }
 `
 
 const SideItemBox = styled.div<{

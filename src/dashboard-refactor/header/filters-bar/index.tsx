@@ -14,11 +14,12 @@ import type { SearchFilterLabel, SearchFilterType } from '../types'
 import { DomainPickerDependencies } from './DomainPicker/logic'
 import { TagPickerDependencies } from 'src/tags/ui/TagPicker/logic'
 import { Icon } from 'src/dashboard-refactor/styled-components'
-import * as icons from 'src/common-ui/components/design-library/icons'
 import type { SpacePickerDependencies } from 'src/custom-lists/ui/CollectionPicker/types'
 import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
 import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 import { IconKeys } from '@worldbrain/memex-common/ts/common-ui/styles/types'
+import type { ConsumptionFilter } from '@worldbrain/memex-common/ts/consumption-progress/filter'
+import { ConsumptionFilterControl } from '@worldbrain/memex-common/ts/consumption-progress/ui/ConsumptionFilterControl'
 
 const windowWidth: number = window.innerWidth
 const searchBarWidthPx: number = sizeConstants.searchBar.widthPx
@@ -44,6 +45,8 @@ export interface FiltersBarProps {
     domainPickerProps: DomainPickerDependencies
     spaceSidebarLocked: boolean
     getRootElement: () => HTMLElement
+    consumptionFilter?: ConsumptionFilter
+    onConsumptionFilterChange: (filter?: ConsumptionFilter) => void
 }
 
 export default class FiltersBar extends PureComponent<FiltersBarProps> {
@@ -242,6 +245,18 @@ export default class FiltersBar extends PureComponent<FiltersBarProps> {
         )
     }
 
+    private renderProgressFilter() {
+        return (
+            <Margin vertical="7px" width="auto">
+                <ConsumptionFilterControl
+                    value={this.props.consumptionFilter}
+                    onChange={this.props.onConsumptionFilterChange}
+                    getRootElement={this.props.getRootElement}
+                />
+            </Margin>
+        )
+    }
+
     render() {
         return (
             <>
@@ -249,6 +264,7 @@ export default class FiltersBar extends PureComponent<FiltersBarProps> {
                     <FilterBtnsContainer
                         spaceSidebarLocked={this.props.spaceSidebarLocked}
                     >
+                        {this.renderProgressFilter()}
                         {this.renderFilterSelectButton(
                             'Date',
                             'date',

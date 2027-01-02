@@ -62,7 +62,6 @@ import type {
     PageAnnotationsCacheInterface,
 } from 'src/annotations/cache/types'
 import { SPECIAL_LIST_STRING_IDS } from './lists-sidebar/constants'
-import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import {
     clearBulkEditItems,
     getBulkEditItems,
@@ -90,6 +89,15 @@ type EventHandler<EventName extends keyof Events> = UIEventHandler<
 >
 
 const md = new MarkdownIt()
+
+function isSafeContinueUrl(value: string) {
+    try {
+        const url = new URL(value)
+        return url.protocol === 'http:' || url.protocol === 'https:'
+    } catch {
+        return false
+    }
+}
 
 /**
  * Helper used to build a mutation to remove a page from all results days in which it occurs.
@@ -272,6 +280,7 @@ export class DashboardLogic extends UILogic<State, Events> {
             },
             searchFilters: {
                 searchQuery: searchQuery ?? '',
+                consumptionFilter: undefined,
                 domainsExcluded: [],
                 domainsIncluded: [],
                 isDateFilterActive: false,
@@ -4451,6 +4460,8 @@ export class DashboardLogic extends UILogic<State, Events> {
         event,
         previousState,
     }) => {
+        this.emitMutation({
+        })
         await this._setSelectedListId(previousState, event.listId)
     }
 
@@ -4696,13 +4707,22 @@ export class DashboardLogic extends UILogic<State, Events> {
         event,
         previousState,
     }) => {
-        const id = event.pageResultId.split('-')[1]
+        // `<results page>-<page ID>`, and addresses have hyphens of their own
+        const id = event.pageResultId.slice(
+            event.pageResultId.indexOf('-') + 1,
+        )
 
         const pageData = previousState?.searchResults?.pageData?.byId[id]
 
         if (!pageData) {
             return
         }
+
+        const resumeAt = (fullPageUrl: string, isPdf?: boolean) =>
+            this.options.contentScriptsBG.openPageAtReadingPosition({
+                fullPageUrl,
+                isPdf,
+            })
 
         if (pageData?.fullUrl.includes('memex.cloud/')) {
             // This event will be assigned to an anchor <a> el, so we need to override that for PDFs
@@ -4732,10 +4752,17 @@ export class DashboardLogic extends UILogic<State, Events> {
                 this.emitMutation({ showDropArea: { $set: true } })
             }
 
-            await openPDFInViewer(PDFurlwithID.originalLocation, {
-                tabsAPI: this.options.tabsAPI,
-                runtimeAPI: this.options.runtimeAPI,
-            })
+            if (event.resume) {
+                await resumeAt(PDFurlwithID.originalLocation, true)
+            } else {
+                await openPDFInViewer(PDFurlwithID.originalLocation, {
+                    tabsAPI: this.options.tabsAPI,
+                    runtimeAPI: this.options.runtimeAPI,
+                })
+            }
+        } else if (event.resume) {
+            event.synthEvent.preventDefault()
+            await resumeAt(pageData.fullUrl)
         }
     }
 
@@ -5013,6 +5040,36 @@ export class DashboardLogic extends UILogic<State, Events> {
             })
             await this.options.activityIndicatorBG.markActivitiesAsSeen()
         }
+    }
+
+    setConsumptionFilter: EventHandler<'setConsumptionFilter'> = async ({
+        previousState,
+        event,
+    }) =>
+        this.mutateAndTriggerSearch(previousState, {
+            searchFilters: { consumptionFilter: { $set: event.filter } },
+        })
+
+    continueInProgress: EventHandler<'continueInProgress'> = async ({
+        previousState,
+    }) => {
+        const mutation: UIMutation<State> = {
+            searchFilters: {
+                consumptionFilter: { $set: 'in-progress' },
+                searchFiltersOpen: { $set: true },
+            },
+            ...(previousState.listsSidebar.selectedListId ===
+            SPECIAL_LIST_STRING_IDS.FEED
+                ? {
+                      listsSidebar: {
+                          selectedListId: {
+                              $set: null,
+                          },
+                      },
+                  }
+                : {}),
+        }
+        await this.mutateAndTriggerSearch(previousState, mutation)
     }
     /** Changes to pages are listed without an account; shared spaces are not */
     openSharedSpaces: EventHandler<'openSharedSpaces'> = async () => {

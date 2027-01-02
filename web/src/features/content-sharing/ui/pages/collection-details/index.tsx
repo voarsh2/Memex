@@ -64,6 +64,30 @@ import { hasUnsavedAnnotationEdits } from '../../../../annotations/ui/logic'
 import { hasUnsavedConversationEdits } from '@worldbrain/memex-common/ts/content-conversations/ui/logic'
 import CreationInfo from '../../../../../common-ui/components/creation-info'
 import MemexEditor from '@worldbrain/memex-common/ts/editor'
+import { extractIdFromUrl } from '@worldbrain/memex-common/ts/utils/youtube-url'
+import { youtubeResourceKey } from '@worldbrain/memex-common/ts/consumption-progress/progress'
+import { YoutubeProgressTracker } from '@worldbrain/memex-common/ts/consumption-progress/youtube-tracker'
+import { whilePageKept } from '@worldbrain/memex-common/ts/consumption-progress/sessions'
+import {
+    findConsumptionProgress,
+    progressResourceKeyForUrl,
+} from '@worldbrain/memex-common/ts/consumption-progress/filter'
+import {
+    shouldShowConsumptionResults,
+    shouldShowSearchControls,
+} from './consumption-results'
+import {
+    getReadingProgressStatus,
+    selectConsumptionProgressForDisplay,
+    getVideoProgressStatus,
+} from './consumption-progress-status'
+import {
+    completionCount,
+    timesLabel,
+} from '@worldbrain/memex-common/ts/consumption-progress/sessions'
+import type { ConsumptionSession } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import { ProgressStatus } from '@worldbrain/memex-common/ts/consumption-progress/ui/ProgressStatus'
+import { ConsumptionFilterControl } from '@worldbrain/memex-common/ts/consumption-progress/ui/ConsumptionFilterControl'
 
 const commentImage = new URL('../../../../../assets/img/comment.svg', import.meta.url).href
 const commentEmptyImage = new URL('../../../../../assets/img/comment-empty.svg', import.meta.url).href
@@ -99,11 +123,96 @@ export default class CollectionDetailsPage extends UIElement<
     async componentDidMount() {
         window.addEventListener('beforeunload', this.handleBeforeUnload)
         await super.componentDidMount()
+        this.stopWatchingProgress = this.props.services.consumptionProgress.watch(
+            () => void this.refreshProgress().catch(console.error),
+        )
+        void this.loadSessions().catch(console.error)
+    }
+
+    private stopWatchingProgress?: () => void
+
+    private sessions: ConsumptionSession[] = []
+
+    private async loadSessions() {
+        this.sessions = await this.props.services.consumptionProgress.listSessions()
+        this.forceUpdate()
+    }
+
+    private async startAgain(resourceKey: string) {
+        await this.props.services.consumptionProgress.restart(resourceKey)
+        await this.refreshProgress()
+    }
+
+    private async refreshProgress() {
+        await this.loadSessions()
+        const consumptionProgress = await this.props.services.consumptionProgress.list()
+        this.setState({ consumptionProgress })
+        await Promise.all(
+            Object.values(this.youtubeProgressTrackers).map((tracker) =>
+                tracker?.refresh(),
+            ),
+        )
     }
 
     async componentWillUnmount() {
         window.removeEventListener('beforeunload', this.handleBeforeUnload)
+        this.stopWatchingProgress?.()
+        await Promise.all(
+            Object.values(this.youtubeProgressTrackers).map((tracker) =>
+                tracker?.stop(),
+            ),
+        )
         await super.componentWillUnmount()
+    }
+
+    private youtubeProgressTrackers: Record<
+        string,
+        YoutubeProgressTracker | undefined
+    > = {}
+    private startYoutubeProgress = (entry: CollectionDetailsListEntry) => {
+        const playerId = getBlockContentYoutubePlayerId(entry.normalizedUrl)
+        const player = this.props.services.youtube.getPlayerByElementId(playerId)
+        if (!player || this.youtubeProgressTrackers[entry.normalizedUrl]) {
+            return
+        }
+        const resourceKey = youtubeResourceKey(
+            extractIdFromUrl(entry.sourceUrl),
+        )
+        const save = whilePageKept(
+            () =>
+                this.props.services.consumptionProgress.isPageKept(
+                    entry.sourceUrl,
+                ),
+            this.props.services.consumptionProgress.saveVideo,
+        )
+        const tracker = new YoutubeProgressTracker({
+            resourceKey,
+            player,
+            store: {
+                getVideo: (key) =>
+                    this.props.services.consumptionProgress.getVideo(key),
+                saveVideo: async (value) => {
+                    await save(value)
+                    this.setState({
+                        consumptionProgress: [
+                            ...(this.state.consumptionProgress ?? []).filter(
+                                (item) => item.resourceKey !== resourceKey,
+                            ),
+                            value,
+                        ],
+                    })
+                },
+            },
+            onLoaded: (progress) =>
+                this.setState({
+                    youtubeProgress: {
+                        ...this.state.youtubeProgress,
+                        [entry.normalizedUrl]: progress,
+                    },
+                }),
+        })
+        this.youtubeProgressTrackers[entry.normalizedUrl] = tracker
+        void tracker.start()
     }
 
     showMoreCollaboratorsRef = React.createRef<HTMLElement>()
@@ -263,7 +372,78 @@ export default class CollectionDetailsPage extends UIElement<
                 : 0
 
         const currentBaseURL = new URL(window.location.href).origin
+        const openReaderFromAction = (
+            event: {
+                preventDefault: () => void
+                stopPropagation: () => void
+            },
+            resumeReading = false,
+        ) => {
+            this.processEvent('clickPageResult', {
+                urlToOpen: entry.sourceUrl,
+                preventOpening: () => event.preventDefault(),
+                isFollowedSpace:
+                    this.state.isCollectionFollowed || this.state.isListOwner,
+                notifAlreadyShown: this.state.notifAlreadyShown,
+                sharedListReference: this.sharedListReference,
+                listID: this.props.listID,
+                listEntryID: entry.reference?.id!,
+                resumeReading,
+            })
+            event.preventDefault()
+            event.stopPropagation()
+        }
 
+        const existingProgress = findConsumptionProgress(
+            this.state.consumptionProgress,
+            entry.sourceUrl,
+        )
+        // A PDF's progress may be kept under another address than the entry's
+        const progressUrl =
+            existingProgress?.kind === 'reading'
+                ? existingProgress.resourceKey.slice('page:'.length)
+                : entry.sourceUrl
+        const clearProgressButton: ItemBoxBottomAction | undefined = existingProgress ? {
+            key: `clear-progress-${entry.normalizedUrl}`,
+            ButtonText: this.state.clearingProgress[progressResourceKeyForUrl(progressUrl)] ? 'Clearing…' : this.state.clearProgressErrors[progressResourceKeyForUrl(progressUrl)] ? 'Retry clear' : 'Clear progress',
+            isLoading: this.state.clearingProgress[progressResourceKeyForUrl(progressUrl)],
+            tooltipText: this.state.clearProgressErrors[progressResourceKeyForUrl(progressUrl)] ? 'Could not clear progress' : undefined,
+            onClick: async () => {
+                const resourceKey = progressResourceKeyForUrl(progressUrl)
+                if (resourceKey.startsWith('youtube:')) {
+                    const tracker =
+                        this.youtubeProgressTrackers[entry.normalizedUrl]
+                    await tracker?.discard()
+                    delete this.youtubeProgressTrackers[entry.normalizedUrl]
+                    await this.processEvent('clearConsumptionProgress', {
+                        url: progressUrl,
+                        onResult: (cleared) => {
+                            if (!cleared && tracker) {
+                                this.youtubeProgressTrackers[
+                                    entry.normalizedUrl
+                                ] = tracker
+                                void tracker.start().catch(console.error)
+                            }
+                        },
+                    })
+                    return
+                }
+                await this.processEvent('clearConsumptionProgress', {
+                    url: progressUrl,
+                })
+            },
+        } : undefined
+        const resumeReadingButton: ItemBoxBottomAction | undefined =
+            existingProgress?.kind === 'reading' &&
+            !existingProgress.completed &&
+            existingProgress.positionRatio > 0
+                ? {
+                      key: `resume-reading-${entry.normalizedUrl}`,
+                      ButtonText: <span data-testid="reading-progress-resume">Resume</span>,
+                      onClick: (event) =>
+                          openReaderFromAction(event, true),
+                  }
+                : undefined
         const copyButton: ItemBoxBottomAction = {
             key: 'copy-link-btn',
             image: this.state.copiedLink ? 'check' : 'link',
@@ -323,21 +503,7 @@ export default class CollectionDetailsPage extends UIElement<
             key: 'annotate-page-btn',
             image: 'highlight',
             ButtonText: 'Annotate',
-            onClick: (e) => {
-                this.processEvent('clickPageResult', {
-                    urlToOpen: entry.sourceUrl,
-                    preventOpening: () => e.preventDefault(),
-                    isFollowedSpace:
-                        this.state.isCollectionFollowed ||
-                        this.state.isListOwner,
-                    notifAlreadyShown: this.state.notifAlreadyShown,
-                    sharedListReference: this.sharedListReference,
-                    listID: this.props.listID,
-                    listEntryID: entry.reference?.id!,
-                })
-                e.preventDefault()
-                e.stopPropagation()
-            },
+            onClick: (event) => openReaderFromAction(event),
         }
         const summaryButton: ItemBoxBottomAction = {
             key: 'generate-summary-btn',
@@ -384,6 +550,8 @@ export default class CollectionDetailsPage extends UIElement<
                 !this.isIframe()
             ) {
                 return [
+                    ...(resumeReadingButton ? [resumeReadingButton] : []),
+                    ...(clearProgressButton ? [clearProgressButton] : []),
                     copyButton,
                     summaryButton,
                     openPageButton,
@@ -391,13 +559,15 @@ export default class CollectionDetailsPage extends UIElement<
                 ]
             }
 
-            return [copyButton, summaryButton, openPageButton, commentButton]
+            return [...(resumeReadingButton ? [resumeReadingButton] : []), ...(clearProgressButton ? [clearProgressButton] : []), copyButton, summaryButton, openPageButton, commentButton]
         } else if (toggleAnnotationsIcon === null) {
             if (
                 this.state.listData?.listEntries[entryIndex].hoverState &&
                 !this.isIframe()
             ) {
                 return [
+                    ...(resumeReadingButton ? [resumeReadingButton] : []),
+                    ...(clearProgressButton ? [clearProgressButton] : []),
                     copyButton,
                     summaryButton,
                     openPageButton,
@@ -405,7 +575,7 @@ export default class CollectionDetailsPage extends UIElement<
                 ]
             }
 
-            return [copyButton, summaryButton, openPageButton, commentButton]
+            return [...(resumeReadingButton ? [resumeReadingButton] : []), ...(clearProgressButton ? [clearProgressButton] : []), copyButton, summaryButton, openPageButton, commentButton]
         }
     }
 
@@ -1082,7 +1252,7 @@ export default class CollectionDetailsPage extends UIElement<
                     ) => {}}
                     background={'greyScale1'}
                     height="34px"
-                    width="220px"
+                    width="100%"
                 />
                 <TooltipBox
                     placement="bottom"
@@ -1108,7 +1278,7 @@ export default class CollectionDetailsPage extends UIElement<
                         ) => {}}
                         background={'greyScale1'}
                         height="34px"
-                        width="180px"
+                        width="100%"
                     />
                 </TooltipBox>
                 <TooltipBox
@@ -1138,9 +1308,16 @@ export default class CollectionDetailsPage extends UIElement<
                         ) => {}}
                         background={'greyScale1'}
                         height="34px"
-                        width="180px"
+                        width="100%"
                     />
                 </TooltipBox>
+                <ConsumptionFilterControl
+                    value={this.state.consumptionFilter}
+                    onChange={(filter) =>
+                        this.processEvent('setConsumptionFilter', filter)
+                    }
+                    getRootElement={this.props.getRootElement}
+                />
             </SearchBar>
         )
     }
@@ -1596,6 +1773,9 @@ export default class CollectionDetailsPage extends UIElement<
     }
 
     getNoResultsTextforSearchType() {
+        if (this.state.consumptionFilter) {
+            return 'No saved items match this progress filter'
+        }
         if (this.state.searchType === 'twitter') {
             return 'No Tweets saved in this Space'
         }
@@ -1627,7 +1807,8 @@ export default class CollectionDetailsPage extends UIElement<
                 <EmptyListBox>
                     {this.getNoResultsTextforSearchType()}
                 </EmptyListBox>
-                {(this.state.isListOwner || this.isListContributor) && (
+                {!this.state.consumptionFilter &&
+                    (this.state.isListOwner || this.isListContributor) && (
                     <PrimaryAction
                         label={'Add Links'}
                         onClick={() => {
@@ -1651,13 +1832,9 @@ export default class CollectionDetailsPage extends UIElement<
         const entries = data ? [...data.listEntries.entries()] : undefined
 
         const { searchType } = this.state
-        if (searchType !== 'pages' && searchType != null) {
-            return entries?.filter(([, entry]) =>
-                isOfContentType(searchType, entry.normalizedUrl),
-            )
-        }
-
-        return entries
+        return entries?.filter(([, entry]) =>
+            searchType === 'pages' || searchType == null || isOfContentType(searchType, entry.normalizedUrl),
+        )
     }
 
     renderAddLinksField() {
@@ -2016,6 +2193,10 @@ export default class CollectionDetailsPage extends UIElement<
         // const isPageLink = data.list.type === 'page-link'
 
         const resultsFilteredByType = this.getContentFilteredByType()
+        const hasSearchControls = shouldShowSearchControls(
+            this.state.searchControlsVisible,
+            resultsFilteredByType?.length ?? 0,
+        )
 
         const currentBaseURL = new URL(window.location.href).origin
 
@@ -2064,8 +2245,7 @@ export default class CollectionDetailsPage extends UIElement<
                         {data.list.description?.length ? (
                             <ReferencesBox>References</ReferencesBox>
                         ) : null}
-                        {((this.state.listData &&
-                            this.state.listData?.listEntries?.length > 0) ||
+                        {(hasSearchControls ||
                             this.state.actionBarSearchAndAddMode ===
                                 'AddLinks') && (
                             <ActionBarSearchAndAdd
@@ -2105,7 +2285,23 @@ export default class CollectionDetailsPage extends UIElement<
                             isIframe={this.isIframe()}
                             viewportWidth={this.viewportBreakpoint}
                         >
-                            {this.state.resultLoadingState === 'running' ? (
+                            {this.state.consumptionFilter &&
+                            this.state.consumptionProgressLoadState === 'error' ? (
+                                <ErrorWithAction errorType="internal-error">
+                                    Could not load consumption progress. Reload to retry.
+                                </ErrorWithAction>
+                            ) : this.state.consumptionFilter &&
+                              this.state.resultLoadingState === 'error' ? (
+                                <ErrorWithAction errorType="internal-error">
+                                    Could not load filtered results. Reload to retry.
+                                </ErrorWithAction>
+                            ) : !shouldShowConsumptionResults(
+                                  this.state.consumptionFilter,
+                                  this.state.resultLoadingState,
+                                  this.state.consumptionProgressLoadState,
+                              ) ? (
+                                <LoadingBox><LoadingIndicator size={34} /></LoadingBox>
+                            ) : this.state.resultLoadingState === 'running' ? (
                                 <LoadingBox>
                                     <LoadingIndicator size={34} />
                                 </LoadingBox>
@@ -2171,6 +2367,20 @@ export default class CollectionDetailsPage extends UIElement<
                                                         this.props.services
                                                             .youtube
                                                     }
+                                                    youtubePlayerEvents={{
+                                                        onReady: () =>
+                                                            this.startYoutubeProgress(
+                                                                entry,
+                                                            ),
+                                                        onStateChange: (
+                                                            event: {
+                                                                data: number
+                                                            },
+                                                        ) => {
+                                                            void this.youtubeProgressTrackers[entry.normalizedUrl]?.save(event.data !== 1).catch(console.error)
+                                                        },
+                                                    }}
+                                                    youtubeProgressLabel={null}
                                                     contextLocation={'webUI'}
                                                     type={
                                                         isMemexPageAPdf({
@@ -2249,6 +2459,57 @@ export default class CollectionDetailsPage extends UIElement<
                                                         )
                                                     }}
                                                 />
+                                                {(() => {
+                                                    const progress =
+                                                        selectConsumptionProgressForDisplay(
+                                                            this.state.consumptionProgress,
+                                                            this.state.youtubeProgress?.[
+                                                                entry.normalizedUrl
+                                                            ],
+                                                            progressResourceKeyForUrl(
+                                                                entry.sourceUrl,
+                                                            ),
+                                                        )
+                                                    if (!progress) return null
+                                                    const again = progress.completed
+                                                        ? () => void this.startAgain(progress.resourceKey).catch(console.error)
+                                                        : undefined
+                                                    const times = progress.completed
+                                                        ? timesLabel(completionCount(this.sessions, progress))
+                                                        : ''
+                                                    if (progress.kind === 'reading') {
+                                                        return (
+                                                            <ProgressStatus
+                                                                label={getReadingProgressStatus(progress) + times}
+                                                                onResume={again}
+                                                                resumeLabel="Read again"
+                                                                testId="web-reading-progress-status"
+                                                                positionRatio={
+                                                                    progress.completed
+                                                                        ? undefined
+                                                                        : progress.positionRatio
+                                                                }
+                                                            />
+                                                        )
+                                                    }
+                                                    return (
+                                                        <ProgressStatus
+                                                            label={getVideoProgressStatus(progress) + times}
+                                                            onResume={again}
+                                                            resumeLabel="Watch again"
+                                                            testId="web-video-progress-status"
+                                                            positionRatio={
+                                                                progress.completed
+                                                                    ? undefined
+                                                                    : progress.durationSeconds &&
+                                                                      progress.durationSeconds > 0
+                                                                    ? progress.positionSeconds /
+                                                                      progress.durationSeconds
+                                                                    : undefined
+                                                            }
+                                                        />
+                                                    )
+                                                })()}
                                                 {this.state
                                                     .summarizeArticleLoadState[
                                                     entry.normalizedUrl
@@ -2506,10 +2767,24 @@ const LoadingBox = styled.div`
 
 const SearchBar = styled.div<{ viewportWidth: ViewportBreakpoint }>`
     display: flex;
-    grid-gap: 10px;
+    flex-flow: row wrap;
+    gap: 10px;
     justify-content: flex-start;
-    width: fit-content;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     z-index: 40;
+    && > * {
+        box-sizing: border-box;
+        flex: 1 1 150px;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    && > [data-testid='consumption-filter'] {
+        flex: 0 0 auto;
+    }
 `
 
 const PrimaryActionContainer = styled.div`
@@ -3135,12 +3410,22 @@ const ImportUrlsContainer = styled.div<{ shouldShowFrame: boolean }>`
 `
 
 const ActionBarSearchAndAdd = styled.div<{ viewportWidth: ViewportBreakpoint }>`
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     grid-gap: 20px;
     margin-bottom: 30px;
     width: 100%;
+
+    ${(props) =>
+        props.viewportWidth === 'mobile' &&
+        css`
+            flex-direction: column;
+            align-items: stretch;
+            gap: 12px;
+            margin-bottom: 20px;
+        `}
 
     ${(props) =>
         (props.viewportWidth === 'mobile' || props.viewportWidth === 'small') &&

@@ -444,6 +444,56 @@ try {
           bootState,
         });
       }
+
+      const progressKey = `youtube:extension-smoke-${runId}`;
+      const progressProbe = await evaluate(
+        sessionId,
+        `(async () => {
+          const collection =
+            globalThis.storageMan.registry.collections.consumptionProgress;
+          if (!collection) return { collection: false };
+          const progress = {
+            kind: 'video',
+            resourceKey: ${JSON.stringify(progressKey)},
+            positionSeconds: 42,
+            furthestSeconds: 75,
+            durationSeconds: 120,
+            completed: false,
+            updatedAt: Date.now(),
+          };
+          await globalThis.bgModules.consumptionProgress.storage.setVideo(progress);
+          const stored =
+            await globalThis.bgModules.consumptionProgress.storage.getVideo({
+              resourceKey: ${JSON.stringify(progressKey)},
+            });
+          await globalThis.bgModules.consumptionProgress.storage.delete({
+            resourceKey: ${JSON.stringify(progressKey)},
+          });
+          const removed =
+            await globalThis.bgModules.consumptionProgress.storage.getVideo({
+              resourceKey: ${JSON.stringify(progressKey)},
+            });
+          return { collection: true, stored, removed };
+        })()`,
+      );
+      const progressSmoke = {
+        target,
+        progressProbe,
+        passed:
+          progressProbe?.collection === true &&
+          progressProbe?.stored?.resourceKey === progressKey &&
+          progressProbe?.stored?.positionSeconds === 42 &&
+          progressProbe?.removed == null,
+      };
+      addEvent('consumption-progress-smoke', progressSmoke);
+      if (!progressSmoke.passed) {
+        addError('consumption-progress-failed', {
+          target,
+          message:
+            'The consumptionProgress collection could not be created, written, read, or deleted in the real extension.',
+          progressProbe,
+        });
+      }
     }
 
     // Exercise the production storage and its sync queue. A unique

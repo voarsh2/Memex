@@ -529,6 +529,15 @@ export class SupabasePersonalCloudBackend
                 })
             }
         }
+        // All up to here is applied. A server without this keeps its markers
+        const applied = await this.pulledVersion(access)
+        if (applied) {
+            await access.client
+                .acknowledge(access.token, deviceId as string, applied)
+                .catch((err) =>
+                    console.warn('Could not confirm what was synced', err),
+                )
+        }
         await this.files.noteMissing(access)
         yield* this.files.download(access)
     }

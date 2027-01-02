@@ -36,6 +36,7 @@ export interface ExtDetectionEvent {
         listID: string
         listEntryID: string
         openInWeb?: boolean
+        resumeReading?: boolean
     }
     clickFollowButtonForNotif: {
         spaceToFollow: string | undefined
@@ -86,7 +87,7 @@ export const extDetectionEventHandlers = (
 
     return {
         clickPageResult: async ({ previousState, event }) => {
-            if (isIframe()) {
+            if (isIframe() && !event.resumeReading) {
                 event.preventOpening()
                 window.open(event.urlToOpen)
                 return
@@ -96,6 +97,7 @@ export const extDetectionEventHandlers = (
             // get access to them. So does everything from a server's library,
             // which the reader shows the saved copy of
             if (
+                event.resumeReading ||
                 dependencies.services.library ||
                 isMemexPageAPdf({ url: event.urlToOpen })
             ) {
@@ -107,7 +109,10 @@ export const extDetectionEventHandlers = (
                         entryId: event.listEntryID,
                     },
                     {
-                        query: { noAutoOpen: 'true' },
+                        query: {
+                            noAutoOpen: 'true',
+                            ...(event.resumeReading ? { resumeReading: 'true' } : {}),
+                        },
                     },
                 )
                 return

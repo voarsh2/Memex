@@ -14,10 +14,12 @@ export interface YoutubePlayerOptions {
 }
 
 export interface YoutubePlayer {
+    cueVideoById(video: { videoId: string; startSeconds: number }): void
     playVideo(): void
     pauseVideo(): void
     seekTo(seconds: number, allowSeekAhead: boolean): void
     getCurrentTime(): number // seconds, not ms
     getVideoUrl(): string
     getDuration(): number // seconds, not ms
+    getPlayerState?(): number
 }

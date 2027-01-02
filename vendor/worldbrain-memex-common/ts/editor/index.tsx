@@ -310,6 +310,7 @@ const MemexEditor = (props: Props) => {
     })
 
     const editor = useEditor({
+        immediatelyRender: false,
         editable: editable,
         extensions: [
             Link.configure({

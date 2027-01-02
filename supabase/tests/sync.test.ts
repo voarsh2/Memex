@@ -51,6 +51,7 @@ describe('access', () => {
             'select register_device(gen_random_uuid())',
             `select sync_push(gen_random_uuid(), '2026-12-24', '[]')`,
             'select * from sync_pull()',
+            'select sync_acknowledge(gen_random_uuid(), 0)',
         ]) {
             await expect(anon.query(call)).rejects.toThrow('permission denied')
         }
@@ -301,5 +302,61 @@ describe('files of deleted accounts', () => {
         await expect(db.query('select ownerless_files()')).rejects.toThrow(
             'permission denied',
         )
+    })
+})
+
+describe('forgetting deletions', () => {
+    const acknowledge = (who: Awaited<ReturnType<typeof setup>>, to: number) =>
+        who.db.query('select sync_acknowledge($1, $2)', [who.device, to])
+    const markers = async (userId: string) =>
+        (
+            await admin.query(
+                'select key from public.records where user_id = $1 and deleted',
+                [userId],
+            )
+        ).rows.length
+    const latest = async (who: Awaited<ReturnType<typeof setup>>) =>
+        Number((await who.pull()).slice(-1)[0].version)
+
+    it('removes a marker only once every device has it', async () => {
+        const first = await setup()
+        const second = await setup(first.userId)
+        await first.push([put(1, 'pages', 'a.test', { url: 'a.test' })])
+        await first.push([del(2, 'pages', 'a.test')])
+        const version = await latest(first)
+
+        await acknowledge(first, version)
+        expect(await markers(first.userId)).toBe(1)
+        await acknowledge(second, version - 1)
+        expect(await markers(first.userId)).toBe(1)
+        await acknowledge(second, version)
+        expect(await markers(first.userId)).toBe(0)
+    })
+
+    it('does not wait for the web app, or a device long unused', async () => {
+        const first = await setup()
+        const gone = await setup(first.userId)
+        const web = await setup(first.userId)
+        await web.db.query('select register_device($1, $2)', [
+            web.device,
+            'web',
+        ])
+        await admin.query(
+            `update public.devices set name = 'web' where id = $1`,
+            [web.device],
+        )
+        await first.push([put(1, 'pages', 'a.test', { url: 'a.test' })])
+        await first.push([del(2, 'pages', 'a.test')])
+        const version = await latest(first)
+
+        await acknowledge(first, version)
+        expect(await markers(first.userId)).toBe(1)
+        await admin.query(
+            `update public.devices set seen_at = now() - interval '91 days'
+                where id = $1`,
+            [gone.device],
+        )
+        await acknowledge(first, version)
+        expect(await markers(first.userId)).toBe(0)
     })
 })

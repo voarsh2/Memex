@@ -69,6 +69,10 @@ import { PdfUploadService } from '@worldbrain/memex-common/ts/pdf/uploads/servic
 import type { GenerateServerID } from '@worldbrain/memex-common/ts/content-sharing/service/types'
 import { BlueskyService } from '@worldbrain/memex-common/ts/bsky/service'
 import type { BlueskyServiceInterface } from '@worldbrain/memex-common/ts/bsky/service/types'
+import { ConsumptionProgressService } from '../features/consumption-progress/service'
+import { doesMemexExtDetectionElExist } from '@worldbrain/memex-common/ts/common-ui/utils/content-script'
+import { runInBackground } from 'src/util/webextensionRPC'
+import type { ConsumptionProgressInterface } from 'src/consumption-progress/types'
 
 export function createServices(options: {
     server?: ServerAddress | null
@@ -374,7 +378,7 @@ export function createServices(options: {
                     : CLOUDFLARE_WORKER_URLS.staging,
         }),
         fullTextSearch: library
-            ? new ServerSearchService(library, auth)
+            ? new ServerSearchService(library, auth, () => library.listConsumptionProgress())
             : new FullTextSearchService(),
         publicApi: firebaseService<PublicApiServiceInterface>(
             'publicApi',
@@ -390,6 +394,50 @@ export function createServices(options: {
                     ? 'production'
                     : 'staging',
         }),
+        consumptionProgress: new ConsumptionProgressService(
+            library
+                ? {
+                      getVideo: ({ resourceKey }) =>
+                          library!.getConsumptionProgress(resourceKey),
+                      setVideo: (progress) =>
+                          library!.setConsumptionProgress(progress),
+                      delete: ({ resourceKey }) =>
+                          library!.deleteConsumptionProgress(resourceKey),
+                      getReading: (resourceKey) =>
+                          library!.getReadingConsumptionProgress(resourceKey),
+                      saveReading: (progress) =>
+                          library!.setReadingConsumptionProgress(progress),
+                      deleteReading: ({ resourceKey }) =>
+                          library!.deleteReadingConsumptionProgress(resourceKey),
+                      list: () => library!.listConsumptionProgress(),
+                      listSessions: () => library!.listConsumptionSessions(),
+                      addSession: (session) =>
+                          library!.addConsumptionSession(session),
+                      restart: (progress) =>
+                          progress.kind === 'video'
+                              ? library!.setConsumptionProgress(progress)
+                              : library!.setReadingConsumptionProgress(progress),
+                      deviceId: () => library!.webDeviceId(),
+                      watch: (onChange) => library!.watch(onChange),
+                      isPageKept: (url) => library!.isPageKept(url),
+                  }
+                : doesMemexExtDetectionElExist()
+                ? {
+                      getVideo: (params) => runInBackground<ConsumptionProgressInterface<'caller'>>().getVideoConsumptionProgress(params),
+                      setVideo: (progress) => runInBackground<ConsumptionProgressInterface<'caller'>>().setVideoConsumptionProgress(progress),
+                      delete: (params) => runInBackground<ConsumptionProgressInterface<'caller'>>().deleteConsumptionProgress(params),
+                      getReading: (resourceKey) => runInBackground<ConsumptionProgressInterface<'caller'>>().getReadingConsumptionProgress({resourceKey}),
+                      saveReading: (progress) => runInBackground<ConsumptionProgressInterface<'caller'>>().setReadingConsumptionProgress(progress),
+                      deleteReading: (params) => runInBackground<ConsumptionProgressInterface<'caller'>>().deleteReadingConsumptionProgress(params),
+                      list: () => runInBackground<ConsumptionProgressInterface<'caller'>>().listConsumptionProgress(),
+                      listSessions: () => runInBackground<ConsumptionProgressInterface<'caller'>>().listConsumptionSessions(),
+                      isPageKept: (url) => runInBackground<ConsumptionProgressInterface<'caller'>>().isPageKept({url}),
+                      // The extension keeps the history as it saves
+                      addSession: async () => {},
+                      restart: ({ resourceKey }) => runInBackground<ConsumptionProgressInterface<'caller'>>().restartConsumptionProgress({resourceKey}),
+                  }
+                : undefined,
+        ),
     }
 
     return services

@@ -38,6 +38,7 @@ type ListGroup = Omit<SidebarGroupProps, 'listsCount'> & {
 
 export interface ListsSidebarProps extends ListsSidebarState {
     switchToFeed: () => void
+    onContinue: () => void
     onListSelection: (id: string | null) => void
     openRemoteListPage: (remoteListId: string) => void
     onCancelAddList: () => void
@@ -144,6 +145,13 @@ export default class ListsSidebar extends PureComponent<ListsSidebarProps> {
                                     : null
                             }
                             forceRightSidePermanentDisplay
+                            spaceSidebarWidth={this.props.spaceSidebarWidth}
+                        />
+                        <StaticSidebarItem
+                            icon="clock"
+                            name="Continue"
+                            isSelected={false}
+                            onClick={this.props.onContinue}
                             spaceSidebarWidth={this.props.spaceSidebarWidth}
                         />
                         <StaticSidebarItem

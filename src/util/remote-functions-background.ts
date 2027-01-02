@@ -18,6 +18,7 @@ import type { PersonalCloudRemoteInterface } from 'src/personal-cloud/background
 import type { AnalyticsInterface } from 'src/analytics/background/types'
 import type { RemotePageActivityIndicatorInterface } from 'src/page-activity-indicator/background/types'
 import { AnalyticsCoreInterface } from '@worldbrain/memex-common/ts/analytics/types'
+import type { ConsumptionProgressInterface } from 'src/consumption-progress/types'
 
 export interface RemoteFunctionImplementations<
     Role extends 'provider' | 'caller',
@@ -40,6 +41,7 @@ export interface RemoteFunctionImplementations<
     pageActivityIndicator: RemotePageActivityIndicatorInterface
     pdf: PDFRemoteInterface
     analyticsBG: AnalyticsCoreInterface
+    consumptionProgress: ConsumptionProgressInterface<Role>
 }
 
 // See `src/background.ts` for the concrete remote function bindings
@@ -63,6 +65,7 @@ export const remoteFunctions: RemoteFunctionImplementations<'caller'> = {
     analyticsBG: runInBackground(),
     pageVersions: runInBackground(),
     serverSync: runInBackground(),
+    consumptionProgress: runInBackground(),
 }
 
 export const notifications = remoteFunctions.notifications
@@ -83,3 +86,4 @@ export const pdf = remoteFunctions.pdf
 export const analyticsBG = remoteFunctions.analyticsBG
 export const pageVersions = remoteFunctions.pageVersions
 export const serverSync = remoteFunctions.serverSync
+export const consumptionProgress = remoteFunctions.consumptionProgress

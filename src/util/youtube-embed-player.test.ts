@@ -4,11 +4,12 @@
 import { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
 import { createEmbedYoutubeServiceOptions } from '@worldbrain/memex-common/ts/services/youtube/embed'
 
-async function setup() {
+async function setup(events = {}) {
     document.body.innerHTML = '<div id="player"></div>'
     const service = new YoutubeService(createEmbedYoutubeServiceOptions())
     const player: any = await service.createYoutubePlayer('player', {
         videoId: 'abc',
+        events,
         width: '',
         height: '',
     })
@@ -48,6 +49,14 @@ describe('embedded YouTube player', () => {
         expect(player.getDuration()).toEqual(60)
     })
 
+    it('cues saved progress without issuing a play or seek command', async () => {
+        const { player, sent } = await setup()
+        player.cueVideoById({videoId: 'abc', startSeconds: 42})
+        expect(sent).toEqual([
+            {event: 'command', func: 'cueVideoById', args: [{videoId: 'abc', startSeconds: 42}]},
+        ])
+    })
+
     it('asks the player to seek', async () => {
         const { player, sent } = await setup()
         player.seekTo('42', true)
@@ -70,7 +79,24 @@ describe('embedded YouTube player', () => {
         )
         receive({})
         jest.advanceTimersByTime(600)
-        expect(sent.length).toEqual(2)
+        expect(sent.filter(message => message.event === 'listening').length).toEqual(2)
+        expect(sent[2]).toEqual({event: 'command', func: 'addEventListener', args: ['onStateChange']})
         jest.useRealTimers()
+    })
+})
+
+
+describe('embedded YouTube lifecycle', () => {
+    it('delivers readiness once and state changes to consumption tracking', async () => {
+        const onReady = jest.fn()
+        const onStateChange = jest.fn()
+        const { player, receive } = await setup({ onReady, onStateChange })
+        receive({ currentTime: 0, playerState: -1 })
+        receive({ currentTime: 4, playerState: 1 })
+        receive({ currentTime: 5, playerState: 2 })
+        expect(onReady).toHaveBeenCalledTimes(1)
+        expect(onReady).toHaveBeenCalledWith({ target: player })
+        expect(onStateChange.mock.calls.map(([event]) => event.data)).toEqual([1, 2])
+        expect(player.getPlayerState()).toBe(2)
     })
 })

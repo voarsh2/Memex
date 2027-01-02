@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import type { YoutubeService } from '../../services/youtube'
+import type { YoutubePlayerOptions } from '../../services/youtube/types'
 import styled, { css } from 'styled-components'
 import { isMemexPageAPdf } from '../../page-indexing/utils'
 import Icon from '../components/icon'
@@ -31,6 +32,8 @@ export interface BlockContentProps {
     viewportBreakpoint?: ViewportBreakpoint
     mainContentHover?: string
     youtubeService?: YoutubeService
+    youtubePlayerEvents?: YoutubePlayerOptions['events']
+    youtubeProgressLabel?: React.ReactNode
     memexIcon?: string
     entryData?: any
     getRootElement: () => HTMLElement
@@ -44,6 +47,36 @@ export interface BlockContentProps {
 
 export function getBlockContentYoutubePlayerId(normalizedPageUrl: string) {
     return `block_content_youtube_player_${normalizedPageUrl}`
+}
+
+// Keep the iframe outside React's child reconciliation: YouTube replaces its
+// placeholder, so the placeholder cannot itself be a React-owned DOM node.
+export function EmbeddedYoutubePlayer({ service, playerId, videoId, events }: {
+    service: YoutubeService
+    playerId: string
+    videoId: string
+    events?: YoutubePlayerOptions['events']
+}) {
+    const host = useRef<HTMLDivElement>(null)
+    const handlers = useRef(events)
+    handlers.current = events
+    useEffect(() => {
+        const placeholder = document.createElement('div')
+        placeholder.id = playerId
+        host.current!.appendChild(placeholder)
+        void service.createYoutubePlayer(playerId, {
+            width: 'fill-available', height: 'fill-available', videoId,
+            events: {
+                onReady: event => handlers.current?.onReady?.(event),
+                onStateChange: event => handlers.current?.onStateChange?.(event),
+            },
+        }).catch(console.error)
+        return () => {
+            service.unregisterYoutubePlayer(playerId)
+            host.current?.replaceChildren()
+        }
+    }, [service, playerId, videoId])
+    return <YoutubeIframe ref={host} />
 }
 
 export default function BlockContent(props: BlockContentProps) {
@@ -352,6 +385,7 @@ export default function BlockContent(props: BlockContentProps) {
                 target={'_blank'}
                 videoSizeFull={props.showVideoFullScreen}
                 inPageMode={props.inPageMode}
+                contextLocation={props.contextLocation}
             >
                 <PageContentBox videoSizeFull={props.showVideoFullScreen}>
                     <TweetTitleContainer>
@@ -400,7 +434,9 @@ export default function BlockContent(props: BlockContentProps) {
                         <VideoFrameWrapper
                             viewportBreakPoint={props.viewportBreakpoint}
                             videoSizeFull={props.showVideoFullScreen}
+                            contextLocation={props.contextLocation}
                         >
+                            {props.youtubeProgressLabel}
                             {!props.youtubeService && (
                                 <LoadingIndicator size={20} />
 
@@ -412,20 +448,11 @@ export default function BlockContent(props: BlockContentProps) {
                                 // />
                             )}
                             {props.youtubeService && (
-                                <YoutubeIframe
-                                    id={playerId}
-                                    ref={(ref) => {
-                                        if (ref) {
-                                            youtubeService!.createYoutubePlayer(
-                                                playerId,
-                                                {
-                                                    width: 'fill-available', // yes, these are meant to be strings
-                                                    height: 'fill-available',
-                                                    videoId: videoId,
-                                                },
-                                            )
-                                        }
-                                    }}
+                                <EmbeddedYoutubePlayer
+                                    service={youtubeService!}
+                                    playerId={playerId}
+                                    videoId={videoId}
+                                    events={props.youtubePlayerEvents}
                                 />
                             )}
                         </VideoFrameWrapper>
@@ -528,6 +555,7 @@ export default function BlockContent(props: BlockContentProps) {
                 <VideoFrameWrapper
                     viewportBreakPoint={props.viewportBreakpoint}
                     videoSizeFull={props.showVideoFullScreen}
+                    contextLocation={props.contextLocation}
                 >
                     <IframeBox
                         className={'videoFrame'}
@@ -957,6 +985,7 @@ const YoutubeInfoBoxLink = styled.a<{
     viewportBreakPoint: ViewportBreakpoint
     videoSizeFull: boolean
     inPageMode?: boolean
+    contextLocation?: BlockContentProps['contextLocation']
 }>`
     text-decoration: none;
     cursor: pointer;
@@ -978,6 +1007,15 @@ const YoutubeInfoBoxLink = styled.a<{
         css`
             flex-direction: column;
             grid-gap: 15px;
+        `}
+
+    ${(props) =>
+        props.contextLocation === 'webUI' &&
+        props.viewportBreakPoint === 'mobile' &&
+        css`
+            width: 100%;
+            min-width: 0;
+            gap: 10px;
         `}
 
     &:hover {
@@ -1098,6 +1136,7 @@ const ReSizeButton = styled.div`
 const VideoFrameWrapper = styled.div<{
     viewportBreakPoint: ViewportBreakpoint
     videoSizeFull: boolean
+    contextLocation?: BlockContentProps['contextLocation']
 }>`
     border-radius: 5px;
     position: relative;
@@ -1112,6 +1151,33 @@ const VideoFrameWrapper = styled.div<{
             height: 180px;
             width: fill-available;
             margin: 10px 10px 10px 10px;
+        `}
+    ${(props) =>
+        props.contextLocation === 'webUI' &&
+        props.viewportBreakPoint === 'mobile' &&
+        !props.videoSizeFull &&
+        css`
+            box-sizing: border-box;
+            width: 100%;
+            height: auto;
+            min-height: 0;
+            aspect-ratio: 16 / 9;
+            margin: 0;
+            overflow: hidden;
+
+            & > div {
+                width: 100%;
+                height: 100%;
+                min-height: 0;
+            }
+
+            & iframe {
+                display: block;
+                width: 100%;
+                height: 100%;
+                /* The embedded player supplies a desktop inline minimum. */
+                min-height: 0 !important;
+            }
         `}
     ${(props) =>
         props.videoSizeFull &&

@@ -76,6 +76,12 @@ import { TWITTER_URLS } from '@worldbrain/memex-common/ts/twitter-integration/co
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { findWebLocator } from 'src/pdf/util'
 import type { captureException } from 'src/util/raven'
+import { createConsumptionFilter } from '@worldbrain/memex-common/ts/consumption-progress/filter'
+import type { AnyConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import {
+    CONSUMPTION_PROGRESS_COLLECTION,
+    READING_CONSUMPTION_PROGRESS_COLLECTION,
+} from '@worldbrain/memex-common/ts/consumption-progress/constants'
 
 /**
  * Query words go through the same processing as indexed text, else words the
@@ -341,8 +347,10 @@ export default class SearchBackground {
     private async filterUnifiedSearchResultsByFilters(
         resultDataByPage: ResultDataByPage,
         params: UnifiedSearchParams,
+        consumptionMatches?: (url: string) => boolean,
     ): Promise<void> {
-        const needToFilterByUrl = needToFilterSearchByUrl(params)
+        const needToFilterByUrl =
+            needToFilterSearchByUrl(params) || consumptionMatches != null
         if (
             !needToFilterByUrl &&
             !resultDataByPage.size &&
@@ -357,6 +365,7 @@ export default class SearchBackground {
             resultDataByPage.forEach(({ annotations }, pageId) => {
                 // prettier-ignore
                 const shouldFilterOutPage =
+                    (consumptionMatches && !consumptionMatches(pageId)) ||
                     (params.omitPagesWithoutAnnotations && !annotations.length) ||
                     (params.filterByEvents && !isUrlAnEventPage(pageId)) ||
                     (params.filterByTweets && !isUrlATweet(pageId)) ||
@@ -612,6 +621,7 @@ export default class SearchBackground {
 
     private async unifiedBlankSearch(
         params: UnifiedBlankSearchParams,
+        consumptionMatches?: (url: string) => boolean,
     ): Promise<IntermediarySearchResult> {
         const resultDataByPage: ResultDataByPage = new Map()
         // TODO: these Dexie queries are here because the storex query didn't result in an indexed query happening
@@ -692,7 +702,7 @@ export default class SearchBackground {
             })
         }
 
-        await this.filterUnifiedSearchResultsByFilters(resultDataByPage, params)
+        await this.filterUnifiedSearchResultsByFilters(resultDataByPage, params, consumptionMatches)
         let lowerBound: number
         if (!inScopeResults.length) {
             lowerBound = 0
@@ -723,12 +733,41 @@ export default class SearchBackground {
     private async unifiedIntermediarySearch(
         params: UnifiedSearchParams & UnifiedSearchPaginationParams,
     ): Promise<IntermediarySearchResult> {
+        // TODO(consumption-live-filter): open results keep the items they were
+        // loaded with, so one which changes between "In progress" and
+        // "Completed" moves only when the list is loaded again
+        let consumptionMatches = params.consumptionFilter
+            ? createConsumptionFilter(
+                  params.consumptionFilter,
+                  (await Promise.all([
+                      this.options.storageManager
+                          .collection(CONSUMPTION_PROGRESS_COLLECTION)
+                          .findObjects<AnyConsumptionProgress>({}),
+                      this.options.storageManager
+                          .collection(READING_CONSUMPTION_PROGRESS_COLLECTION)
+                          .findObjects<AnyConsumptionProgress>({}),
+                  ])).flat(),
+              )
+            : undefined
         const isTermsSearch = params.query.trim().length
+
+        if (consumptionMatches && params.filterByListIds.length && !isTermsSearch) {
+            const result = await this.unifiedBlankListsSearch(params)
+            result.resultDataByPage.forEach((_data, url) => {
+                if (!consumptionMatches(url)) result.resultDataByPage.delete(url)
+            })
+            const all = sortSearchResult(result.resultDataByPage)
+            const page = all.slice(params.skip, params.skip + params.limit)
+            result.resultDataByPage = new Map(page)
+            result.resultsExhausted = params.skip + params.limit >= all.length
+            return result
+        }
 
         // There's 3 separate search implementations depending on whether doing a terms search or not and if we're filtering by list
         if (!isTermsSearch) {
             if (params.filterByListIds.length) {
-                return this.unifiedBlankListsSearch(params)
+                const result = await this.unifiedBlankListsSearch(params)
+                return result
             } else {
                 let result: IntermediarySearchResult
                 let [lowestTimeBound, highestTimeBound] =
@@ -748,11 +787,8 @@ export default class SearchBackground {
                             result?.oldestResultTimestamp ??
                             params.untilWhen ?? // affords pagination back from prev result
                             highestTimeBound,
-                    })
-                } while (
-                    !result.resultsExhausted &&
-                    !result.resultDataByPage.size
-                )
+                    }, consumptionMatches)
+                } while (!result.resultsExhausted && !result.resultDataByPage.size)
                 return result
             }
         }
@@ -828,13 +864,25 @@ export default class SearchBackground {
                 ? { skip: 0, limit: Number.MAX_SAFE_INTEGER }
                 : {}),
             storageManager: this.options.storageManager,
-            queryPages: queryPagesByTerms(
-                this.options.storageManager,
-                params,
-                askServer ? findElsewhere : undefined,
-                this.copies,
-            ),
-            queryAnnotations: findAnnotations,
+            queryPages: async (terms, phrases) => {
+                const pages = await queryPagesByTerms(
+                    this.options.storageManager,
+                    params,
+                    askServer ? findElsewhere : undefined,
+                    this.copies,
+                )(terms, phrases)
+                return consumptionMatches
+                    ? pages.filter((page) => consumptionMatches(page.id))
+                    : pages
+            },
+            queryAnnotations: async (terms, phrases) => {
+                const found = await findAnnotations(terms, phrases)
+                return consumptionMatches
+                    ? found.filter((annotation) =>
+                          consumptionMatches(annotation.pageUrl),
+                      )
+                    : found
+            },
         })
         if (!params.bestMatchFirst) {
             return result

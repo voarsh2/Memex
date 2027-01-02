@@ -1,8 +1,13 @@
+import { whilePageKept } from '@worldbrain/memex-common/ts/consumption-progress/sessions'
 import React from 'react'
 import LoadingIndicator from '@worldbrain/memex-common/ts/common-ui/components/loading-indicator'
 import styled from 'styled-components'
 import { colorText } from 'src/common-ui/components/design-library/colors'
-import { readable } from 'src/util/remote-functions-background'
+import { readable, consumptionProgress } from 'src/util/remote-functions-background'
+import { ReadingDomTracker } from '@worldbrain/memex-common/ts/consumption-progress/reading-dom-tracker'
+import { readingResourceKey } from '@worldbrain/memex-common/ts/consumption-progress/progress'
+import { onProgressChange } from 'src/consumption-progress/changes'
+import type { ReadingConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
 
 interface Props {
     fullUrl: string
@@ -12,10 +17,14 @@ interface Props {
 interface State {
     loading: boolean
     readerHtml: { __html: string }
+    progress: ReadingConsumptionProgress | null
 }
 
 export default class Viewer extends React.Component<Props, State> {
-    state = { loading: true, readerHtml: null }
+    state: State = { loading: true, readerHtml: null, progress: null }
+    private readingTracker?: ReadingDomTracker
+    private disposed = false
+    private stopListening?: () => void
     private _readerContainerRef: React.RefObject<HTMLDivElement>
 
     constructor(props: Props) {
@@ -30,9 +39,43 @@ export default class Viewer extends React.Component<Props, State> {
             : await readable.parseAndSaveReadable({ fullUrl: url })
 
         await this.renderArticle(article)
-        this.setState({ loading: false })
+        if (this.disposed) return
+        this.setState({ loading: false }, () => {
+            const content = this._readerContainerRef.current
+            let scroller = content?.parentElement
+            while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+                scroller = scroller.parentElement
+            }
+            this.readingTracker = new ReadingDomTracker({
+                sourceUrl: url,
+                document,
+                scrollElement: scroller ?? undefined,
+                store: {
+                    getReading: resourceKey => consumptionProgress.getReadingConsumptionProgress({ resourceKey }),
+                    saveReading: whilePageKept(
+                        () => consumptionProgress.isPageKept({ url }),
+                        progress => consumptionProgress.setReadingConsumptionProgress(progress),
+                    ),
+                },
+                onLoaded: progress => !this.disposed && this.setState({ progress }),
+                onSaved: progress => !this.disposed && this.setState({ progress }),
+                onError: error => console.warn('Reading progress unavailable', error),
+            })
+            void this.readingTracker.start()
+            this.stopListening = onProgressChange((keys) => {
+                if (keys.includes(readingResourceKey(url))) {
+                    void this.readingTracker?.refresh()
+                }
+            })
+        })
 
-        this.props?.onInit({ url })
+        this.props.onInit?.({ url })
+    }
+
+    componentWillUnmount() {
+        this.disposed = true
+        this.stopListening?.()
+        void this.readingTracker?.stop()
     }
 
     getHostName() {
@@ -82,10 +125,18 @@ export default class Viewer extends React.Component<Props, State> {
         }
 
         return (
+            <>
+                {this.state.progress && !this.state.progress.completed &&
+                    this.state.progress.positionRatio > 0 && (
+                        <button onClick={() => this.readingTracker?.resume()}>
+                            Resume reading · {Math.round(this.state.progress.positionRatio * 100)}%
+                        </button>
+                    )}
             <Content
                 ref={this._readerContainerRef}
                 dangerouslySetInnerHTML={this.state.readerHtml}
             />
+            </>
         )
     }
 }

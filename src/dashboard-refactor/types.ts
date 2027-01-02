@@ -31,6 +31,7 @@ import type { ContentConversationsInterface } from 'src/content-conversations/ba
 import type { RemoteSyncSettingsInterface } from 'src/sync-settings/background/types'
 import type { AuthenticatedUser } from '@worldbrain/memex-common/ts/authentication/types'
 import type { RemotePageActivityIndicatorInterface } from 'src/page-activity-indicator/background/types'
+import type { ConsumptionFilter } from '@worldbrain/memex-common/ts/consumption-progress/filter'
 import type { SummarizationInterface } from 'src/summarization-llm/background'
 import type { ContentScriptsInterface } from 'src/content-scripts/background/types'
 import type {
@@ -89,6 +90,8 @@ export type Events = UIEvent<
         ListsSidebarEvents &
         SyncModalEvents & {
             search: { paginate?: boolean } | null
+            continueInProgress: null
+            setConsumptionFilter: { filter?: ConsumptionFilter }
             dragFile: React.DragEvent | null
             dropPdfFile: React.DragEvent
         }

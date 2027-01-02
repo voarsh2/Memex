@@ -98,6 +98,8 @@ import { ImageSupportBackend } from '@worldbrain/memex-common/ts/image-support/t
 import { PdfUploadService } from '@worldbrain/memex-common/ts/pdf/uploads/service'
 import type { PdfUploadServiceInterface } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import { dataUrlToBlob } from '@worldbrain/memex-common/ts/utils/blob-to-data-url'
+import { announceProgressChange } from 'src/consumption-progress/changes'
+import { ConsumptionProgressBackground } from 'src/consumption-progress/background'
 import type { PdfUploadTokenService } from '@worldbrain/memex-common/ts/pdf/uploads/types'
 import { FOLLOWED_LIST_SYNC_ALARM_NAME } from 'src/page-activity-indicator/constants'
 import {
@@ -153,6 +155,7 @@ export interface BackgroundModules {
     imageSupport: ImageSupportBackground
     pkmSyncBG: PKMSyncBackgroundModule
     storexHub: StorexHubBackground
+    consumptionProgress: ConsumptionProgressBackground
 }
 
 export function createBackgroundModules(options: {
@@ -257,6 +260,8 @@ export function createBackgroundModules(options: {
     })
 
     const pages = new PageIndexingBackground({
+        // Declared below: only called once everything is set up
+        onPageDeleted: (url) => consumptionProgress.removeForPage(url),
         persistentStorageManager: options.persistentStorageManager,
         pageIndexingSettingsStore: new BrowserSettingsStore(
             options.browserAPIs.storage.local,
@@ -305,6 +310,17 @@ export function createBackgroundModules(options: {
     })
 
     const reader = new ReaderBackground({ storageManager })
+    const consumptionProgress = new ConsumptionProgressBackground({
+        storageManager,
+        getDeviceId: async () => {
+            const id = await personalCloud.options.settingStore.get('deviceId')
+            return id == null ? null : String(id)
+        },
+        onChange: (resourceKey) =>
+            announceProgressChange(options.browserAPIs.storage.local, [
+                resourceKey,
+            ]),
+    })
 
     const pdfUploads =
         options.pdfUploads ??
@@ -584,7 +600,11 @@ export function createBackgroundModules(options: {
         serverStorageManager: options.serverStorage.manager,
         webExtAPIs: options.browserAPIs,
         persistentStorageManager: options.persistentStorageManager,
-        onPageDeleted: (url) => pages.persistentStorage.deletePageContent(url),
+        onPageDeleted: async (url) => {
+            await pages.persistentStorage.deletePageContent(url)
+            // Also what this device had of it and had not yet sent
+            await consumptionProgress.removeForPage(url)
+        },
         mediaBackend:
             options.personalCloudMediaBackend ??
             new NullPersonalCloudMediaBackend(),
@@ -594,6 +614,11 @@ export function createBackgroundModules(options: {
         localExtSettingStore,
         getUserId: getCurrentUserId,
         authChanges: authChangesGenerator,
+        onProgressReceived: (resourceKeys) =>
+            announceProgressChange(
+                options.browserAPIs.storage.local,
+                resourceKeys,
+            ),
         writeIncomingData: handleIncomingData({
             customListsBG: customLists,
             pageActivityIndicatorBG: pageActivityIndicator,
@@ -674,6 +699,7 @@ export function createBackgroundModules(options: {
         }),
         pkmSyncModule: pkmSyncBG,
         storexHub,
+        consumptionProgress,
         // features: new FeatureOptIns(),
         featuresBeta: new FeaturesBeta(),
         pages,
@@ -853,6 +879,7 @@ export function getBackgroundStorageModules(
         pages: backgroundModules.pages.storage,
         copyPaster: backgroundModules.copyPaster.storage,
         reader: backgroundModules.readable.storage,
+        consumptionProgress: backgroundModules.consumptionProgress.storage,
         contentSharing: backgroundModules.contentSharing.storage,
         syncSettings: backgroundModules.syncSettings.storage,
         personalCloudActionQueue:

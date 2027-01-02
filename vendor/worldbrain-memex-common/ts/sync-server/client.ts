@@ -385,8 +385,16 @@ export class SupabaseClient {
     }
 
     /** Returns the last change sequence the server has from this device */
-    async registerDevice(token: string, deviceId: string): Promise<number> {
-        await this.rpc('register_device', { p_device: deviceId }, token)
+    async registerDevice(
+        token: string,
+        deviceId: string,
+        name?: string,
+    ): Promise<number> {
+        await this.rpc(
+            'register_device',
+            { p_device: deviceId, p_name: name },
+            token,
+        )
         const rows = await this.json(
             `/rest/v1/devices?select=last_seq&id=eq.${deviceId}`,
             token,
@@ -456,7 +464,8 @@ export class SupabaseClient {
             changes: Omit<ServerChange, 'sequence'>[]
         },
     ) {
-        const after = await this.registerDevice(token, params.deviceId)
+        // Named as one which only writes: deletions do not wait for it
+        const after = await this.registerDevice(token, params.deviceId, 'web')
         await this.push(token, {
             ...params,
             changes: params.changes.map((change, i) => ({
@@ -472,6 +481,15 @@ export class SupabaseClient {
     /** Changes after the given version, oldest first */
     pull(token: string, after: number, limit: number): Promise<ServerRecord[]> {
         return this.rpc('sync_pull', { p_after: after, p_limit: limit }, token)
+    }
+
+    /** Says how far this device has applied, so the server can forget */
+    acknowledge(token: string, deviceId: string, version: number) {
+        return this.rpc(
+            'sync_acknowledge',
+            { p_device: deviceId, p_version: version },
+            token,
+        )
     }
 
     pushTexts(token: string, texts: PageText[]) {

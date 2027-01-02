@@ -4,6 +4,7 @@ import type {
     UnifiedSearchPaginationParams,
     UnifiedSearchParams,
 } from '@worldbrain/memex-common/ts/search/types'
+import type { ConsumptionFilter } from '@worldbrain/memex-common/ts/consumption-progress/filter'
 import type {
     PageAnnotationsCacheInterface,
     UnifiedList,
@@ -138,6 +139,7 @@ export const stateToSearchParams = (
         filterByVideos: searchResults.searchType === 'videos',
         filterByTweets: searchResults.searchType === 'twitter',
         omitPagesWithoutAnnotations: searchResults.searchType === 'notes',
+        consumptionFilter: searchFilters.consumptionFilter as ConsumptionFilter | undefined,
         bestMatchFirst: searchFilters.bestMatchFirst,
         deviceOnly: searchFilters.deviceOnly,
         ...termsSearchOpts,

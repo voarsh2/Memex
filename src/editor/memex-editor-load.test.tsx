@@ -24,13 +24,15 @@ const fakeEditor = {
     setOptions: jest.fn(),
 }
 
-jest.mock('@tiptap/react', () => ({
-    useEditor: (options: any) => {
+const useEditor = jest.fn((options: any) => {
         React.useEffect(() => {
             options.onCreate?.({ editor: fakeEditor })
         }, [])
         return fakeEditor
-    },
+    })
+
+jest.mock('@tiptap/react', () => ({
+    useEditor,
     EditorContent: () => <div data-testid="editor-content" />,
     Mark: { create: () => ({}) },
     Extension: { create: () => ({}) },
@@ -119,6 +121,9 @@ test('editor readiness survives a parent rerender after creation', async () => {
     }
 
     const view = render(<MemexEditor {...props} />)
+    expect(useEditor).toHaveBeenCalledWith(
+        expect.objectContaining({ immediatelyRender: false }),
+    )
     view.rerender(<MemexEditor {...props} markdownContent="typed" />)
 
     await expect(instance.checkIfHasContent()).resolves.toBe(false)

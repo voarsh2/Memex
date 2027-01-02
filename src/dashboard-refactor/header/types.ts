@@ -1,4 +1,5 @@
 import { UIEvent } from 'ui-logic-core/ts'
+import type { ConsumptionFilter } from '@worldbrain/memex-common/ts/consumption-progress/filter'
 
 export type SyncStatusIconState = 'green' | 'yellow' | 'red'
 
@@ -32,6 +33,7 @@ export type SearchFilterLabel = 'Date' | 'Tags' | 'Domains' | 'Spaces'
 
 export interface SearchFiltersState {
     searchQuery: string
+    consumptionFilter?: ConsumptionFilter
     searchFiltersOpen: boolean
     bestMatchFirst?: boolean
     deviceOnly?: boolean

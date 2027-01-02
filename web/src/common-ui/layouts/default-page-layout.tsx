@@ -80,6 +80,19 @@ export default function DefaultPageLayout(props: {
         return (
             <FeedArea right="large">
                 <PrimaryAction
+                    label="Continue"
+                    icon="clock"
+                    size="medium"
+                    type="tertiary"
+                    onClick={() =>
+                        props.services.router.goTo(
+                            'collectionDetails',
+                            { id: 'all-saved-pages' },
+                            { query: { consumption: 'in-progress' } },
+                        )
+                    }
+                />
+                <PrimaryAction
                     label="Notifications"
                     icon="feed"
                     size="medium"
@@ -156,6 +169,7 @@ export default function DefaultPageLayout(props: {
                                 viewportWidth={viewportWidth}
                             >
                                 <MemexLogo
+                                    data-testid="web-header-logo"
                                     src={logoImage}
                                     onClick={() =>
                                         window.open('https://memex.garden')
@@ -165,6 +179,7 @@ export default function DefaultPageLayout(props: {
                                 {/* )} */}
                             </LogoAndFeed>
                             <HeaderAuthArea
+                                data-testid="web-header-navigation"
                                 isIframe={isIframe() === true}
                                 viewportWidth={viewportWidth}
                             >
@@ -426,7 +441,7 @@ const StyledHeader = styled.div<{
             align-items: flex-start;
             top: 0;
             width: 100%;
-            padding: 60px 15px 0px 15px;
+            padding: 100px 15px 0px 15px;
         `}
 
     ${(props) =>
@@ -461,6 +476,13 @@ const FeedArea = styled(Margin)`
     display: flex;
     align-items: center;
     position: relative;
+
+    @media (max-width: 500px) {
+        position: absolute;
+        top: 40px;
+        right: 0;
+        margin-right: 0;
+    }
 `
 
 const FeedLink = styled(RouteLink)`

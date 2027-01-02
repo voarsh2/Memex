@@ -1,5 +1,6 @@
 import type { Annotation } from '../types/core-data-types/client'
 import type StorageManager from '@worldbrain/storex/ts'
+import type { ConsumptionFilter } from '../consumption-progress/filter'
 
 export interface TermsSearchOpts {
     /** Set to enable fuzzy startsWith terms matching, instead of exact match. */
@@ -27,6 +28,8 @@ export type UnifiedSearchParams = TermsSearchOpts & {
     bestMatchFirst?: boolean
     /** Do not ask a sync server for further matches */
     deviceOnly?: boolean
+    /** Personal consumption state, composed with the other search constraints. */
+    consumptionFilter?: ConsumptionFilter
 }
 
 export interface UnifiedSearchPaginationParams {

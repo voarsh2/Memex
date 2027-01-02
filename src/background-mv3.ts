@@ -390,6 +390,8 @@ async function main() {
         analyticsBG: backgroundModules.analyticsBG,
         pageVersions: pageVersions.remoteFunctions,
         serverSync: serverSync.remoteFunctions,
+        consumptionProgress:
+            backgroundModules.consumptionProgress.remoteFunctions,
     })
 
     rpcManager.unpause()

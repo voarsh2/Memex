@@ -541,7 +541,11 @@ export default class PageStorage extends StorageModule {
         }
     }
 
-    async deletePageIfOrphaned(url: string) {
+    /** `beforeDelete` removes what is kept of the page elsewhere */
+    async deletePageIfOrphaned(
+        url: string,
+        beforeDelete?: (normalizedUrl: string) => Promise<void>,
+    ) {
         const normalizedUrl = normalizeUrl(url)
         const visitCount = await this.operation('countVisits', {
             url: normalizedUrl,
@@ -555,6 +559,8 @@ export default class PageStorage extends StorageModule {
             return
         }
 
+        // First: interrupted, the page is still there to delete again
+        await beforeDelete?.(normalizedUrl)
         await this.operation('deletePage', {
             url: normalizedUrl,
         })

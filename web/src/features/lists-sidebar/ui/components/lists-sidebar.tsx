@@ -237,8 +237,10 @@ const LoadingBox = styled.div`
     height: 100px;
 `
 
-export interface Props
-    extends Pick<ListsSidebarState, 'followedLists' | 'collaborativeLists'> {
+export interface Props extends Pick<
+    ListsSidebarState,
+    'followedLists' | 'collaborativeLists'
+> {
     services: Pick<
         Services,
         'router' | 'auth' | 'activityStreams' | 'device' | 'logicRegistry'
@@ -318,6 +320,23 @@ export default class ListsSidebar extends PureComponent<Props> {
                             />
                         )}
                         Notifications
+                    </MenuItemText>
+                </FeedLink>
+                <FeedLink
+                    services={this.props.services}
+                    route="collectionDetails"
+                    params={{ id: 'all-saved-pages' }}
+                    query={{ consumption: 'in-progress' }}
+                >
+                    <MenuItemText>
+                        <MenuItemBox>
+                            <Icon
+                                icon={theme.icons.clock}
+                                heightAndWidth="20px"
+                                hoverOff
+                            />
+                        </MenuItemBox>
+                        Continue
                     </MenuItemText>
                 </FeedLink>
             </FeedArea>

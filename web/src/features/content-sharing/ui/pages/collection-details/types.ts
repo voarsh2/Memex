@@ -36,6 +36,9 @@ import type StorageManager from '@worldbrain/storex'
 import type { ImageSupportInterface } from '@worldbrain/memex-common/ts/image-support/types'
 import type { BlueskyList } from '@worldbrain/memex-common/ts/bsky/storage/types'
 import { CreationInfoProps } from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
+import type { VideoConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import type { AnyConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import type { ConsumptionFilter } from '@worldbrain/memex-common/ts/consumption-progress/filter'
 
 export interface CollectionDetailsDependencies {
     listID: string
@@ -60,6 +63,7 @@ export interface CollectionDetailsDependencies {
         | 'summarization'
         | 'fullTextSearch'
         | 'library'
+        | 'consumptionProgress'
     >
     storage: Pick<
         StorageModules,
@@ -111,6 +115,7 @@ export type CollectionDetailsState = AnnotationConversationsState &
         scrolledComponent?: JSX.Element
         users: { [id: string]: CreationInfoProps['creatorInfo'] }
         searchQuery: string
+        searchControlsVisible: boolean
         dateFilterVisible: boolean
         endDateFilterValue: string
         startDateFilterValue: string
@@ -159,6 +164,14 @@ export type CollectionDetailsState = AnnotationConversationsState &
         pageAnnotationsExpanded: { [normalizedPageUrl: string]: boolean }
         searchType: SearchType
         showStartImportButton: boolean
+        youtubeProgress: {
+            [normalizedPageUrl: string]: VideoConsumptionProgress | null
+        }
+        consumptionFilter?: ConsumptionFilter
+        consumptionProgress?: AnyConsumptionProgress[]
+        consumptionProgressLoadState: 'pristine' | 'running' | 'success' | 'error'
+        clearingProgress: { [resourceKey: string]: boolean }
+        clearProgressErrors: { [resourceKey: string]: boolean }
     }
 
 export interface PageEventArgs {
@@ -200,6 +213,7 @@ export type CollectionDetailsEvent = UIEvent<
             updateScrollState: { previousScrollTop: number }
             setPageHover: (PageEventArgs & { hover: ResultHoverState }) | any
             setSearchType: SearchType
+            setConsumptionFilter: ConsumptionFilter | undefined
             copiedLinkButton: null
             summarizeArticle: { entry: any }
             hideSummary: { entry: any }
@@ -210,8 +224,20 @@ export type CollectionDetailsEvent = UIEvent<
                 sharedListIds: string
                 endDateFilterValue: string
                 startDateFilterValue: string
+                consumptionFilter?: ConsumptionFilter
             }
             updateSearchQuery: { query: string; sharedListIds: string }
+            clearConsumptionProgress: {
+                url: string
+                onResult?: (cleared: boolean) => void
+            }
+            applyInitialConsumptionFilter: {
+                query: string
+                filter: ConsumptionFilter
+                from: string
+                to: string
+                progress: AnyConsumptionProgress[]
+            }
         }
 >
 export type CollectionDetailsListEntry = SharedListEntry & {

@@ -8,8 +8,44 @@ import {
 } from '@worldbrain/memex-common/ts/personal-cloud/storage/types'
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { extractUrlParts } from '@worldbrain/memex-common/ts/url-utils/extract-parts'
+import { buildBaseLocatorUrl } from '@worldbrain/memex-common/ts/page-indexing/utils'
 
 describe('Page indexing background', () => {
+    it('uses the same PdfV1 canonical identifier for HTTP and uploaded PDF locators', async () => {
+        const fingerprints = [
+            {
+                fingerprintScheme: FingerprintSchemeType.PdfV1,
+                fingerprint: 'shared-pdf-fingerprint',
+            },
+        ]
+        const canonicalUrl = normalizeUrl(
+            buildBaseLocatorUrl(
+                fingerprints[0].fingerprint,
+                ContentLocatorFormat.PDF,
+            ),
+        )
+        const identifiers: string[] = []
+
+        for (const originalLocation of [
+            'https://documents.example/report.pdf?download=1',
+            `https://${canonicalUrl}`,
+        ]) {
+            const setup = await setupBackgroundIntegrationTest()
+            const identifier =
+                await setup.backgroundModules.pages.initContentIdentifier({
+                    tabId: 1,
+                    locator: {
+                        format: ContentLocatorFormat.PDF,
+                        originalLocation,
+                    },
+                    fingerprints,
+                })
+            identifiers.push(identifier.normalizedUrl)
+        }
+
+        expect(identifiers).toEqual([canonicalUrl, canonicalUrl])
+    })
+
     it.skip('should generate and remember normalized URLs for local PDFs', async () => {
         const setup = await setupBackgroundIntegrationTest()
         const url = 'file:///home/bla/test.pdf'

@@ -48,6 +48,10 @@ const DisplayName = styled.div`
     white-space: nowrap;
     text-overflow: ellipsis;
 
+    @media (max-width: 500px) {
+        max-width: 100px;
+    }
+
     & * {
         cursor: pointer;
     }
@@ -150,7 +154,11 @@ export default class AuthHeader extends UIElement<
         return (
             <Wrapper>
                 <PrimaryAction
-                    label={this.state.user.displayName}
+                    label={
+                        <DisplayName title={this.state.user.displayName}>
+                            {this.state.user.displayName}
+                        </DisplayName>
+                    }
                     onClick={() => this.processEvent('toggleMenu', null)}
                     icon={
                         this.state.loadState !== 'success' ? (

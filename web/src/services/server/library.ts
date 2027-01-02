@@ -20,6 +20,10 @@ import { LocationSchemeType } from '@worldbrain/memex-common/ts/personal-cloud/s
 import { normalizeUrl } from '@worldbrain/memex-common/ts/url-utils/normalize'
 import { isOfContentType } from './content-type'
 import { safeHtml } from './safe-html'
+import type { AnyConsumptionProgress, ReadingConsumptionProgress, VideoConsumptionProgress } from '../../features/consumption-progress/types'
+import { listenForChanges } from '@worldbrain/memex-common/ts/sync-server/live'
+import { CONSUMPTION_PROGRESS_SCHEMA_VERSION, CONSUMPTION_PROGRESS_COLLECTION, READING_CONSUMPTION_PROGRESS_COLLECTION, CONSUMPTION_SESSION_COLLECTION } from '@worldbrain/memex-common/ts/consumption-progress/constants'
+import type { ConsumptionSession } from '@worldbrain/memex-common/ts/consumption-progress/types'
 
 /** The most the server answers with at once */
 const ROWS = 1000
@@ -125,10 +129,164 @@ const inList = (values: string[]) => `in.(${values.map(quoted).join(',')})`
  */
 export class ServerLibrary {
     private kept = new Map<string, Promise<unknown>>()
+    private webDeviceIdValue: string | null = null
 
     constructor(
         private deps: { auth: SupabaseAuthService; address: ServerAddress },
     ) {}
+
+    webDeviceId(): string {
+        if (this.webDeviceIdValue) {
+            return this.webDeviceIdValue
+        }
+        const key = 'memex.web-sync-device-id'
+        const existing =
+            typeof window !== 'undefined' ? window.localStorage.getItem(key) : null
+        const id = existing ?? crypto.randomUUID()
+        if (!existing && typeof window !== 'undefined') {
+            window.localStorage.setItem(key, id)
+        }
+        this.webDeviceIdValue = id
+        return id
+    }
+
+    async getConsumptionProgress(
+        resourceKey: string,
+    ): Promise<VideoConsumptionProgress | null> {
+        const { client, token } = await this.deps.auth.requireAccess()
+        const rows = await client.records<{
+            key: string
+            data: VideoConsumptionProgress
+        }>(token, 'consumptionProgress', {
+            key: `eq.${quoted(resourceKey)}`,
+            select: 'key,data',
+            limit: '1',
+        })
+        return rows[0]?.data ?? null
+    }
+
+    async setConsumptionProgress(
+        progress: VideoConsumptionProgress,
+    ): Promise<void> {
+        const { client, token } = await this.deps.auth.requireAccess()
+        await client.pushNew(token, {
+            deviceId: this.webDeviceId(),
+            schemaVersion: CONSUMPTION_PROGRESS_SCHEMA_VERSION,
+            changes: [
+                {
+                    collection: 'consumptionProgress',
+                    key: progress.resourceKey,
+                    operation: 'put',
+                    value: progress,
+                    changedWhen: progress.updatedAt,
+                },
+            ],
+        })
+    }
+
+    async deleteConsumptionProgress(resourceKey: string): Promise<void> {
+        await this.deleteConsumptionSessions(resourceKey)
+        const { client, token } = await this.deps.auth.requireAccess()
+        await client.pushNew(token, {
+            deviceId: this.webDeviceId(),
+            schemaVersion: CONSUMPTION_PROGRESS_SCHEMA_VERSION,
+            changes: [
+                {
+                    collection: 'consumptionProgress',
+                    key: resourceKey,
+                    operation: 'delete',
+                    changedWhen: Date.now(),
+                },
+            ],
+        })
+    }
+
+    async isPageKept(url: string): Promise<boolean> {
+        const found = await this.stored('pages', 'url', normalizeUrl(url))
+        return !!found.length
+    }
+
+    async getReadingConsumptionProgress(resourceKey: string): Promise<ReadingConsumptionProgress | null> {
+        const { client, token } = await this.deps.auth.requireAccess()
+        const rows = await client.records<{ key: string; data: ReadingConsumptionProgress }>(
+            token, READING_CONSUMPTION_PROGRESS_COLLECTION,
+            { key: `eq.${quoted(resourceKey)}`, select: 'key,data', limit: '1' },
+        )
+        return rows[0]?.data ?? null
+    }
+
+    async setReadingConsumptionProgress(progress: ReadingConsumptionProgress): Promise<void> {
+        const { client, token } = await this.deps.auth.requireAccess()
+        await client.pushNew(token, {
+            deviceId: this.webDeviceId(), schemaVersion: CONSUMPTION_PROGRESS_SCHEMA_VERSION,
+            changes: [{ collection: READING_CONSUMPTION_PROGRESS_COLLECTION, key: progress.resourceKey,
+                operation: 'put', value: progress, changedWhen: progress.updatedAt }],
+        })
+    }
+
+    async deleteReadingConsumptionProgress(resourceKey: string): Promise<void> {
+        await this.deleteConsumptionSessions(resourceKey)
+        const { client, token } = await this.deps.auth.requireAccess()
+        await client.pushNew(token, {
+            deviceId: this.webDeviceId(), schemaVersion: CONSUMPTION_PROGRESS_SCHEMA_VERSION,
+            changes: [{ collection: READING_CONSUMPTION_PROGRESS_COLLECTION, key: resourceKey,
+                operation: 'delete', changedWhen: Date.now() }],
+        })
+    }
+
+    async listConsumptionSessions(): Promise<ConsumptionSession[]> {
+        const rows = await this.allOf<{ data: ConsumptionSession }>(
+            ({ client, token }, page) => client.records(token, CONSUMPTION_SESSION_COLLECTION, {
+                ...page, select: 'data', order: 'key_hash',
+            }),
+        )
+        return rows.map((row) => row.data)
+    }
+
+    async addConsumptionSession(session: ConsumptionSession): Promise<void> {
+        const { client, token } = await this.deps.auth.requireAccess()
+        const existing = await client.records<{ data: ConsumptionSession }>(
+            token, CONSUMPTION_SESSION_COLLECTION,
+            { key: `eq.${quoted(session.id)}`, select: 'data', limit: '1' },
+        )
+        if (existing.length) {
+            return
+        }
+        await client.pushNew(token, {
+            deviceId: this.webDeviceId(), schemaVersion: CONSUMPTION_PROGRESS_SCHEMA_VERSION,
+            changes: [{ collection: CONSUMPTION_SESSION_COLLECTION, key: session.id,
+                operation: 'put', value: session, changedWhen: session.finishedAt ?? Date.now() }],
+        })
+    }
+
+    /** With a snapshot goes its history */
+    private async deleteConsumptionSessions(resourceKey: string): Promise<void> {
+        const sessions = (await this.listConsumptionSessions()).filter(
+            (session) => session.resourceKey === resourceKey,
+        )
+        if (!sessions.length) {
+            return
+        }
+        const { client, token } = await this.deps.auth.requireAccess()
+        await client.pushNew(token, {
+            deviceId: this.webDeviceId(), schemaVersion: CONSUMPTION_PROGRESS_SCHEMA_VERSION,
+            changes: sessions.map((session) => ({ collection: CONSUMPTION_SESSION_COLLECTION,
+                key: session.id, operation: 'delete' as const, changedWhen: Date.now() })),
+        })
+    }
+
+    async listConsumptionProgress(): Promise<AnyConsumptionProgress[]> {
+        const pageRecords = <T>(collection: string) => this.allOf<{ key: string; data: T }>(
+            ({ client, token }, page) => client.records(token, collection, {
+                ...page, select: 'key,data', order: 'key_hash',
+            }),
+        )
+        const [videos, readings] = await Promise.all([
+            pageRecords<VideoConsumptionProgress>(CONSUMPTION_PROGRESS_COLLECTION),
+            pageRecords<ReadingConsumptionProgress>(READING_CONSUMPTION_PROGRESS_COLLECTION),
+        ])
+        return [...videos, ...readings].map((record) => record.data)
+    }
 
     private once<T>(key: string, load: () => Promise<T>): Promise<T> {
         let found = this.kept.get(key) as Promise<T> | undefined
@@ -545,6 +703,42 @@ export class ServerLibrary {
             })
         })
         this.forget()
+    }
+
+    private watchers = new Set<() => void>()
+    private stopWatching?: Promise<() => void>
+
+    /**
+     * Tells of changes reaching the server, this tab's own among them, and of
+     * any missed while not connected. Returns what stops the telling
+     */
+    watch(onChange: () => void): () => void {
+        this.watchers.add(onChange)
+        const tell = () => {
+            this.forget()
+            this.watchers.forEach((watcher) => watcher())
+        }
+        this.stopWatching ??= this.deps.auth.getAccess().then((access) => {
+            if (!access) {
+                return () => {}
+            }
+            return listenForChanges({
+                server: access.client.server,
+                userId: access.userId,
+                getToken: async () =>
+                    (await this.deps.auth.getAccess())?.token ?? null,
+                onChange: tell,
+                onListening: tell,
+            })
+        })
+        return () => {
+            this.watchers.delete(onChange)
+            if (this.watchers.size) {
+                return
+            }
+            void this.stopWatching?.then((stop) => stop())
+            this.stopWatching = undefined
+        }
     }
 
     /** Asks again next time, for what may have changed elsewhere */

@@ -30,6 +30,9 @@ export interface InPageUIContentScriptRemoteInterface
     removeTooltip(): Promise<void>
     insertOrRemoveTooltip(): Promise<void>
 
+    /** Scroll to where reading got to, once the page knows */
+    resumeReading(): Promise<void>
+
     // Highlights
     goToHighlight(
         annotationCacheId: UnifiedAnnotation['localId'],

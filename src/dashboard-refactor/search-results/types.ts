@@ -41,6 +41,7 @@ export type PageInteractionProps = Omit<
     onListsHover: React.MouseEventHandler
     onUnhover: React.MouseEventHandler
     onClick: React.MouseEventHandler
+    onResumeClick: React.MouseEventHandler
     onMatchingTextToggleClick: React.MouseEventHandler
     onAIResultBtnClick: React.MouseEventHandler
     onEditTitleChange: (normalizedPageUrl, changedTitle) => void
@@ -311,7 +312,11 @@ export type Events = UIEvent<{
 
     bulkDeleteItem: { pageId: string }
     // Page result state mutations (*specific to each* occurrence of the page in different days)
-    clickPageResult: PageEventArgs & { synthEvent: React.MouseEvent }
+    clickPageResult: PageEventArgs & {
+        synthEvent: React.MouseEvent
+        /** Open at where reading got to, not just open */
+        resume?: boolean
+    }
     setPageCopyPasterShown: PageEventArgs & {
         isShown: boolean
         event: React.MouseEvent

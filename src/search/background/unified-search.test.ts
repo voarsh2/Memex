@@ -121,6 +121,102 @@ const formatResults = (
 }
 
 describe('Unified search tests', () => {
+    it('filters a blank Space search before each result page is sliced', async () => {
+        const { backgroundModules, storageManager } = await setupTest()
+        for (const url of [DATA.PAGE_ID_1, DATA.PAGE_ID_2]) {
+            await storageManager.collection('consumptionReadingProgress').createObject({
+                kind: 'reading',
+                resourceKey: `page:${url}`,
+                sourceUrl: `https://${url}`,
+                positionRatio: 0.3,
+                furthestRatio: 0.3,
+                completed: false,
+                updatedAt: Date.now(),
+            })
+        }
+        const params = {
+            query: '',
+            filterByDomains: [],
+            filterByListIds: [DATA.LIST_ID_3],
+            limit: 1,
+            skip: 0,
+            consumptionFilter: 'in-progress' as const,
+        }
+        const first = await backgroundModules.search.unifiedSearch(params)
+        const second = await backgroundModules.search.unifiedSearch({
+            ...params,
+            skip: 1,
+        })
+        expect(first.docs).toHaveLength(1)
+        expect(second.docs).toHaveLength(1)
+        expect(first.docs[0].url).not.toBe(second.docs[0].url)
+    })
+
+    it('does not lose sparse in-progress blank results across cursor batches', async () => {
+        const { backgroundModules, storageManager } = await setupTest()
+        const startedUrls = [DATA.PAGE_ID_11, DATA.PAGE_ID_9, DATA.PAGE_ID_7]
+        for (const [index, url] of startedUrls.entries()) {
+            await storageManager.collection('consumptionReadingProgress').createObject({
+                kind: 'reading',
+                resourceKey: `page:${url}`,
+                sourceUrl: `https://${url}`,
+                positionRatio: 0.25 + index / 10,
+                furthestRatio: 0.25 + index / 10,
+                completed: false,
+                updatedAt: Date.now(),
+            })
+        }
+
+        const params = {
+            query: '',
+            filterByDomains: [],
+            filterByListIds: [],
+            limit: 2,
+            skip: 0,
+            fromWhen: 0,
+            untilWhen: new Date('2024-03-26T00:00').valueOf(),
+            consumptionFilter: 'in-progress' as const,
+        }
+        const first = await backgroundModules.search.unifiedSearch(params)
+        const pages = [first]
+        for (let cursor = 0; !pages[pages.length - 1].resultsExhausted && cursor < 8; cursor++) {
+            pages.push(
+                await backgroundModules.search.unifiedSearch({
+                    ...params,
+                    untilWhen: pages[pages.length - 1].oldestResultTimestamp,
+                }),
+            )
+        }
+        const found = pages.flatMap((page) => page.docs.map((item) => item.url))
+
+        expect(pages[pages.length - 1].resultsExhausted).toBe(true)
+        expect(found).toEqual(expect.arrayContaining(startedUrls))
+    })
+
+    it('filters consumption state before paginating term results', async () => {
+        const { backgroundModules, storageManager } = await setupTest()
+        await storageManager.collection('consumptionReadingProgress').createObject({
+            kind: 'reading',
+            resourceKey: 'page:test.com/wiki/Organism',
+            sourceUrl: 'https://test.com/wiki/Organism',
+            positionRatio: 0.4,
+            furthestRatio: 0.4,
+            completed: false,
+            updatedAt: Date.now(),
+        })
+        const filtered = await backgroundModules.search.unifiedSearch({
+            query: 'Organism',
+            filterByDomains: [],
+            filterByListIds: [],
+            limit: 1,
+            skip: 0,
+            consumptionFilter: 'in-progress',
+        })
+        expect(filtered.docs.map((page) => page.url)).toEqual([
+            DATA.PAGE_ID_10,
+        ])
+    })
+
     describe('blank search tests', () => {
         it('should return nothing when no data on blank search', async () => {
             const { backgroundModules } = await setupTest({

@@ -159,6 +159,7 @@ export default class Routes extends React.Component<Props> {
                             ) as ContentSharingQueryParams
                             return (
                                 <CollectionDetailsPage
+                                    key={`${route.match.params.id}:${route.location.search}`}
                                     listID={route.match.params.id}
                                     entryID={route.match.params.entryId}
                                     services={this.props.services}

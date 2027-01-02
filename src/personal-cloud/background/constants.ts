@@ -6,6 +6,11 @@ import { COLLECTION_NAMES as ANNOTATIONS_COLLECTION_NAMES } from '@worldbrain/me
 import { COLLECTION_NAMES as TEMPLATE_COLLECTION_NAMES } from '@worldbrain/memex-common/ts/storage/modules/copy-paster/constants'
 import { COLLECTION_NAMES as SHARING_COLLECTION_NAMES } from '@worldbrain/memex-common/ts/content-sharing/client-storage'
 import { COLLECTION_NAMES as SETTINGS_COLLECTION_NAMES } from 'src/sync-settings/background/constants'
+import {
+    CONSUMPTION_PROGRESS_COLLECTION,
+    READING_CONSUMPTION_PROGRESS_COLLECTION,
+    CONSUMPTION_SESSION_COLLECTION,
+} from '@worldbrain/memex-common/ts/consumption-progress/constants'
 
 export const PASSIVE_DATA_CUTOFF_DATE = new Date('2019-09-09')
 
@@ -32,6 +37,9 @@ export const CLOUD_SYNCED_COLLECTIONS: string[] = [
     SHARING_COLLECTION_NAMES.annotationMetadata,
     FOLLOWED_LISTS_COLLECTION_NAMES.followedList,
     FOLLOWED_LISTS_COLLECTION_NAMES.followedListEntry,
+    CONSUMPTION_PROGRESS_COLLECTION,
+    READING_CONSUMPTION_PROGRESS_COLLECTION,
+    CONSUMPTION_SESSION_COLLECTION,
 ]
 
 export const CLOUD_SYNC_PERIODIC_DL_ALARM_NAME =

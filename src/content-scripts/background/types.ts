@@ -36,6 +36,15 @@ export interface ContentScriptsInterface<Role extends 'provider' | 'caller'> {
             manuallyPullLocalListData?: boolean
         }
     >
+    /** Opens a saved page or PDF, and goes to where reading got to */
+    openPageAtReadingPosition: RemoteFunction<
+        Role,
+        {
+            fullPageUrl: string
+            isPdf?: boolean
+        },
+        void
+    >
     goToAnnotationFromDashboardSidebar: RemoteFunction<
         Role,
         {

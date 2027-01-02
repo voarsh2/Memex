@@ -1,3 +1,4 @@
+import { whilePageKept } from '@worldbrain/memex-common/ts/consumption-progress/sessions'
 import { runInBackground } from 'src/util/webextensionRPC'
 import type { PageVersionsRemoteInterface } from 'src/page-versions/types'
 import { pageVersions } from 'src/util/remote-functions-background'
@@ -27,16 +28,107 @@ import { SPECIAL_LIST_IDS } from '@worldbrain/memex-common/ts/storage/modules/li
 import BlockContent from '@worldbrain/memex-common/ts/common-ui/components/block-content'
 import { PopoutBox } from '@worldbrain/memex-common/ts/common-ui/components/popout-box'
 import { YoutubeService } from '@worldbrain/memex-common/ts/services/youtube'
+import { extractIdFromUrl } from '@worldbrain/memex-common/ts/utils/youtube-url'
+import { youtubeResourceKey } from '@worldbrain/memex-common/ts/consumption-progress/progress'
+import { formatVideoTime } from '@worldbrain/memex-common/ts/consumption-progress/progress'
+import { FooterBar } from './page-result-footer'
+import { YoutubeProgressTracker } from '@worldbrain/memex-common/ts/consumption-progress/youtube-tracker'
+import { consumptionProgress } from 'src/util/remote-functions-background'
+import { onProgressChange } from 'src/consumption-progress/changes'
+import {
+    completionCount,
+    timesLabel,
+} from '@worldbrain/memex-common/ts/consumption-progress/sessions'
+import type { AnyConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import {
+    readingPosition,
+    readingResourceKey,
+} from '@worldbrain/memex-common/ts/consumption-progress/progress'
+import { PrimaryAction } from '@worldbrain/memex-common/ts/common-ui/components/PrimaryAction'
 
 import CheckboxNotInput from 'src/common-ui/components/CheckboxNotInput'
 import { UITaskState } from '@worldbrain/memex-common/ts/main-ui/types'
-import { keyframes } from 'styled-components'
 import CreationInfo from '@worldbrain/memex-common/ts/common-ui/components/creation-info'
 import { sleepPromise } from 'src/util/promises'
 import { getKeyName } from '@worldbrain/memex-common/ts/utils/os-specific-key-names'
 import TutorialBox from '@worldbrain/memex-common/ts/common-ui/components/tutorial-box'
 
 const MemexIcon = chrome.runtime.getURL('img/memex-icon.svg')
+
+const ReadingProgressActions = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    font-size: 12px;
+    color: ${(props) => props.theme.colors.greyScale6};
+    background: ${(props) => props.theme.colors.greyScale1};
+    border-radius: 6px;
+    width: fit-content;
+    margin: 4px 0;
+`
+
+const ProgressDetails = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+`
+
+const ProgressMeta = styled.span`
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: ${(props) => props.theme.colors.greyScale6};
+`
+
+const ProgressMenu = styled.div`
+    min-width: 180px;
+    padding: 6px;
+    border: 1px solid ${(props) => props.theme.colors.greyScale3};
+    border-radius: 8px;
+    background: ${(props) => props.theme.colors.greyScale1};
+`
+
+const ProgressMenuButton = styled.button`
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: ${(props) => props.theme.colors.white};
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: ${(props) => props.theme.colors.greyScale3};
+    }
+`
+
+const ProgressError = styled.div`
+    padding: 7px 10px;
+    color: ${(props) => props.theme.colors.prime1};
+    font-size: 12px;
+`
+
+const ProgressMoreButton = styled.button`
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        border-color: ${(props) => props.theme.colors.greyScale3};
+        background: ${(props) => props.theme.colors.greyScale2};
+    }
+`
 
 export interface Props
     extends Omit<PageData, 'lists'>, PageResult, PageInteractionProps {
@@ -65,9 +157,12 @@ export interface Props
     hasNotes: boolean
     isInFocus?: boolean
     focusLockUntilMouseStart?: boolean
+    onConsumptionProgressCleared: () => void
 }
 
 export default class PageResultView extends PureComponent<Props> {
+    private youtubeProgressTracker?: YoutubeProgressTracker
+    private stopListeningForProgress?: () => void
     /** Says when the words are in another version than the one first saved */
     private renderCopyMatch() {
         const { copyMatch } = this.props
@@ -107,6 +202,209 @@ export default class PageResultView extends PureComponent<Props> {
             ? (this.props.fullPdfUrl ?? this.props.fullUrl)
             : this.props.fullUrl
     }
+
+    private startAgain = async (event: React.MouseEvent) => {
+        const videoId = extractIdFromUrl(this.fullUrl)
+        try {
+            await consumptionProgress.restartConsumptionProgress({
+                resourceKey:
+                    videoId && !this.state.readingProgress
+                        ? youtubeResourceKey(videoId)
+                        : readingResourceKey(this.props.fullUrl),
+            })
+            await this.loadReadingPosition()
+        } catch (error) {
+            console.error('Could not start again', error)
+            return
+        }
+        if (videoId && !this.state.readingProgress) {
+            window.open(
+                `https://www.youtube.com/watch?v=${videoId}&t=0s`,
+                '_blank',
+            )
+        } else {
+            this.props.onClick(event)
+        }
+    }
+
+    private async countCompletions(progress: AnyConsumptionProgress) {
+        this.setState({
+            completions: completionCount(
+                await consumptionProgress.listConsumptionSessions(),
+                progress,
+            ),
+        })
+    }
+
+    private async loadReadingPosition() {
+        try {
+            const progress = await consumptionProgress.getReadingConsumptionProgress({
+                // A PDF's own address, not where its file came from
+                resourceKey: readingResourceKey(this.props.fullUrl),
+            })
+            this.setState({
+                readingProgress: progress
+                    ? {
+                          positionRatio: progress.positionRatio,
+                          pageNumber: progress.pageNumber,
+                          pageCount: progress.pageCount,
+                          completed: progress.completed,
+                      }
+                    : null,
+            })
+            const videoId = extractIdFromUrl(this.fullUrl)
+            if (videoId) {
+            const video = await consumptionProgress.getVideoConsumptionProgress({
+                    resourceKey: youtubeResourceKey(videoId),
+                })
+                this.setState({
+                    youtubeResumeSeconds: video?.positionSeconds ?? null,
+                    youtubeDurationSeconds: video?.durationSeconds ?? null,
+                    videoProgressCompleted: video?.completed ?? false,
+                })
+                if (video?.completed && !progress) {
+                    await this.countCompletions(video)
+                }
+            }
+            if (progress?.completed) {
+                await this.countCompletions(progress)
+            }
+        } catch (error) {
+            console.error('Could not load reading progress', error)
+        }
+    }
+
+    state = {
+        matchingTextContainerHeight: 100,
+        confirmRemoveFromList: false,
+        showVideoFullSize: false,
+        youtubeResumeSeconds: null as number | null,
+        youtubeDurationSeconds: null as number | null,
+        videoProgressCompleted: false,
+        completions: 0,
+        tutorialId: null,
+        showFooterBar: false,
+        searchTermMatches: null,
+        hoveredMouse: false,
+        isWatchMenuOpen: false,
+        clearProgressState: 'pristine' as 'pristine' | 'running' | 'error',
+        isProgressMenuOpen: false,
+        readingProgress: null as {
+            positionRatio: number
+            pageNumber?: number | null
+            pageCount?: number | null
+            completed: boolean
+        } | null,
+    }
+
+    private clearProgress = async () => {
+        this.setState({ clearProgressState: 'running' })
+        try {
+            const resourceKey = readingResourceKey(this.props.fullUrl)
+            const videoId = extractIdFromUrl(this.fullUrl)
+            const videoKey = videoId ? youtubeResourceKey(videoId) : null
+            const [reading, video] = await Promise.all([
+                consumptionProgress.getReadingConsumptionProgress({ resourceKey }),
+                videoKey
+                    ? consumptionProgress.getVideoConsumptionProgress({
+                          resourceKey: videoKey,
+                      })
+                    : Promise.resolve(null),
+            ])
+            if (reading) {
+                await consumptionProgress.deleteReadingConsumptionProgress({
+                    resourceKey,
+                })
+            }
+            if (video && videoKey) {
+                await consumptionProgress.deleteConsumptionProgress({
+                    resourceKey: videoKey,
+                })
+            }
+            this.setState({
+                clearProgressState: 'pristine',
+                readingProgress: null,
+                youtubeResumeSeconds: null,
+                youtubeDurationSeconds: null,
+                videoProgressCompleted: false,
+            })
+            this.props.onConsumptionProgressCleared()
+        } catch (error) {
+            console.error('Could not clear consumption progress', error)
+            this.setState({ clearProgressState: 'error' })
+        }
+    }
+
+    private resumeReading = async (event: React.MouseEvent) => {
+        const videoId = extractIdFromUrl(this.fullUrl)
+        if (!videoId || this.state.youtubeResumeSeconds == null) {
+            // The same way as opening the page, which knows where a PDF is
+            this.props.onResumeClick(event)
+            return
+        }
+        // Asked for now: it moves on as the video is watched in this card
+        const progress = await consumptionProgress.getVideoConsumptionProgress({
+            resourceKey: youtubeResourceKey(videoId),
+        })
+        window.open(
+            `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&t=${Math.floor(progress?.positionSeconds ?? 0)}s`,
+            '_blank',
+            'noopener',
+        )
+    }
+
+    private toggleProgressMenu = (event: React.MouseEvent) => {
+        event.preventDefault()
+        event.stopPropagation()
+        this.setState((state) => ({
+            isProgressMenuOpen: !state.isProgressMenuOpen,
+        }))
+    }
+
+    private renderProgressMenu() {
+        if (!this.state.isProgressMenuOpen) return null
+        return (
+            <PopoutBox
+                targetElementRef={this.progressMenuButtonRef.current}
+                placement="bottom-end"
+                offsetX={8}
+                strategy="fixed"
+                getPortalRoot={this.props.getRootElement}
+                closeComponent={() => this.setState({ isProgressMenuOpen: false })}
+            >
+                <ProgressMenu
+                    role="menu"
+                    aria-label="Consumption progress actions"
+                    data-testid="consumption-progress-menu"
+                >
+                    {this.state.clearProgressState === 'error' && (
+                        <ProgressError role="alert">
+                            Could not clear progress. Try again.
+                        </ProgressError>
+                    )}
+                    <ProgressMenuButton
+                        type="button"
+                        role="menuitem"
+                        data-testid="consumption-progress-clear"
+                        disabled={this.state.clearProgressState === 'running'}
+                        onClick={(event) => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            void this.clearProgress()
+                        }}
+                    >
+                        {this.state.clearProgressState === 'running'
+                            ? 'Clearing…'
+                            : this.state.clearProgressState === 'error'
+                              ? 'Retry clear'
+                              : 'Clear progress'}
+                    </ProgressMenuButton>
+                </ProgressMenu>
+            </PopoutBox>
+        )
+    }
+
+    private progressMenuButtonRef = React.createRef<HTMLButtonElement>()
 
     static ALT_KEY =
         getKeyName({ key: 'alt' }).charAt(0).toUpperCase() +
@@ -150,18 +448,18 @@ export default class PageResultView extends PureComponent<Props> {
         }
     }
 
-    state = {
-        matchingTextContainerHeight: 100,
-        confirmRemoveFromList: false,
-        showVideoFullSize: false,
-        tutorialId: null,
-        showFooterBar: false,
-        searchTermMatches: null,
-        hoveredMouse: false,
-        isWatchMenuOpen: false,
-    }
-
     componentDidMount() {
+        void this.loadReadingPosition()
+        this.stopListeningForProgress = onProgressChange((keys) => {
+            const videoId = extractIdFromUrl(this.fullUrl)
+            if (
+                keys.includes(readingResourceKey(this.props.fullUrl)) ||
+                (videoId && keys.includes(youtubeResourceKey(videoId)))
+            ) {
+                void this.loadReadingPosition()
+                void this.youtubeProgressTracker?.refresh()
+            }
+        })
         this.updateMatchingTextContainerHeight()
         this.matchingTextContainerObserver = new ResizeObserver((entries) => {
             for (let entry of entries) {
@@ -202,6 +500,8 @@ export default class PageResultView extends PureComponent<Props> {
 
     componentWillUnmount() {
         this.removeKeyListener()
+        this.stopListeningForProgress?.()
+        void this.youtubeProgressTracker?.stop()
         if (this.matchingTextContainerObserver) {
             this.matchingTextContainerObserver.disconnect()
         }
@@ -1002,6 +1302,46 @@ export default class PageResultView extends PureComponent<Props> {
                                 this.props.inPageMode ? undefined : 'dashboard'
                             }
                             youtubeService={this.props.youtubeService}
+                            youtubeProgressLabel={null}
+                            youtubePlayerEvents={{
+                                onReady: (event) => {
+                                    const player = event.target
+                                    if (!player || this.youtubeProgressTracker) {
+                                        return
+                                    }
+                                    const resourceKey = youtubeResourceKey(
+                                        extractIdFromUrl(this.fullUrl),
+                                    )
+                                    this.youtubeProgressTracker =
+                                        new YoutubeProgressTracker({
+                                            resourceKey,
+                                            player,
+                                            store: {
+                                                getVideo: (key) =>
+                                                    consumptionProgress.getVideoConsumptionProgress(
+                                                        { resourceKey: key },
+                                                    ),
+                                                saveVideo: whilePageKept(
+                                                    () =>
+                                                        consumptionProgress.isPageKept(
+                                                            {
+                                                                url: this.props
+                                                                    .fullUrl,
+                                                            },
+                                                        ),
+                                                    (value) =>
+                                                        consumptionProgress.setVideoConsumptionProgress(
+                                                            value,
+                                                        ),
+                                                ),
+                                            },
+                                        })
+                                    void this.youtubeProgressTracker.start()
+                                },
+                                onStateChange: (event: { data: number }) => {
+                                    void this.youtubeProgressTracker?.save(event.data !== 1).catch(console.error)
+                                },
+                            }}
                             mainContentHover={
                                 this.props.hoverState != null
                                     ? this.props.hoverState
@@ -1030,6 +1370,112 @@ export default class PageResultView extends PureComponent<Props> {
                             }}
                             editTitleState={this.props.editTitleState}
                         />
+                        {(this.state.readingProgress ||
+                            this.state.youtubeResumeSeconds != null) && (
+                            <ReadingProgressActions data-testid="consumption-progress-actions">
+                                <ProgressDetails>
+                                {this.state.readingProgress && (
+                                    <ProgressMeta data-testid="reading-progress-status">
+                                        {this.state.readingProgress.completed
+                                            ? `Reading completed${timesLabel(this.state.completions)}`
+                                            : `Reading position · Resume at ${readingPosition(this.state.readingProgress)}`}
+                                    </ProgressMeta>
+                                )}
+                                {!this.state.readingProgress &&
+                                    this.state.youtubeResumeSeconds != null && (
+                                        <ProgressMeta data-testid="video-progress-status">
+                                            <Icon
+                                                filePath={icons.clock}
+                                                heightAndWidth="14px"
+                                                hoverOff
+                                            />
+                                            {this.state.videoProgressCompleted
+                                                ? `Video · Watched${timesLabel(this.state.completions)}`
+                                                : `Video · Resume from ${formatVideoTime(this.state.youtubeResumeSeconds)}${
+                                                      this.state.youtubeDurationSeconds != null &&
+                                                      this.state.youtubeDurationSeconds > 0
+                                                          ? ` of ${formatVideoTime(this.state.youtubeDurationSeconds)}`
+                                                          : ''
+                                                  }`}
+                                        </ProgressMeta>
+                                    )}
+                                {this.state.clearProgressState === 'error' && (
+                                    <ProgressError role="alert">
+                                        Could not clear progress. Try again.
+                                    </ProgressError>
+                                )}
+                                </ProgressDetails>
+                                {this.state.readingProgress &&
+                                    !this.state.readingProgress.completed && (
+                                        <div data-testid="reading-resume">
+                                            <PrimaryAction
+                                                label="Resume"
+                                                icon="play"
+                                                type="tertiary"
+                                                size="small"
+                                                onClick={(event) => {
+                                                    event.preventDefault()
+                                                    event.stopPropagation()
+                                                    this.resumeReading(event)
+                                                }}
+                                            />
+                                        </div>
+                                    )}
+                                {(this.state.readingProgress
+                                    ? this.state.readingProgress.completed
+                                    : this.state.videoProgressCompleted) && (
+                                    <div data-testid="consumption-again">
+                                        <PrimaryAction
+                                            label={
+                                                this.state.readingProgress
+                                                    ? 'Read again'
+                                                    : 'Watch again'
+                                            }
+                                            icon="play"
+                                            type="tertiary"
+                                            size="small"
+                                            onClick={(event) => {
+                                                event.preventDefault()
+                                                event.stopPropagation()
+                                                void this.startAgain(event)
+                                            }}
+                                        />
+                                    </div>
+                                )}
+                                {!this.state.readingProgress &&
+                                    this.state.youtubeResumeSeconds != null &&
+                                    !this.state.videoProgressCompleted && (
+                                        <div data-testid="video-resume">
+                                            <PrimaryAction
+                                                label="Resume"
+                                                icon="play"
+                                                type="tertiary"
+                                                size="small"
+                                                onClick={(event) => {
+                                                    event.preventDefault()
+                                                    event.stopPropagation()
+                                                    this.resumeReading(event)
+                                                }}
+                                            />
+                                        </div>
+                                    )}
+                                <ProgressMoreButton
+                                    ref={this.progressMenuButtonRef}
+                                    type="button"
+                                    aria-label="Progress actions"
+                                    aria-haspopup="menu"
+                                    aria-expanded={this.state.isProgressMenuOpen}
+                                    onClick={this.toggleProgressMenu}
+                                >
+                                    <Icon
+                                        filePath={icons.dots}
+                                        heightAndWidth="16px"
+                                        hoverOff
+                                    />
+                                </ProgressMoreButton>
+                                {this.renderProgressMenu()}
+                            </ReadingProgressActions>
+                        )}
                     </PageContentBox>
                     {this.displayLists.length > 0 && (
                         <ListSegmentContainer>
@@ -1055,18 +1501,17 @@ export default class PageResultView extends PureComponent<Props> {
                             </ResultsMatchingTextToggleContainer>
                         )}
                     <FooterBar
-                        inPageMode={this.props.inPageMode}
-                        shouldShow={
+                        data-testid="page-result-footer"
+                        $inPageMode={this.props.inPageMode}
+                        $shouldShow={
                             (this.props.hoverState === 'main-content' ||
                                 this.props.isInFocus) &&
                             !this.props.editTitleState
                         }
-                        inFocus={this.props.isInFocus}
-                        position={
-                            this.displayLists.length > 0
-                                ? 'relative'
-                                : 'absolute'
-                        }
+                        $inFocus={this.props.isInFocus}
+                        $hasSpaces={this.displayLists.length > 0}
+                        $hasProgress={this.state.readingProgress != null ||
+                            this.state.youtubeResumeSeconds != null}
                     >
                         <ItemBoxBottom
                             creationInfo={{
@@ -1102,65 +1547,6 @@ export default class PageResultView extends PureComponent<Props> {
         )
     }
 }
-
-const slideInFromBottom = keyframes`
-  from {
-    opacity: 0;
-    margin-top: -10px;
-  }
-  to {
-    opacity: 1;
-    margin-top: 0px;
-  }
-`
-
-const FooterBar = styled.div<{
-    shouldShow: boolean
-    inFocus: boolean
-    inPageMode?: boolean
-    inTitleEditMode?: boolean
-    position: 'absolute' | 'relative'
-}>`
-    display: none;
-    bottom: 0;
-    width: 100%;
-    z-index: 999999;
-    border-radius: 0 0 12px 12px;
-    padding: 2px 0px 2px 0px;
-    background: unset;
-    backdrop-filter: unset;
-    margin-top: -5px;
-    position: ${(props) => props.position ?? 'absolute'};
-    opacity: 0;
-    background: ${(props) => props.theme.colors.black}98;
-    backdrop-filter: blur(5px);
-
-    ${(props) =>
-        props.inFocus &&
-        css`
-            animation: ${slideInFromBottom} 1s cubic-bezier(0.22, 0.61, 0.36, 1)
-                forwards;
-            display: flex;
-        `};
-    ${(props) =>
-        props.inTitleEditMode &&
-        css`
-            display: flex;
-        `};
-    ${(props) =>
-        props.shouldShow &&
-        css`
-            animation: ${slideInFromBottom} 0.1s
-                cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
-            display: flex;
-        `};
-    ${(props) =>
-        props.inPageMode &&
-        css`
-            backdrop-filter: unset;
-            background: ${(props) => props.theme.colors.black};
-        `};
-`
 
 const ExtraButtonsActionBar = styled.div`
     display: flex;

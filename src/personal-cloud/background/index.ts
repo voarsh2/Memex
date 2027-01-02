@@ -23,6 +23,11 @@ import {
     PersonalCloudListTreeDeleteUpdate,
 } from '@worldbrain/memex-common/ts/personal-cloud/backend/types'
 import { COLLECTION_NAMES as LIST_COLL_NAMES } from '@worldbrain/memex-common/ts/storage/modules/lists/constants'
+import {
+    CONSUMPTION_PROGRESS_COLLECTION,
+    READING_CONSUMPTION_PROGRESS_COLLECTION,
+    CONSUMPTION_SESSION_COLLECTION,
+} from '@worldbrain/memex-common/ts/consumption-progress/constants'
 import { preprocessPulledObject } from '@worldbrain/memex-common/ts/personal-cloud/utils'
 import {
     PersonalCloudAction,
@@ -75,6 +80,8 @@ export interface PersonalCloudBackgroundOptions {
         where?: { [key: string]: any }
         updates: { [key: string]: any }
     }): Promise<void>
+    /** Reading or watching progress which sync brought in */
+    onProgressReceived(resourceKeys: string[]): Promise<void>
     serverStorageManager: StorageManager
 }
 
@@ -402,6 +409,24 @@ export class PersonalCloudBackground {
         } finally {
             releaseMutex()
         }
+        const progressKeys = updates.flatMap((update) =>
+            'collection' in update &&
+            (update.collection === CONSUMPTION_PROGRESS_COLLECTION ||
+                update.collection === READING_CONSUMPTION_PROGRESS_COLLECTION ||
+                // A new history row; a removed one comes with its snapshot
+                (update.collection === CONSUMPTION_SESSION_COLLECTION &&
+                    'object' in update))
+                ? // A put names it in the row, a delete in what it matches
+                  [
+                      (('object' in update && update.object.resourceKey) ||
+                          ('where' in update &&
+                              update.where.resourceKey)) as string,
+                  ]
+                : [],
+        )
+        if (progressKeys.length) {
+            await this.options.onProgressReceived(progressKeys)
+        }
         this.options.remoteEventEmitter.emit('downloadStopped')
     }
 
@@ -452,7 +477,8 @@ export class PersonalCloudBackground {
                 update.collection,
                 update.where,
             )
-            // Deleted on another device
+            // Deleted on another device. Interrupted, the change is applied
+            // again, as it is only then noted as pulled
             if (update.collection === 'pages' && update.where.url) {
                 await this.options.onPageDeleted?.(update.where.url as string)
             }

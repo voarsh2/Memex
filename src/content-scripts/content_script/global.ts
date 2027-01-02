@@ -1,4 +1,8 @@
 import { EventEmitter } from 'events'
+import {
+    requestReadingResume,
+    setupSavedPageReading,
+} from 'src/consumption-progress/content-script'
 import { followWebAppAddress } from 'src/sync/server/web-url'
 import {
     capturePageSnapshot,
@@ -1330,6 +1334,7 @@ export async function main(
         },
         removeTooltip: async () => inPageUI.removeTooltip(),
         insertOrRemoveTooltip: async () => inPageUI.toggleTooltip(),
+        resumeReading: async () => requestReadingResume(),
         goToHighlight: async (annotationCacheId) => {
             // i suspect that there is a race condition with the cache sometimes that does not create the jumping to the annotation
             await sleepPromise(100)
@@ -1442,6 +1447,7 @@ export async function main(
     })
 
     rpcManager?.unpause()
+    if (!isPdfViewerRunning) setupSavedPageReading()
     // The background holds requests for this tab until it hears this
     runInBackground<ContentScriptsInterface<'caller'>>().contentScriptReady()
 

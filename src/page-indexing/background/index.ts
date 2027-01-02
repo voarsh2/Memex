@@ -132,6 +132,8 @@ export class PageIndexingBackground {
                 savingUrl: string,
             ) => Promise<OldContent | null>
             getNow: () => number
+            /** For what else is kept of a page, to go with it */
+            onPageDeleted?: (normalizedUrl: string) => Promise<void>
             fetch: typeof fetch
         },
     ) {
@@ -576,12 +578,11 @@ export class PageIndexingBackground {
 
         return Promise.all(
             pages.map(async (page) => {
-                const result = await new Page(
-                    this.options.storageManager,
-                    page,
-                ).delete()
+                // The page goes last: interrupted, it is still there to
+                // delete again
                 await this.persistentStorage.deletePageContent(page.url)
-                return result
+                await this.options.onPageDeleted?.(page.url)
+                return new Page(this.options.storageManager, page).delete()
             }),
         ).catch(initErrHandler())
     }

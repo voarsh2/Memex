@@ -1,3 +1,14 @@
+import type { ConsumptionProgressService } from '../../consumption-progress/service'
+import { EmbeddedYoutubePlayer } from '@worldbrain/memex-common/ts/common-ui/components/block-content'
+import { ReadingDomTracker } from '@worldbrain/memex-common/ts/consumption-progress/reading-dom-tracker'
+import type { ReadingConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import { doesUrlPointToPdf } from '@worldbrain/memex-common/ts/page-indexing/utils'
+import {
+    whilePageKept,
+    completionCount,
+    timesLabel,
+} from '@worldbrain/memex-common/ts/consumption-progress/sessions'
+import type { ConsumptionSession } from '@worldbrain/memex-common/ts/consumption-progress/types'
 import React from 'react'
 import styled, { css, keyframes } from 'styled-components'
 import { UIElement } from '../../../main-ui/classes'
@@ -33,6 +44,15 @@ import { hasUnsavedAnnotationEdits } from '../../annotations/ui/logic'
 import { hasUnsavedConversationEdits } from '../../content-conversations/ui/logic'
 import { sleepPromise } from '../../../utils/promises'
 import ImagePreviewModal from '@worldbrain/memex-common/ts/common-ui/image-preview-modal'
+import {
+    isVideoCompleted,
+    youtubeResourceKey,
+    pdfContentUrl,
+    readingPosition,
+} from '@worldbrain/memex-common/ts/consumption-progress/progress'
+import { PDF_PAGE_URL_PREFIX } from '@worldbrain/memex-common/ts/page-indexing/constants'
+import type { VideoConsumptionProgress } from '@worldbrain/memex-common/ts/consumption-progress/types'
+import { ProgressStatus } from '@worldbrain/memex-common/ts/consumption-progress/ui/ProgressStatus'
 
 const TopBarHeight = 50
 const memexLogo = new URL('../../../assets/img/memex-logo-beta.svg', import.meta.url).href
@@ -94,6 +114,114 @@ export class ReaderPageView extends UIElement<
     }
 
     private editor: MemexEditorInstance | null = null
+    private readingTracker?: ReadingDomTracker
+    private readingDocument?: Document
+    private readingProgress: ReadingConsumptionProgress | null = null
+    private readerUnmounted = false
+    private resumeReadingPending = this.props.query.resumeReading === 'true'
+
+    private initializeReadingProgress = () => {
+        if (this.readerUnmounted || this.state.isYoutubeVideo ||
+            this.state.iframeLoadState !== 'success' || !this.state.sourceUrl) return
+        const frame = (this.logic as ReaderPageViewLogic).iframe
+        let doc: Document | null = null
+        try {
+            doc = frame?.contentDocument ?? null
+        } catch {
+            // Cross-origin live pages cannot expose their scroll position.
+            return
+        }
+        if (!doc?.body || doc === this.readingDocument) return
+        const isPdf = !!this.props.pdfBlob ||
+            doesUrlPointToPdf(this.state.sourceUrl) ||
+            this.state.sourceUrl.includes(PDF_PAGE_URL_PREFIX)
+        const viewer = (frame!.contentWindow as any)?.PDFViewerApplication
+        // The viewer opens its document a while after the frame has loaded
+        if (isPdf && !viewer?.pdfDocument) {
+            this.readingRetry ??= setTimeout(() => {
+                this.readingRetry = undefined
+                this.initializeReadingProgress()
+            }, 500)
+            return
+        }
+        const pdfDocument = isPdf ? viewer.pdfDocument : null
+        void this.readingTracker?.stop()
+        this.readingDocument = doc
+        const update = (
+            progress: ReadingConsumptionProgress | null,
+            pagesReady = false,
+        ) => {
+            if (this.readerUnmounted || this.readingDocument !== doc) return
+            this.readingProgress = progress
+            this.forceUpdate()
+            if (this.resumeReadingPending && (!isPdf || pagesReady)) {
+                this.resumeReadingPending = false
+                const url = new URL(window.location.href)
+                url.searchParams.delete('resumeReading')
+                window.history.replaceState(window.history.state, '', url)
+                if (progress && !progress.completed && progress.positionRatio > 0) {
+                    // This intent is specific to Continue; ordinary reader opens
+                    // continue to show the Resume control without auto-scrolling.
+                    this.readingTracker?.resume()
+                }
+            }
+        }
+        this.readingTracker = new ReadingDomTracker({
+            // An uploaded file's blob address means nothing anywhere else
+            sourceUrl: this.props.pdfBlob
+                ? pdfContentUrl(pdfDocument)
+                : this.state.sourceUrl,
+            ...(isPdf && {
+                resourceUrl: pdfContentUrl(pdfDocument),
+                scrollElement: doc.getElementById('viewerContainer')!,
+                getPage: () => ({
+                    pageNumber: viewer.pdfViewer.currentPageNumber,
+                    pageCount: pdfDocument.numPages,
+                }),
+            }),
+            document: doc,
+            store: {
+                getReading: this.props.services.consumptionProgress.getReading,
+                saveReading: whilePageKept(
+                    () =>
+                        this.props.services.consumptionProgress.isPageKept(
+                            isPdf
+                                ? pdfContentUrl(pdfDocument)
+                                : this.state.sourceUrl!,
+                        ),
+                    this.props.services.consumptionProgress.saveReading,
+                ),
+            },
+            onLoaded: update,
+            onSaved: update,
+            onError: error => console.warn('Reading progress unavailable', error),
+        })
+        const tracker = this.readingTracker
+        void tracker.start().then(async () => {
+            if (!isPdf || !this.resumeReadingPending) return
+            // Its pages need their room before there is anywhere to scroll to
+            await viewer.pdfViewer.pagesPromise
+            update(this.readingProgress, true)
+        })
+    }
+    private readingRetry?: ReturnType<typeof setTimeout>
+    private youtubeProgressTimer?: ReturnType<typeof setInterval>
+    private saveYoutubeVideo?: ConsumptionProgressService['saveVideo']
+    private youtubeProgressResourceKey?: string
+    private youtubeProgressPlayerId?: string
+    private youtubeProgressLastSavedAt = 0
+    private youtubeProgressLastSavedPosition = -1
+    private youtubeProgressInitialized = false
+    private youtubeProgressHadHistory = false
+    private youtubeProgressCleared = false
+    private youtubeProgressToResume: {
+        positionSeconds: number
+        durationSeconds: number | null
+    } | null = null
+    private youtubeProgressSnapshot: VideoConsumptionProgress | null = null
+    private youtubeProgressLoaded = false
+    /** Since it was last cued: only what was watched here is saved */
+    private youtubeProgressPlayed = false
 
     itemRanges: {
         [Key in 'listEntry' | 'annotEntry' | 'reply']:
@@ -122,6 +250,13 @@ export class ReaderPageView extends UIElement<
         window['_state'] = () => ({ ...this.state })
         window.addEventListener('beforeunload', this.handleBeforeUnload)
         await super.componentDidMount()
+        this.stopWatchingProgress = this.props.services.consumptionProgress.watch(
+            () => {
+                void this.readingTracker?.refresh()
+                void this.loadReadingSessions().catch(console.error)
+                void this.refreshYoutubeProgress().catch(console.error)
+            },
+        )
 
         const screenSmall =
             this.viewportBreakpoint === 'mobile' ||
@@ -142,6 +277,7 @@ export class ReaderPageView extends UIElement<
         prevProps: ReaderPageViewDependencies,
         prevState: ReaderPageViewState,
     ) {
+        this.initializeReadingProgress()
         if (
             this.props.noteId != null &&
             prevState.readerLoadState !== 'success' &&
@@ -155,8 +291,200 @@ export class ReaderPageView extends UIElement<
     }
 
     async componentWillUnmount() {
+        this.readerUnmounted = true
+        this.stopWatchingProgress?.()
+        if (this.readingRetry) clearTimeout(this.readingRetry)
+        await this.readingTracker?.stop()
         window.removeEventListener('beforeunload', this.handleBeforeUnload)
+        if (this.youtubeProgressTimer) {
+            clearInterval(this.youtubeProgressTimer)
+            this.youtubeProgressTimer = undefined
+            await this.saveYoutubeProgress(true)
+        }
         await super.componentWillUnmount()
+    }
+
+    private initializeYoutubeProgress = async (
+        resourceKey: string,
+        playerId: string,
+    ) => {
+        if (this.youtubeProgressInitialized) {
+            return
+        }
+        this.youtubeProgressInitialized = true
+        const videoPage = this.state.sourceUrl
+        this.saveYoutubeVideo = whilePageKept(
+            () => this.props.services.consumptionProgress.isPageKept(videoPage!),
+            this.props.services.consumptionProgress.saveVideo,
+        )
+        const progress = await this.props.services.consumptionProgress.getVideo(
+            resourceKey,
+        )
+        this.youtubeProgressHadHistory = progress != null
+        this.youtubeProgressSnapshot = progress
+        this.youtubeProgressCleared = false
+        this.youtubeProgressToResume =
+            progress && !progress.completed
+                ? {
+                      positionSeconds: progress.positionSeconds,
+                      durationSeconds: progress.durationSeconds,
+                  }
+                : null
+        this.youtubeProgressLoaded = true
+        this.forceUpdate()
+        const player = this.props.services.youtube.getPlayerByElementId(playerId)
+        if (
+            progress &&
+            !progress.completed &&
+            progress.positionSeconds > 0 &&
+            player
+        ) {
+            player.cueVideoById({
+                videoId: resourceKey.slice('youtube:'.length),
+                startSeconds: progress.positionSeconds,
+            })
+        }
+        this.youtubeProgressTimer = setInterval(
+            () => void this.saveYoutubeProgress(),
+            5000,
+        )
+    }
+
+    private stopWatchingProgress?: () => void
+    private readingSessions: ConsumptionSession[] = []
+
+    private async loadReadingSessions() {
+        this.readingSessions = await this.props.services.consumptionProgress.listSessions()
+        if (!this.readerUnmounted) this.forceUpdate()
+    }
+
+    private async readAgain() {
+        await this.props.services.consumptionProgress.restart(
+            this.readingProgress!.resourceKey,
+        )
+        await this.readingTracker?.startOver()
+    }
+
+    /** Takes up what was watched elsewhere, unless it is playing here */
+    private refreshYoutubeProgress = async () => {
+        const resourceKey = this.youtubeProgressResourceKey
+        const playerId = this.youtubeProgressPlayerId
+        if (!resourceKey || !playerId || !this.youtubeProgressLoaded) {
+            return
+        }
+        const player = this.props.services.youtube.getPlayerByElementId(playerId)
+        // Playing, or about to: cueing now would stop it
+        if ([1, 3].includes(player?.getPlayerState?.()!)) {
+            return
+        }
+        const progress = await this.props.services.consumptionProgress.getVideo(
+            resourceKey,
+        )
+        const shown = this.youtubeProgressSnapshot
+        if (
+            this.readerUnmounted ||
+            // Nothing newer than what was saved or shown here
+            (progress &&
+                progress.updatedAt <=
+                    Math.max(
+                        this.youtubeProgressLastSavedAt,
+                        shown?.updatedAt ?? 0,
+                    )) ||
+            (progress?.positionSeconds === shown?.positionSeconds &&
+                progress?.completed === shown?.completed)
+        ) {
+            return
+        }
+        this.youtubeProgressSnapshot = progress
+        this.youtubeProgressHadHistory = progress != null
+        this.youtubeProgressCleared = false
+        this.youtubeProgressToResume =
+            progress && !progress.completed ? progress : null
+        if (progress && !progress.completed) {
+            this.youtubeProgressPlayed = false
+            player?.cueVideoById({
+                videoId: resourceKey.slice('youtube:'.length),
+                startSeconds: progress.positionSeconds,
+            })
+        }
+        this.forceUpdate()
+    }
+
+    private saveYoutubeProgress = async (force = false) => {
+        if (
+            this.youtubeProgressCleared ||
+            !this.youtubeProgressResourceKey ||
+            !this.youtubeProgressPlayerId
+        ) {
+            return
+        }
+        const resourceKey = this.youtubeProgressResourceKey
+        const player = this.props.services.youtube.getPlayerByElementId(
+            this.youtubeProgressPlayerId,
+        )
+        if (!player) {
+            return
+        }
+        const state = player.getPlayerState?.()
+        if (state === 1) this.youtubeProgressPlayed = true
+        // Cueing also changes the player's state, and saving then would send
+        // an old position back as the newest
+        if (state != null && !this.youtubeProgressPlayed) {
+            return
+        }
+        if (!force && state != null && state !== 1) {
+            return
+        }
+        if (this.youtubeProgressHadHistory) {
+            const current = await this.props.services.consumptionProgress.getVideo(
+                resourceKey,
+            )
+            if (!current) {
+                this.youtubeProgressCleared = true
+                if (this.youtubeProgressTimer) {
+                    clearInterval(this.youtubeProgressTimer)
+                    this.youtubeProgressTimer = undefined
+                }
+                this.youtubeProgressToResume = null
+                this.youtubeProgressSnapshot = null
+                this.forceUpdate()
+                return
+            }
+        }
+        const positionSeconds = Math.max(0, player.getCurrentTime())
+        const durationSeconds = Math.max(0, player.getDuration()) || null
+        const completed = isVideoCompleted(positionSeconds, durationSeconds)
+        if (
+            !force &&
+            positionSeconds === this.youtubeProgressLastSavedPosition &&
+            Date.now() - this.youtubeProgressLastSavedAt < 5000
+        ) {
+            return
+        }
+        this.youtubeProgressLastSavedAt = Date.now()
+        this.youtubeProgressLastSavedPosition = positionSeconds
+        await this.saveYoutubeVideo?.({
+            kind: 'video',
+            resourceKey,
+            positionSeconds,
+            furthestSeconds: positionSeconds,
+            durationSeconds,
+            completed,
+            updatedAt: this.youtubeProgressLastSavedAt,
+        })
+        this.youtubeProgressHadHistory = true
+        this.youtubeProgressSnapshot = {
+            kind: 'video',
+            resourceKey,
+            positionSeconds,
+            furthestSeconds: positionSeconds,
+            durationSeconds,
+            completed,
+            updatedAt: this.youtubeProgressLastSavedAt,
+        }
+        if (!this.readerUnmounted) {
+            this.forceUpdate()
+        }
     }
 
     // itemRanges: {
@@ -548,22 +876,68 @@ export class ReaderPageView extends UIElement<
         }
 
         const playerId = getReaderYoutubePlayerId(normalizedUrl)
+        const resourceKey = youtubeResourceKey(getYoutubeId())
+        this.youtubeProgressResourceKey = resourceKey
+        this.youtubeProgressPlayerId = playerId
 
         return (
-            <div>
-                <YoutubeIframe
-                    id={playerId}
-                    ref={(ref: HTMLIFrameElement | null) => {
-                        if (ref) {
-                            youtube.createYoutubePlayer(playerId, {
-                                width: 'fill-available', // yes, these are meant to be strings
-                                height: 'fill-available',
-                                videoId: getYoutubeId(),
-                            })
+            <YoutubePlayerColumn>
+                {this.youtubeProgressLoaded ? (
+                    <ProgressStatus
+                        testId="youtube-progress-status"
+                        label={this.youtubeProgressSnapshot
+                            ? `${this.youtubeProgressSnapshot.completed ? 'Finished' : 'Resuming from'} ${formatPlaybackTime(
+                                  this.youtubeProgressSnapshot.positionSeconds,
+                              )}${
+                                  this.youtubeProgressSnapshot.durationSeconds
+                                      ? ` of ${formatPlaybackTime(
+                                            this.youtubeProgressSnapshot
+                                                .durationSeconds,
+                                        )} · ${Math.round(
+                                            Math.min(
+                                                1,
+                                                this.youtubeProgressSnapshot
+                                                    .positionSeconds /
+                                                    this.youtubeProgressSnapshot
+                                                        .durationSeconds,
+                                            ) * 100,
+                                        )}%`
+                                      : ''
+                              }`
+                            : 'Watching from the beginning'}
+                        positionRatio={
+                            this.youtubeProgressSnapshot &&
+                            !this.youtubeProgressSnapshot.completed &&
+                            this.youtubeProgressSnapshot.durationSeconds
+                                ? this.youtubeProgressSnapshot.positionSeconds /
+                                  this.youtubeProgressSnapshot.durationSeconds
+                                : undefined
                         }
-                    }}
-                />
-            </div>
+                    />
+                ) : (
+                    <ProgressStatus
+                        testId="youtube-progress-status"
+                        label="Loading saved progress…"
+                    />
+                )}
+                <YoutubePlayerFrame>
+                    <EmbeddedYoutubePlayer
+                        service={youtube}
+                        playerId={playerId}
+                        videoId={getYoutubeId()}
+                        events={{
+                            onReady: () => void this.initializeYoutubeProgress(resourceKey, playerId),
+                            onStateChange: (event: {data: number}) => {
+                                if (event.data === 1) {
+                                    this.youtubeProgressPlayed = true
+                                } else if (this.youtubeProgressInitialized) {
+                                    void this.saveYoutubeProgress(true)
+                                }
+                            },
+                        }}
+                    />
+                </YoutubePlayerFrame>
+            </YoutubePlayerColumn>
         )
     }
 
@@ -837,7 +1211,44 @@ export class ReaderPageView extends UIElement<
         }
 
         return (
-            <>
+            <div
+                style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    width: '100%',
+                    minWidth: 0,
+                    height: '100%',
+                }}
+            >
+                {this.readingProgress && (
+                    <ProgressStatus
+                        testId="reading-progress-status"
+                        label={
+                            this.readingProgress.completed
+                                ? `Reading completed${timesLabel(completionCount(this.readingSessions, this.readingProgress))}`
+                                : `Reading position: ${readingPosition(
+                                      this.readingProgress,
+                                  )}`
+                        }
+                        positionRatio={
+                            this.readingProgress.completed
+                                ? undefined
+                                : this.readingProgress.positionRatio
+                        }
+                        {...(this.readingProgress.completed && {
+                            onResume: () => void this.readAgain().catch(console.error),
+                            resumeTestId: 'reading-progress-again',
+                            resumeLabel: 'Read again',
+                        })}
+                        {...(!this.readingProgress.completed &&
+                            this.readingProgress.positionRatio > 0 && {
+                                onResume: () =>
+                                    this.readingTracker?.resume(),
+                                resumeTestId: 'reading-progress-resume',
+                                resumeLabel: 'Resume reading',
+                            })}
+                    />
+                )}
                 <InjectedContent
                     ref={(ref: HTMLIFrameElement | null) =>
                         this.processEvent('setReaderContainerRef', {
@@ -885,7 +1296,7 @@ export class ReaderPageView extends UIElement<
                         )
                     )}
                 </InjectedContent>
-            </>
+            </div>
         )
     }
 
@@ -1796,6 +2207,36 @@ const YoutubeIframe = styled.div<{}>`
     left: 0;
 `
 
+const YoutubePlayerColumn = styled.div`
+    width: 100%;
+    min-width: 0;
+`
+
+const YoutubePlayerFrame = styled.div`
+    position: relative;
+    width: 100%;
+    padding-bottom: 56.25%;
+    > div {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+    }
+    iframe {
+        width: 100%;
+        height: 100%;
+        border: none;
+        border-radius: 8px;
+    }
+`
+
+function formatPlaybackTime(seconds: number): string {
+    const total = Math.max(0, Math.floor(seconds))
+    const minutes = Math.floor(total / 60)
+    const remainder = total % 60
+    return `${minutes}:${remainder.toString().padStart(2, '0')}`
+}
+
 const MainContainer = styled.div<{ isYoutubeMobile?: boolean }>`
     display: flex;
     height: 100vh;
@@ -1826,7 +2267,9 @@ const LeftSide = styled.div<{ isYoutubeMobile?: boolean }>`
 
 const InjectedContent = styled.div`
     width: 100%;
-    height: calc(100vh - ${TopBarHeight}px);
+    height: 100%;
+    min-height: 0;
+    flex: 1;
     left: 0;
     bottom: 0;
     border: 0px solid;
@@ -1874,9 +2317,7 @@ const YoutubeArea = styled.div<{
 
 const YoutubeVideoBox = styled.div`
     display: flex;
-    padding-bottom: 56.25%;
     position: relative;
-    height: 0;
     width: 100%;
     max-width: 1000px;
 `
